@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSession } from '../../../lib/auth';
 import { STAFF_ORG_ID } from '../../../lib/staff';
 import { diversifyBlogs, loadRecommendationContext, rankBlogs, stripInternalRecommendationFields } from '../../../lib/recommendations';
+import { batchQuery } from '../../../lib/d1Batch';
 
 const BLOG_FIELDS = `b.id, b.slug, b.secret, b.title, b.subtitle, b.excerpt, b.cover_image_r2_key, b.page_emoji,
   b.author_id, b.published_as, b.published_at, b.read_time_minutes,
@@ -93,7 +94,15 @@ export async function GET(request) {
     } else if (filterTag) {
       posts = await queryByTag(db, filterTag, now, limit, offset);
     } else {
-      posts = await queryBlended(db, userId, request.headers, now, limit, offset);
+      try {
+        posts = await queryBlended(db, userId, request.headers, now, limit, offset);
+      } catch (error) {
+        // Never leave a signed-in reader with an empty home feed because one
+        // personalization query failed: fall back to the recommended feed
+        // anonymous readers get, and keep the error visible in the logs.
+        console.error('Feed personalization failed, serving recommended feed:', error?.message || error);
+        posts = await queryRecommendedAnonymous(db, request.headers, now, limit, offset);
+      }
     }
 
     posts = await enrichPosts(db, posts, userId);
@@ -472,10 +481,3 @@ async function filterMuted(db, userId, posts) {
   });
 }
 
-// ─── Batch query helper ──────────────────────────────────────────────
-async function batchQuery(db, queryPrefix, ids, extraBinds = []) {
-  if (ids.length === 0) return [];
-  const placeholders = ids.map(() => '?').join(',');
-  const result = await db.prepare(`${queryPrefix} (${placeholders})`).bind(...extraBinds, ...ids).all();
-  return result?.results || [];
-}

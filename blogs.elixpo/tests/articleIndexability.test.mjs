@@ -27,12 +27,13 @@ const SCHEMA = `
     contact_email TEXT, owner_id TEXT, created_at INTEGER, updated_at INTEGER
   );
   CREATE TABLE collections (id TEXT PRIMARY KEY, org_id TEXT NOT NULL, slug TEXT NOT NULL, name TEXT, description TEXT, created_at INTEGER);
-  CREATE TABLE blogs (
+  CREATE TABLE blogs ( canonical_url TEXT,
     id TEXT PRIMARY KEY, slugid TEXT, slug TEXT NOT NULL, title TEXT, subtitle TEXT, excerpt TEXT,
     content TEXT, cover_image_r2_key TEXT, cover_pos_x INTEGER, cover_pos_y INTEGER, cover_zoom INTEGER,
     member_only INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'draft', published_as TEXT,
     page_emoji TEXT, read_time_minutes INTEGER, published_at INTEGER, created_at INTEGER, updated_at INTEGER,
     author_id TEXT NOT NULL, secret INTEGER NOT NULL DEFAULT 0, deleted_at INTEGER, collection_id TEXT,
+    moderation_score REAL, moderation_status TEXT, moderation_reason TEXT, moderation_evaluated_at INTEGER,
     like_count INTEGER, comment_count INTEGER
   );
   CREATE TABLE blog_tags (blog_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (blog_id, tag));

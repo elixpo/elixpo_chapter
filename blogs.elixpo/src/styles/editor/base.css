@@ -41,9 +41,17 @@
   background: transparent;
   color: var(--text-primary);
   font-family: 'Source Serif 4', Georgia, serif;
-  font-size: 1em;
-  line-height: 1.75;
+  /* A fixed size: 1em inherited the 14px app body, which made long-form
+     writing cramped. 18px matches comfortable reading-size prose. */
+  font-size: 18px;
+  line-height: 1.8;
   padding-left: 0;
+}
+
+@media (max-width: 640px) {
+  .blog-editor-wrapper .bn-editor {
+    font-size: 17px;
+  }
 }
 
 .blog-editor-wrapper .bn-container {
@@ -68,19 +76,19 @@
 
 /* Headings — override BlockNote's .bn-default-styles h1 { font-size: inherit } */
 .blog-editor-wrapper .bn-default-styles h1 {
-  font-size: 30px !important;
+  font-size: 34px !important;
   font-family: 'Source Serif 4', Georgia, serif;
   font-weight: 700 !important;
   color: var(--text-primary);
 }
 .blog-editor-wrapper .bn-default-styles h2 {
-  font-size: 24px !important;
+  font-size: 27px !important;
   font-family: 'Source Serif 4', Georgia, serif;
   font-weight: 650 !important;
   color: var(--text-primary);
 }
 .blog-editor-wrapper .bn-default-styles h3 {
-  font-size: 20px !important;
+  font-size: 22px !important;
   font-family: 'Source Serif 4', Georgia, serif;
   font-weight: 600 !important;
   color: var(--text-primary);
@@ -135,7 +143,8 @@
 .blog-editor-wrapper [data-content-type="codeBlock"] pre,
 .blog-editor-wrapper [data-content-type="codeBlock"] [contenteditable] {
   font-family: 'lixCode', 'SF Mono', 'Fira Code', monospace !important;
-  font-size: 0.9em;
+  /* Pinned so code stays compact while prose is reading-size. */
+  font-size: 15px;
 }
 
 .blog-editor-wrapper [data-content-type="codeBlock"] .hljs-ln-line,
@@ -690,4 +699,73 @@
 
 .link-preview-edit-btn svg {
   color: #9b7bf7;
+}
+
+/* ===== Publish / Update buttons =====
+   The primary action of the editor: a gentle lift and a light sweep on hover,
+   a press on click, a visible keyboard ring, and a spinner while working. */
+.lix-publish-split,
+.lix-publish-cta {
+  position: relative;
+  isolation: isolate;
+  transition: transform 160ms ease, box-shadow 200ms ease, filter 200ms ease;
+}
+.lix-publish-split::after,
+.lix-publish-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.28) 50%, transparent 70%);
+  transform: translateX(-120%);
+}
+.lix-publish-split:not([data-disabled="true"]):hover,
+.lix-publish-cta:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(155, 123, 247, 0.38) !important;
+  filter: saturate(1.08);
+}
+.lix-publish-split:not([data-disabled="true"]):hover::after,
+.lix-publish-cta:not(:disabled):hover::after {
+  animation: lix-publish-sweep 900ms ease;
+}
+.lix-publish-split:not([data-disabled="true"]):active,
+.lix-publish-cta:not(:disabled):active {
+  transform: translateY(0) scale(0.97);
+}
+.lix-publish-split button:focus-visible,
+.lix-publish-cta:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+.lix-publish-cta {
+  background: linear-gradient(135deg, #9b7bf7 0%, #8b6ae6 100%);
+  box-shadow: 0 2px 10px rgba(155, 123, 247, 0.28);
+}
+.lix-publish-cta:disabled {
+  box-shadow: none;
+}
+.lix-publish-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: lix-publish-spin 700ms linear infinite;
+}
+@keyframes lix-publish-sweep {
+  to { transform: translateX(120%); }
+}
+@keyframes lix-publish-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lix-publish-split,
+  .lix-publish-cta { transition: none; }
+  .lix-publish-split:hover,
+  .lix-publish-cta:hover { transform: none; }
+  .lix-publish-split:hover::after,
+  .lix-publish-cta:hover::after { animation: none; }
+  .lix-publish-spinner { animation-duration: 1.6s; }
 }
