@@ -1335,26 +1335,36 @@ fn sandbox_launcher(config: &AgentConfig) -> Option<PathBuf> {
     wanted.then(std::env::current_exe).and_then(Result::ok)
 }
 
-/// Crumb runs inline by default, in the terminal's normal scrollback, so the
-/// terminal's own scrolling, search and selection work. `CRUMB_FULLSCREEN=1`
-/// opts into the alternate-screen view; `CRUMB_INLINE` always wins.
+/// Crumb runs full screen by default, in the alternate screen, like other
+/// terminal agents. `CRUMB_INLINE` (any value) or `CRUMB_FULLSCREEN` set to
+/// `0`, `off`, `false` or `no` keeps it inline in the terminal's scrollback.
 fn fullscreen_requested(env: &dyn Fn(&str) -> Option<String>) -> bool {
-    let on = |value: Option<String>| {
+    let off = |value: Option<String>| {
         value.is_some_and(|value| {
-            !matches!(
+            matches!(
                 value.trim().to_ascii_lowercase().as_str(),
-                "" | "0" | "off" | "false" | "no"
+                "0" | "off" | "false" | "no"
             )
         })
     };
-    env("CRUMB_INLINE").is_none() && on(env("CRUMB_FULLSCREEN"))
+    env("CRUMB_INLINE").is_none() && !off(env("CRUMB_FULLSCREEN"))
+}
+
+/// The session's renderer, and whether it uses the alternate screen. Screen
+/// readers follow the scrollback, not a redrawn alternate screen, so they
+/// always stay inline.
+fn session_display(interactive: bool) -> (Renderer, bool) {
+    let settings = UiSettings::from_environment(interactive);
+    let fullscreen = interactive
+        && settings.output != crumb_ui::OutputMode::ScreenReader
+        && fullscreen_requested(&|name| std::env::var(name).ok());
+    (Renderer::new(settings), fullscreen)
 }
 
 fn run_managed_repl(resume_session: Option<&str>) -> Result<ReplOutcome> {
     let (started_at, stdin, stdout) = (Instant::now(), io::stdin(), io::stdout());
     let interactive = stdin.is_terminal() && stdout.is_terminal();
-    let renderer = Renderer::new(UiSettings::from_environment(interactive));
-    let fullscreen = interactive && fullscreen_requested(&|name| std::env::var(name).ok());
+    let (renderer, fullscreen) = session_display(interactive);
     let screen = AlternateScreenGuard::enter(fullscreen)?;
     let (platform, initial_cwd) = (Platform::current(), current_process_dir()?);
     if interactive && !confirm_folder_trust(renderer, &initial_cwd, fullscreen)? {
@@ -3596,6 +3606,35 @@ fn terminal_tool_output(renderer: Renderer, content: &str) -> String {
     renderer.agent_tool_output_for_width(content, terminal_width)
 }
 
+/// Line break for output written during an agent turn. The turn keeps the
+/// terminal in raw mode to read keys, and raw mode turns off the terminal's
+/// own `\n` to `\r\n` translation, so a bare `\n` would start the next line
+/// where the previous one ended.
+fn turn_line_break() -> &'static str {
+    if crossterm::terminal::is_raw_mode_enabled().unwrap_or(false) {
+        "\r\n"
+    } else {
+        "\n"
+    }
+}
+
+/// Writes a multi-line block followed by a line break, so every line starts
+/// at the left edge whether or not raw mode is on.
+fn write_turn_block(writer: &mut dyn Write, block: &str) -> io::Result<()> {
+    write_block_with_line_break(writer, block, turn_line_break())
+}
+
+fn write_block_with_line_break(
+    writer: &mut dyn Write,
+    block: &str,
+    line_break: &str,
+) -> io::Result<()> {
+    for line in block.split('\n') {
+        write!(writer, "{line}{line_break}")?;
+    }
+    Ok(())
+}
+
 fn write_bounded_response_delta(
     writer: &mut dyn Write,
     text: &str,
@@ -3613,15 +3652,16 @@ fn write_bounded_response_delta_for_width(
 ) -> io::Result<()> {
     const RESPONSE_INDENT: &str = "        ";
     let right_boundary = usize::from(terminal_width.saturating_sub(2)).max(9);
+    let line_break = turn_line_break();
     for character in text.chars() {
         if character == '\n' {
-            write!(writer, "\n{RESPONSE_INDENT}")?;
+            write!(writer, "{line_break}{RESPONSE_INDENT}")?;
             *column = RESPONSE_INDENT.len();
             continue;
         }
         let width = if character == '\t' { 4 } else { 1 };
         if column.saturating_add(width) > right_boundary {
-            write!(writer, "\n{RESPONSE_INDENT}")?;
+            write!(writer, "{line_break}{RESPONSE_INDENT}")?;
             *column = RESPONSE_INDENT.len();
         }
         if character == '\t' {
@@ -5727,7 +5767,7 @@ fn render_response_activity(
             if !fullscreen {
                 finish_activity_line(indicator, writer)?;
                 writeln!(writer, "{}", renderer.agent_activity("Corrected answer"))?;
-                writeln!(writer, "{}", terminal_agent_response(renderer, text))?;
+                write_turn_block(writer, &terminal_agent_response(renderer, text))?;
                 writer.flush()?;
             }
         }
@@ -5790,7 +5830,7 @@ fn render_tool_output_activity(
     let (name, bytes, content) = tool;
     if let Some(content) = content {
         finish_activity_line(indicator, writer)?;
-        writeln!(writer, "{}", terminal_tool_output(renderer, content))?;
+        write_turn_block(writer, &terminal_tool_output(renderer, content))?;
         writer.flush()?;
         replace_activity(indicator, renderer, "Thinking", fullscreen);
     } else {
@@ -14819,7 +14859,7 @@ mod tests {
         show_profile_with_stores, status_tone_for_output, stream_event, suggestion_width,
         transcript_activity_row, unregister_local_skill, validate_marketplace_path,
         validate_marketplace_response, visible_tool_activity, workspace_read_host,
-        write_bounded_response_delta_for_width, write_stream_event,
+        write_block_with_line_break, write_bounded_response_delta_for_width, write_stream_event,
     };
     use crate::agent_runtime::{
         PeerDeliveryInspection, PeerDiscardedFile, PeerImportedFile, PeerInboxSummary,
@@ -14827,7 +14867,7 @@ mod tests {
     };
 
     #[test]
-    fn crumb_runs_inline_unless_fullscreen_is_requested() {
+    fn crumb_runs_full_screen_unless_inline_is_requested() {
         let env = |vars: &'static [(&'static str, &'static str)]| {
             move |name: &str| {
                 vars.iter()
@@ -14835,11 +14875,12 @@ mod tests {
                     .map(|(_, value)| (*value).to_owned())
             }
         };
-        assert!(!super::fullscreen_requested(&env(&[])));
+        assert!(super::fullscreen_requested(&env(&[])));
         assert!(super::fullscreen_requested(&env(&[(
             "CRUMB_FULLSCREEN",
             "1"
         )])));
+        assert!(!super::fullscreen_requested(&env(&[("CRUMB_INLINE", "")])));
         assert!(!super::fullscreen_requested(&env(&[(
             "CRUMB_FULLSCREEN",
             "0"
@@ -16048,6 +16089,20 @@ mod tests {
             active_scroll_direction(&page_down),
             Some(TranscriptScroll::Down)
         ));
+    }
+
+    #[test]
+    fn turn_blocks_return_to_the_left_edge_in_raw_mode() {
+        // Raw mode disables the terminal's own newline translation, so a
+        // multi-line block must carry its own carriage returns.
+        let mut output = Vec::new();
+        write_block_with_line_break(&mut output, "  │ one\n  │ two", "\r\n")
+            .expect("block renders");
+        assert_eq!(output, b"  \xe2\x94\x82 one\r\n  \xe2\x94\x82 two\r\n");
+
+        let mut output = Vec::new();
+        write_block_with_line_break(&mut output, "one\ntwo", "\n").expect("block renders");
+        assert_eq!(output, b"one\ntwo\n");
     }
 
     #[test]

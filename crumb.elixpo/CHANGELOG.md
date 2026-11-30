@@ -3,6 +3,42 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.5.3 - 2026-12-01
+
+### Terminal
+
+- Crumb runs full screen by default again, like other terminal agents. Set
+  `CRUMB_INLINE=1` (or `CRUMB_FULLSCREEN=0`) to keep it inline in your
+  terminal's scrollback. Screen-reader mode always runs inline.
+- Tool output and streamed answers stay aligned while a turn is running.
+  Multi-line output such as a directory listing used to step to the right
+  on every line, and tabs in tool output pushed long rows past the edge.
+
+### Agent
+
+- Errors from external MCP servers over HTTP say which status the server
+  returned (for example `302 Found`), and a non-2xx response stops the
+  request before Crumb reads anything else from it. Redirects are never
+  followed, so credentials are not sent to another host.
+
+### Install
+
+- Windows: Crumb is available from a Scoop bucket:
+  `scoop bucket add elixpo https://github.com/elixpo/crumb.elixpo` then
+  `scoop install elixpo/crumb`.
+
+### Documentation
+
+- `docs/reference/environment.md` lists every `CRUMB_*` environment
+  variable, with its accepted values and default.
+- `docs/reference/spawned-processes.md` lists every process Crumb starts and
+  how each one is confined.
+
+### Dependencies
+
+- rustls 0.23.46, sigstore 0.17, landlock 0.4.8 and other compatible
+  updates.
+
 ## 1.5.2 - 2026-11-21
 
 ### Terminal

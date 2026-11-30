@@ -1167,7 +1167,7 @@ impl Renderer {
             self.paint("tool output", "38;5;245")
         );
         for source_line in content.lines() {
-            for line in wrap_terminal_line(source_line, content_width) {
+            for line in wrap_terminal_line(&expand_tabs(source_line), content_width) {
                 let _ = write!(
                     output,
                     "\n  {}    {}",
@@ -1205,7 +1205,7 @@ impl Renderer {
         content
             .trim_end()
             .lines()
-            .flat_map(|source_line| wrap_terminal_line(source_line, content_width))
+            .flat_map(|source_line| wrap_terminal_line(&expand_tabs(source_line), content_width))
             .map(|line| {
                 if self.settings.output == OutputMode::ScreenReader {
                     line
@@ -1981,6 +1981,16 @@ pub fn visible_agent_text(response: &str) -> String {
         .strip_prefix("<response>")
         .and_then(|body| body.strip_suffix("</response>"))
         .map_or_else(|| visible.to_owned(), |body| body.trim().to_owned())
+}
+
+/// Replaces tabs with four spaces. Line wrapping counts columns, and a tab
+/// would otherwise count as one column while the terminal draws up to eight.
+fn expand_tabs(line: &str) -> std::borrow::Cow<'_, str> {
+    if line.contains('\t') {
+        std::borrow::Cow::Owned(line.replace('\t', "    "))
+    } else {
+        std::borrow::Cow::Borrowed(line)
+    }
 }
 
 fn render_terminal_markdown(ui: Renderer, markdown: &str, content_width: usize) -> String {
@@ -3011,6 +3021,15 @@ mod tests {
         assert_eq!(
             renderer.agent_tool_output_for_width("folder-a\nfolder-b", 80),
             "  │    tool output\n  │    folder-a\n  │    folder-b"
+        );
+        assert_eq!(
+            renderer.agent_tool_output_for_width("directory\tsrc", 80),
+            "  │    tool output\n  │    directory    src",
+            "tabs become spaces so wrapping counts them correctly"
+        );
+        assert_eq!(
+            renderer.agent_tool_output_body_for_width("file\tCargo.toml", 80),
+            ["  │    file    Cargo.toml"]
         );
         assert_eq!(
             renderer.agent_tool_output_toggle(false, 2, 17),
