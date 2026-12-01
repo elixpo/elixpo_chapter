@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next'
+import { DOCS_PAGES } from '@/lib/docs-nav'
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
@@ -6,15 +7,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/features', frequency: 'weekly' as const, priority: 0.9 },
     { path: '/skills', frequency: 'weekly' as const, priority: 0.9 },
     { path: '/plugins', frequency: 'weekly' as const, priority: 0.9 },
+    { path: '/contribute', frequency: 'monthly' as const, priority: 0.8 },
     { path: '/about', frequency: 'monthly' as const, priority: 0.7 },
-    { path: '/docs', frequency: 'weekly' as const, priority: 0.9 },
-    { path: '/docs/getting-started', frequency: 'weekly' as const, priority: 0.8 },
-    { path: '/docs/cli', frequency: 'weekly' as const, priority: 0.8 },
-    { path: '/docs/authentication', frequency: 'monthly' as const, priority: 0.8 },
-    { path: '/docs/pollinations', frequency: 'monthly' as const, priority: 0.8 },
-    { path: '/docs/security', frequency: 'monthly' as const, priority: 0.8 },
     { path: '/privacy', frequency: 'yearly' as const, priority: 0.4 },
     { path: '/terms', frequency: 'yearly' as const, priority: 0.4 },
+    ...DOCS_PAGES.map(page => ({ path: page.href, frequency: 'weekly' as const, priority: page.href === '/docs' ? 0.9 : 0.7 })),
   ]
   return routes.map(route => ({ url: `https://crumb.elixpo.com${route.path}`, changeFrequency: route.frequency, priority: route.priority }))
 }

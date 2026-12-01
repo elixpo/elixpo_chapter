@@ -5,15 +5,15 @@ import './globals.css'
 const sans = Geist({ subsets: ['latin'], variable: '--font-sans' })
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono' })
 const siteUrl = 'https://crumb.elixpo.com'
-const title = 'Crumb — Autonomous Agent Harness and Natural Language Terminal'
-const description = 'A self-hosted Rust agent harness and native-first terminal powered by Pollinations, with user-owned permissions, tools, memory, and shell execution.'
+const title = 'Crumb — the terminal that speaks your language'
+const description = 'Crumb is an open-source terminal with a built-in AI agent. Keep using Bash, Zsh or PowerShell, ask in plain English when you want help, and approve anything risky. Written in Rust.'
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: title, template: '%s · Crumb' },
   description,
   applicationName: 'Crumb',
-  keywords: ['autonomous agent harness', 'self-hosted AI agent', 'Pollinations agent', 'natural language terminal', 'AI terminal', 'Rust', 'Crumb'],
+  keywords: ['AI terminal', 'terminal agent', 'natural language terminal', 'coding agent', 'Rust', 'Pollinations', 'Crumb'],
   authors: [{ name: 'Elixpo', url: 'https://elixpo.com' }],
   creator: 'Elixpo',
   publisher: 'Elixpo',

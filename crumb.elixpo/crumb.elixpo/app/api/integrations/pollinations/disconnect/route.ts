@@ -3,7 +3,7 @@ import { currentUser } from '@/lib/auth'
 import { bindings } from '@/lib/cloudflare'
 
 function finish(requestUrl: string, result: string) {
-  return NextResponse.redirect(new URL(`/profile/connectors?pollinations=${result}`, requestUrl), 303)
+  return NextResponse.redirect(new URL(`/connect?pollinations=${result}`, requestUrl), 303)
 }
 
 export async function POST(request: Request) {
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   }
   const user = await currentUser()
   if (!user) {
-    return NextResponse.redirect(new URL('/api/auth/login?return_to=%2Fprofile%2Fconnectors', request.url), 303)
+    return NextResponse.redirect(new URL('/api/auth/login?return_to=%2Fconnect', request.url), 303)
   }
   try {
     await (await bindings()).DB.prepare(

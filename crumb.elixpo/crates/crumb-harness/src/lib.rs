@@ -2292,12 +2292,17 @@ fn tool_identifier_candidates(tool_outputs: &[String]) -> Vec<String> {
     candidates
 }
 
+/// Trims punctuation around a token from tool output, the same way
+/// `push_identifier_span` trims tokens in the answer. A sentence-ending `.`
+/// must go too: otherwise "before merging." in a file becomes the dotted
+/// "identifier" `merging.`, and an answer saying "merging" looks misquoted.
 fn trim_identifier(token: &str) -> &str {
     token
         .trim_matches(|character: char| {
             !character.is_ascii() || !is_identifier_byte(character as u8)
         })
-        .trim_matches(':')
+        .trim_start_matches(':')
+        .trim_end_matches(['.', ':'])
 }
 
 fn distinctive_identifier(token: &str) -> bool {
@@ -5260,6 +5265,31 @@ mod tests {
         }));
         drop(requests);
         drop(root);
+    }
+
+    #[test]
+    fn sentence_endings_in_tool_output_are_not_identifiers() {
+        // A file read by the agent, numbered as read_file returns it.
+        let outputs = vec![
+            "25\t- Run `cargo fmt --all --check` and `cargo test --workspace` before merging.\n26\t- Never commit credentials."
+                .to_owned(),
+        ];
+        let answer = "Per AGENTS.md, run `cargo fmt --all --check` and `cargo test --workspace` before merging. Never commit credentials.";
+
+        assert!(
+            !super::response_misquotes_tool_identifier(answer, &outputs),
+            "plain words that end a sentence in the file are not misquotes"
+        );
+        assert_eq!(
+            super::repair_tool_identifier_drift(answer, &outputs),
+            answer
+        );
+        // Real identifiers at the end of a sentence are still checked.
+        let versions = vec!["Installed version 1.5.3.".to_owned()];
+        assert!(super::response_misquotes_tool_identifier(
+            "Installed version 1.5.4.",
+            &versions
+        ));
     }
 
     #[test]

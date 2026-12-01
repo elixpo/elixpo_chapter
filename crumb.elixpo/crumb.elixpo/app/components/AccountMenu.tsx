@@ -18,6 +18,15 @@ function Icon({ name }: { name: 'plug' | 'terminal' | 'user' | 'shield' | 'servi
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
+/** Profile picture, or initials on a gradient when the picture can't load. */
+function Avatar({ url, name, size }: { url: string; name: string; size: number }) {
+  const [failed, setFailed] = useState(false)
+  const initials = name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || '?'
+  return <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
+    {failed ? initials : <img src={url} alt="" width={size} height={size} onError={() => setFailed(true)} />}
+  </span>
+}
+
 export function AccountMenu({ name, email, avatarUrl, accountsOrigin }: { name: string; email: string; avatarUrl: string; accountsOrigin: string }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -29,12 +38,10 @@ export function AccountMenu({ name, email, avatarUrl, accountsOrigin }: { name: 
   }, [])
 
   return <div className="account-menu" ref={root}>
-    <button className="account-trigger" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-haspopup="menu">
-      <img src={avatarUrl} alt="" /><span><strong>{name}</strong><small>{email}</small></span><svg className={open ? 'open' : ''} viewBox="0 0 20 20" fill="none" stroke="currentColor"><path d="m6 8 4 4 4-4" /></svg>
-    </button>
+    <button className="account-trigger" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-haspopup="menu" aria-label={`Account menu for ${name}`}><Avatar url={avatarUrl} name={name} size={34} /></button>
     {open && <div className="account-popover" role="menu">
-      <div className="account-card"><img src={avatarUrl} alt="" /><div><strong>{name}</strong><span>{email}</span></div><b><i /> Connected</b></div>
-      <div className="menu-section"><p>Crumb platform</p><Link href="/profile/connectors" onClick={() => setOpen(false)}><Icon name="plug" /><span><b>Pollinations</b><small>Model connection</small></span><em>→</em></Link><Link href="/profile/sessions" onClick={() => setOpen(false)}><Icon name="shield" /><span><b>Active sessions</b><small>Review browser access</small></span><em>→</em></Link><Link href="/docs/authentication" onClick={() => setOpen(false)}><Icon name="terminal" /><span><b>CLI authentication</b><small>Devices and secure sign-in</small></span><em>→</em></Link></div>
+      <a className="account-card" href={`${accountsOrigin}/dashboard/profile`} title="Open your profile"><Avatar url={avatarUrl} name={name} size={44} /><div><strong>{name}</strong><span>{email}</span></div><em className="account-card-arrow" aria-hidden="true">↗</em></a>
+      <div className="menu-section"><p>Crumb platform</p><Link href="/connect" onClick={() => setOpen(false)}><Icon name="plug" /><span><b>Connect</b><small>Pollinations and your terminal</small></span><em>→</em></Link><Link href="/profile/sessions" onClick={() => setOpen(false)}><Icon name="shield" /><span><b>Website sessions</b><small>Browsers signed in to Crumb</small></span><em>→</em></Link><Link href="/docs/authentication" onClick={() => setOpen(false)}><Icon name="terminal" /><span><b>CLI authentication</b><small>Devices and secure sign-in</small></span><em>→</em></Link></div>
       <div className="menu-section"><p>Elixpo account</p><a href={`${accountsOrigin}/dashboard/profile`}><Icon name="user" /><span><b>Profile</b><small>Identity and preferences</small></span><em>↗</em></a><a href={`${accountsOrigin}/dashboard/security`}><Icon name="shield" /><span><b>Security</b><small>Sessions, passkeys, and MFA</small></span><em>↗</em></a><a href={`${accountsOrigin}/dashboard/services`}><Icon name="services" /><span><b>Connected services</b><small>Review account access</small></span><em>↗</em></a></div>
       <div className="menu-resources"><Link href="/docs" onClick={() => setOpen(false)}><Icon name="docs" />Docs</Link><a href="mailto:hello@elixpo.com"><Icon name="mail" />Support</a><a href="https://github.com/elixpo/crumb.elixpo" target="_blank" rel="noreferrer"><GitHubIcon />Source</a></div>
       <form className="account-signout" action="/api/auth/logout" method="post"><button type="submit"><Icon name="logout" />Sign out</button></form>

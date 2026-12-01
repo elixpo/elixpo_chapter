@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 function safeReturnTo(value: string | string[] | undefined): string {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
     ? value
-    : '/profile/connectors'
+    : '/connect'
 }
 
 export default async function LoginRedirect({ searchParams }: {

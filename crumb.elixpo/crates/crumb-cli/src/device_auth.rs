@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use crumb_auth::SecretString;
+use crumb_auth::{CredentialStore, SecretString};
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,14 @@ struct AuthorizationChallenge {
 #[derive(Deserialize)]
 struct DeviceToken {
     access_token: Option<String>,
+    refresh_token: Option<String>,
     error: Option<String>,
+}
+
+/// Tokens from a finished Accounts sign-in.
+struct AccountTokens {
+    access_token: String,
+    refresh_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,29 +56,65 @@ struct ConnectorResponse {
     access_token: String,
 }
 
-/// Authenticates a crumb.elixpo account and returns its linked Pollinations credential.
-///
-/// # Errors
-///
-/// Returns an error when Accounts rejects or times out the device grant, the
-/// user has not linked Pollinations, or Crumb returns an invalid connector.
-pub(crate) fn connect(writer: &mut dyn Write) -> Result<SecretString> {
-    let crumb = trusted_origin(
+/// Whether the signed-in account has Pollinations connected.
+pub(crate) enum Connector {
+    /// Pollinations is connected; this is the terminal's token for it.
+    Connected(SecretString),
+    /// The account is signed in, but Pollinations isn't connected yet.
+    NotConnected,
+}
+
+/// Where to connect Pollinations, for messages.
+pub(crate) fn connect_page() -> String {
+    std::env::var("CRUMB_ACCOUNT_URL")
+        .ok()
+        .and_then(|value| trusted_origin(&value, "CRUMB_ACCOUNT_URL").ok())
+        .map_or_else(
+            || format!("{DEFAULT_CRUMB_ORIGIN}/connect"),
+            |url| format!("{}/connect", url.origin().ascii_serialization()),
+        )
+}
+
+fn crumb_origin() -> Result<Url> {
+    trusted_origin(
         &std::env::var("CRUMB_ACCOUNT_URL").unwrap_or_else(|_| DEFAULT_CRUMB_ORIGIN.to_owned()),
         "CRUMB_ACCOUNT_URL",
-    )?;
-    let client = Client::builder()
+    )
+}
+
+fn http_client() -> Result<Client> {
+    Ok(Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30))
-        .build()?;
-    let config = client
+        .build()?)
+}
+
+fn terminal_config(client: &Client, crumb: &Url) -> Result<TerminalConfig> {
+    client
         .get(crumb.join("/api/terminal/config")?)
         .send()
         .context("Crumb device configuration is unavailable")?
         .error_for_status()
         .context("Crumb device flow is not configured")?
         .json::<TerminalConfig>()
-        .context("Crumb returned invalid device configuration")?;
+        .context("Crumb returned invalid device configuration")
+}
+
+/// Signs in to a crumb.elixpo account in the browser. The account sign-in is
+/// kept in `account_store`, so Pollinations can be picked up later even if it
+/// isn't connected yet.
+///
+/// # Errors
+///
+/// Returns an error when Accounts rejects or times out the device grant, or
+/// Crumb returns an invalid connector.
+pub(crate) fn connect(
+    writer: &mut dyn Write,
+    account_store: &dyn CredentialStore,
+) -> Result<Connector> {
+    let crumb = crumb_origin()?;
+    let client = http_client()?;
+    let config = terminal_config(&client, &crumb)?;
     let accounts = trusted_origin(&config.accounts_origin, "Accounts origin")?;
     let device = client
         .post(accounts.join("/api/auth/device/authorize")?)
@@ -91,38 +134,99 @@ pub(crate) fn connect(writer: &mut dyn Write) -> Result<SecretString> {
         .verification_uri_complete
         .as_deref()
         .unwrap_or(&device.verification_uri);
-    writeln!(writer, "Connect your crumb.elixpo account in your browser:")?;
-    writeln!(writer, "{verification_url}")?;
-    writeln!(writer, "Device code: {}", device.user_code)?;
+    writeln!(
+        writer,
+        "Sign in to your crumb.elixpo account in your browser:"
+    )?;
+    writeln!(writer, "  {verification_url}")?;
+    writeln!(writer, "  Device code: {}", device.user_code)?;
     if !open_browser(verification_url) {
-        writeln!(writer, "Open the URL above manually to continue.")?;
+        writeln!(writer, "Open the link above to continue.")?;
     }
-    let access_token = poll_accounts(&client, &accounts, &config.client_id, &device, writer);
+    let tokens = poll_accounts(&client, &accounts, &config.client_id, &device, writer);
     // Leave the progress line before any further output.
     if std::io::stdout().is_terminal() {
         writeln!(writer)?;
     }
-    let access_token = access_token?;
+    let tokens = tokens?;
+    if let Some(refresh_token) = tokens
+        .refresh_token
+        .filter(|token| !token.trim().is_empty())
+    {
+        account_store
+            .set(&SecretString::new(refresh_token))
+            .context("could not save the crumb.elixpo sign-in in the OS credential store")?;
+    }
+    exchange(&client, &crumb, &tokens.access_token)
+}
+
+/// Uses the saved account sign-in to fetch the Pollinations connector, without
+/// asking the user to sign in again. Returns `None` when no account is signed
+/// in on this computer.
+///
+/// # Errors
+///
+/// Returns an error when the network or Accounts fails, or the saved sign-in
+/// has expired or been revoked.
+pub(crate) fn refresh_connector(account_store: &dyn CredentialStore) -> Result<Option<Connector>> {
+    let Some(refresh_token) = account_store.get()? else {
+        return Ok(None);
+    };
+    let crumb = crumb_origin()?;
+    let client = http_client()?;
+    let config = terminal_config(&client, &crumb)?;
+    let accounts = trusted_origin(&config.accounts_origin, "Accounts origin")?;
+    let response = client
+        .post(accounts.join("/api/auth/token")?)
+        .form(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token.expose()),
+            ("client_id", config.client_id.as_str()),
+        ])
+        .send()
+        .context("could not reach Accounts to refresh the sign-in")?;
+    let status = response.status();
+    let payload = response
+        .json::<DeviceToken>()
+        .context("Accounts returned an invalid refresh response")?;
+    if !status.is_success() {
+        bail!("your crumb.elixpo sign-in has expired; run `/auth login` again");
+    }
+    let access_token = payload
+        .access_token
+        .filter(|token| !token.trim().is_empty())
+        .context("Accounts returned an empty access token")?;
+    // Refresh tokens rotate: keep the new one for next time.
+    if let Some(next) = payload
+        .refresh_token
+        .filter(|token| !token.trim().is_empty())
+    {
+        account_store.set(&SecretString::new(next))?;
+    }
+    exchange(&client, &crumb, &access_token).map(Some)
+}
+
+/// Asks Crumb for the account's Pollinations connector.
+fn exchange(client: &Client, crumb: &Url, access_token: &str) -> Result<Connector> {
     let response = client
         .post(crumb.join("/api/terminal/exchange")?)
-        .bearer_auth(&access_token)
+        .bearer_auth(access_token)
         .send()
-        .context("Crumb connector exchange failed")?;
+        .context("could not reach crumb.elixpo to fetch the Pollinations connection")?;
     if response.status() == StatusCode::CONFLICT {
-        bail!(
-            "your crumb.elixpo account is authorized, but Pollinations is not connected; enable it at {}/connect, then run `crumb auth login` again",
-            crumb.origin().ascii_serialization()
-        );
+        return Ok(Connector::NotConnected);
     }
     let connector = response
         .error_for_status()
-        .context("Crumb rejected the Accounts device authorization")?
+        .context("crumb.elixpo rejected the sign-in")?
         .json::<ConnectorResponse>()
-        .context("Crumb returned an invalid connector")?;
+        .context("crumb.elixpo returned an invalid Pollinations connection")?;
     if connector.access_token.trim().is_empty() {
-        bail!("Crumb returned an empty Pollinations connector");
+        bail!("crumb.elixpo returned an empty Pollinations connection");
     }
-    Ok(SecretString::new(connector.access_token))
+    Ok(Connector::Connected(SecretString::new(
+        connector.access_token,
+    )))
 }
 
 fn poll_accounts(
@@ -131,7 +235,7 @@ fn poll_accounts(
     client_id: &str,
     device: &AuthorizationChallenge,
     writer: &mut dyn Write,
-) -> Result<String> {
+) -> Result<AccountTokens> {
     let started = Instant::now();
     let deadline = started + Duration::from_secs(device.expires_in);
     let mut interval = Duration::from_secs(device.interval.max(1));
@@ -167,10 +271,14 @@ fn poll_accounts(
             .json::<DeviceToken>()
             .context("Accounts returned an invalid device response")?;
         if status.is_success() {
-            return payload
+            let access_token = payload
                 .access_token
                 .filter(|token| !token.trim().is_empty())
-                .context("Accounts returned an empty access token");
+                .context("Accounts returned an empty access token")?;
+            return Ok(AccountTokens {
+                access_token,
+                refresh_token: payload.refresh_token,
+            });
         }
         match payload.error.as_deref() {
             Some("authorization_pending") => {}
@@ -263,6 +371,13 @@ mod tests {
         assert!(first.starts_with('\r') && first.ends_with("\x1b[K"));
         assert!(first.contains("approval… ◐ 3s"));
         assert!(next.contains("approval… ◓ 4s"));
+    }
+
+    #[test]
+    fn without_a_saved_sign_in_nothing_is_fetched() {
+        // No account in the store: report "not signed in" without any network call.
+        let store = crumb_auth::MemoryCredentialStore::default();
+        assert!(matches!(super::refresh_connector(&store), Ok(None)));
     }
 
     #[test]

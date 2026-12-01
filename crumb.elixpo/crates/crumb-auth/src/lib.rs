@@ -10,6 +10,9 @@ use zeroize::Zeroizing;
 
 const SERVICE: &str = "crumb.elixpo";
 const POLLINATIONS_ACCOUNT: &str = "pollinations-api-key";
+/// The crumb.elixpo account sign-in, kept so the terminal can fetch the
+/// Pollinations connector later without signing in again.
+const ACCOUNT_REFRESH_TOKEN: &str = "account-refresh-token";
 
 pub type AuthResult<T> = Result<T, AuthError>;
 
@@ -122,6 +125,15 @@ impl OsCredentialStore {
     /// Returns a redacted error if the platform has no usable secure store.
     pub fn new() -> AuthResult<Self> {
         Self::named(SERVICE, POLLINATIONS_ACCOUNT)
+    }
+
+    /// Connects to the entry holding the crumb.elixpo account sign-in.
+    ///
+    /// # Errors
+    ///
+    /// Returns a redacted error if the platform has no usable secure store.
+    pub fn account() -> AuthResult<Self> {
+        Self::named(SERVICE, ACCOUNT_REFRESH_TOKEN)
     }
 
     /// Connects to an explicitly named native credential-store entry.

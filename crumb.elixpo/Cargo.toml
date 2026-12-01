@@ -33,7 +33,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.5.3"
+version = "1.5.5"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"

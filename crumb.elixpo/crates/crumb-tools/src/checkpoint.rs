@@ -299,7 +299,9 @@ impl CheckpointStore {
 
     fn checkpoint_directory(&self, id: &str) -> Result<PathBuf> {
         validate_id(id)?;
-        let root = self.ensure_root()?;
+        let root = self
+            .existing_root()?
+            .with_context(|| format!("checkpoint {id} does not exist"))?;
         let directory = fs::canonicalize(root.join(id))
             .with_context(|| format!("checkpoint {id} does not exist"))?;
         if !directory.starts_with(&root) {
@@ -315,6 +317,21 @@ impl CheckpointStore {
         let crumb = self.workspace.join(".crumb");
         ensure_owned_directory(&crumb, "Crumb state")?;
         ensure_owned_directory(&self.root, "checkpoint root")?;
+        self.resolve_root()
+    }
+
+    /// Resolves the checkpoint root without creating it; `None` when absent.
+    fn existing_root(&self) -> Result<Option<PathBuf>> {
+        let crumb = self.workspace.join(".crumb");
+        if !owned_directory_exists(&crumb, "Crumb state")?
+            || !owned_directory_exists(&self.root, "checkpoint root")?
+        {
+            return Ok(None);
+        }
+        self.resolve_root().map(Some)
+    }
+
+    fn resolve_root(&self) -> Result<PathBuf> {
         let root = fs::canonicalize(&self.root).with_context(|| {
             format!("failed to resolve checkpoint root {}", self.root.display())
         })?;
@@ -341,12 +358,20 @@ impl CheckpointStore {
 }
 
 fn ensure_owned_directory(path: &Path, label: &str) -> Result<()> {
+    if owned_directory_exists(path, label)? {
+        return Ok(());
+    }
+    fs::create_dir(path).with_context(|| format!("failed to create {label} {}", path.display()))
+}
+
+/// Reports whether `path` is an existing real directory, rejecting symlinks
+/// and non-directories, and never creating anything.
+fn owned_directory_exists(path: &Path, label: &str) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => bail!("{label} cannot be a symlink"),
         Ok(metadata) if !metadata.is_dir() => bail!("{label} must be a directory"),
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::create_dir(path)
-            .with_context(|| format!("failed to create {label} {}", path.display())),
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error).with_context(|| format!("failed to inspect {label}")),
     }
 }
@@ -533,6 +558,20 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).expect("workspace is removed");
         }
+    }
+
+    #[test]
+    fn read_only_lookups_of_a_missing_checkpoint_leave_the_workspace_untouched() {
+        let workspace = Workspace::new();
+        let store = CheckpointStore::new(workspace.path(), 128).expect("store opens");
+        let missing = "cp-typo";
+        let error = store.load(missing).expect_err("missing checkpoint fails");
+        assert!(error.to_string().contains("does not exist"), "{error:#}");
+        let error = store
+            .render_diff(missing, 1024)
+            .expect_err("missing diff fails");
+        assert!(error.to_string().contains("does not exist"), "{error:#}");
+        assert!(!workspace.path().join(".crumb").exists());
     }
 
     #[test]

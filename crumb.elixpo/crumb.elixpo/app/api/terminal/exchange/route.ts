@@ -3,6 +3,7 @@ import { verifyDeviceToken } from '@/lib/accounts-device'
 import { bindings } from '@/lib/cloudflare'
 import { CONNECTOR_MODELS } from '@/lib/model-policy'
 import { decryptToken } from '@/lib/secrets'
+import { recordTerminalSignIn } from '@/lib/setup-state'
 
 export async function POST(request: Request) {
   const authorization = request.headers.get('authorization') || ''
@@ -14,6 +15,9 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'invalid_accounts_authorization' }, { status: 401 })
   }
+  // Record the sign-in before checking Pollinations: a terminal that signs in
+  // first is exactly the case where the website should offer to connect.
+  await recordTerminalSignIn(user.id)
   const row = await (await bindings()).DB.prepare(`
     SELECT access_token_encrypted, token_expires_at
     FROM pollinations_connections
@@ -22,7 +26,7 @@ export async function POST(request: Request) {
     access_token_encrypted: string
     token_expires_at: number
   }>()
-  if (!row) return NextResponse.json({ error: 'pollinations_connector_required', connect_url: '/profile/connectors' }, { status: 409 })
+  if (!row) return NextResponse.json({ error: 'pollinations_connector_required', connect_url: '/connect' }, { status: 409 })
   const accessToken = await decryptToken(row.access_token_encrypted, user.id)
   return NextResponse.json(
     { access_token: accessToken, expires_at: row.token_expires_at, models: CONNECTOR_MODELS },

@@ -3,6 +3,52 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.5.5 - 2026-12-01
+
+1.5.4 was prepared but never published; its changes ship here.
+
+### Sign-in
+
+- `crumb auth login` now only signs in to your crumb.elixpo account, and
+  always succeeds. If Pollinations isn't connected yet, it says where to
+  connect it; once you have, Crumb picks it up on your next request with no
+  second sign-in. The account sign-in is kept in the OS credential store.
+- `/auth status` shows both the account and Pollinations; `/auth logout`
+  removes both.
+
+### Editors
+
+- Every editor is offered a browser sign-in through the Agent Client
+  Protocol, not only editors that support terminal sign-in. This also lets
+  Crumb be listed in the ACP Registry.
+
+### Terminal
+
+- Command output no longer shows leftovers of terminal escape sequences.
+  `git log` printed a stray `=` before its first line because its pager
+  switches keypad mode; `tput sgr0` left `(B` behind the same way.
+- Progress lines that redraw themselves, such as the sign-in spinner, show
+  only their latest state in the full-screen view instead of every frame.
+- `crumb exec --help` prints the usage instead of sending "--help" to the
+  model as a request.
+
+### Agent
+
+- A correct answer is no longer replaced by the raw contents of a file the
+  agent read. A word ending a sentence in that file, such as "merging.",
+  was mistaken for an identifier the answer had misquoted.
+- Looking up a checkpoint that doesn't exist no longer creates
+  `.crumb/checkpoints` in the project.
+
+### Documentation and website
+
+- The README opens with a recording of a Crumb session and credits
+  Pollinations with its badge.
+- crumb.elixpo.com is redesigned, with full documentation: installation,
+  slash commands, shortcuts, approvals, sessions, skills, MCP, hooks,
+  headless mode, editor integration, sandbox, configuration and a CLI
+  reference.
+
 ## 1.5.3 - 2026-12-01
 
 ### Terminal

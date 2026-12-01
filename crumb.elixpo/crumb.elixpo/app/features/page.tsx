@@ -1,35 +1,101 @@
 import Link from 'next/link'
+import { ChapterHero } from '@/app/components/ChapterHero'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
+import { NextChapter, PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 
 export const metadata = pageMetadata({
   title: 'Features',
-  description: 'See how Crumb combines a self-hosted autonomous harness, Pollinations intelligence, a real shell, supervised tools, memory, and explicit permissions.',
+  description: 'Crumb keeps your real shell, adds an agent that asks before acting, sandboxes agent commands on Linux, and keeps working when AI is unavailable.',
   path: '/features',
-  keywords: ['autonomous agent harness', 'self-hosted AI agent', 'Pollinations agent', 'AI terminal features', 'native shell AI'],
+  keywords: ['AI terminal', 'terminal agent', 'native shell AI', 'sandboxed agent', 'Rust terminal'],
 })
 
-const features = [
-  { icon: '$_', title: 'Your real shell', copy: 'Use Bash, Zsh, or PowerShell normally—including pipes, environment variables, interactive programs, and shortcuts.', tag: 'Native' },
-  { icon: '↳', title: 'No AI for normal commands', copy: 'Crumb recognizes commands on your computer before deciding whether a request needs an agent. This check is local and free.', tag: 'Fast' },
-  { icon: '◆', title: 'Crumb-owned agent harness', copy: 'Use the native Rust planning and tool loop for autonomous work, with optional compatibility adapters kept outside the terminal core.', tag: 'Autonomous' },
-  { icon: '⌃C', title: 'Stop everything with Ctrl+C', copy: 'One shortcut stops the answer, its tools, and the command currently running underneath it.', tag: 'Control' },
-  { icon: '◇', title: 'Reusable skills', copy: 'Skills give Crumb clear instructions for jobs such as fixing tests, reviewing code, or investigating an incident.', tag: 'Expertise' },
-  { icon: '⌁', title: 'Safer Pollinations connection', copy: 'Authorize Pollinations in your browser so its private key does not end up in prompts, files, logs, or terminal history.', tag: 'Secure' },
-  { icon: '◫', title: 'Work you can return to', copy: 'Sessions keep enough safe context to continue a task later without saving every secret or line of output.', tag: 'Sessions' },
-  { icon: '⚑', title: 'Permissions you control', copy: 'Crumb can ask to use a tool, but the model cannot approve that request for itself.', tag: 'Approval' },
-  { icon: '⊘', title: 'Still useful without AI', copy: 'If a model, network, plugin, or connector fails, the native terminal keeps working.', tag: 'Reliable' },
+const GROUPS = [
+  {
+    title: 'Your terminal',
+    items: [
+      { title: 'Your real shell', copy: 'Bash, Zsh or PowerShell run your commands, pipes, environment variables and full-screen programs exactly as before.' },
+      { title: 'No AI for commands', copy: 'Crumb recognizes commands on your machine before anything else. That check is local, instant and free.' },
+      { title: 'Full screen or inline', copy: 'Full screen by default, like other terminal agents. Set CRUMB_INLINE=1 to stay in your terminal\'s scrollback.' },
+      { title: 'Still a terminal without AI', copy: 'If a model, the network or a plugin fails, the shell keeps working and nothing waits on a server to start.' },
+    ],
+  },
+  {
+    title: 'The agent',
+    items: [
+      { title: 'Plain-English requests', copy: 'Describe the outcome. The agent reads files, runs commands and checks the result in as many steps as it needs.' },
+      { title: '@ for context', copy: 'Point at a file or folder with @ and the agent reads exactly that, instead of guessing what you meant.' },
+      { title: 'Helper agents', copy: 'Bigger jobs can split across helpers that work in parallel. Watch them with /agents.' },
+      { title: 'Sessions you can resume', copy: 'Pick a task up later with crumb --resume, or drive Crumb from scripts and CI with crumb exec --json.' },
+    ],
+  },
+  {
+    title: 'Safety',
+    items: [
+      { title: 'Approval before changes', copy: 'Edits, commands and network access go through the approval mode you choose. The model can never approve itself.' },
+      { title: 'Linux sandbox', copy: 'Agent commands run under Landlock and can only write inside your project, temporary folders and toolchain caches.' },
+      { title: 'Ctrl+C stops everything', copy: 'One shortcut stops the answer, its tools and the command running underneath.' },
+      { title: 'Keys stay out of the shell', copy: 'Pollinations is connected in the browser. Your terminal gets a token in the OS keychain, never in history or config.' },
+    ],
+  },
+  {
+    title: 'Extend and integrate',
+    items: [
+      { title: 'Skills', copy: 'Install reusable ways of working, such as code review, from the marketplace. They stay off until you turn them on.' },
+      { title: 'MCP plugins', copy: 'Give the agent tools through MCP servers, started with a cleared environment.' },
+      { title: 'Editor agent', copy: 'crumb acp makes Crumb the coding agent in editors that speak the Agent Client Protocol, such as Zed.' },
+      { title: 'Hooks and notifications', copy: 'Run your checks after edits, and get a desktop notification when a long task finishes.' },
+    ],
+  },
+]
+
+const ROUTING = [
+  { input: 'cargo test --workspace', handler: 'Your shell', network: 'No' },
+  { input: 'fix the failing test', handler: 'Crumb agent', network: 'Yes' },
+  { input: '/skills', handler: 'Crumb', network: 'No' },
+  { input: 'summarize @README.md', handler: 'Agent, with that file', network: 'Yes' },
 ]
 
 export default function FeaturesPage() {
-  return <><SiteHeader /><main className="product-page">
-    <header className="product-hero"><p className="kicker">Product features</p><h1>One terminal for commands<br />and autonomous work.</h1><p>Use the shell you already know. When a job needs multiple steps, give Crumb the outcome and let its self-hosted harness work through it with Pollinations intelligence and explicit local policy.</p><div><Link className="button" href="/docs/getting-started">Get started</Link><Link className="button button-secondary" href="/docs/security">See how Crumb stays safe</Link></div></header>
+  return <><SiteHeader /><main className="story-page">
+    <ChapterHero
+      href="/features"
+      eyebrow="Features"
+      title="Everything Crumb does, on top of the terminal you already have."
+      lead="Crumb never replaces your shell. It adds an agent that can read your project, take the steps a job needs and check its own work, and it shows you each risky action before it happens."
+    >
+      <div className="button-row">
+        <Link className="button" href="/docs/getting-started">Get started</Link>
+        <Link className="button button-secondary" href="/docs/security">How Crumb stays safe</Link>
+      </div>
+    </ChapterHero>
 
-    <section className="product-feature-grid">{features.map((feature, index) => <article key={feature.title}><div><span>{String(index + 1).padStart(2, '0')}</span><em>{feature.tag}</em></div><i>{feature.icon}</i><h2>{feature.title}</h2><p>{feature.copy}</p></article>)}</section>
+    <div className="container story-body">
+      <PlainWords title="New to terminals?">
+        <p>A <strong>terminal</strong> is the text window where you type instructions to your computer, like <code>ls</code> to list files. Crumb is a terminal that also understands plain English: type &ldquo;why is my site not loading?&rdquo; and its agent looks into it, while ordinary commands still work exactly as you type them.</p>
+      </PlainWords>
 
-    <section className="feature-comparison"><div><p className="kicker">Easy to predict</p><h2>Commands stay commands.<br />Requests get help.</h2></div><div className="comparison-table"><div><span>You type</span><span>What handles it</span><span>Needs internet?</span></div><div><strong>cargo test --workspace</strong><span>Your shell</span><b>No</b></div><div><strong>fix the failing tests</strong><span>Crumb agent</span><b>Usually</b></div><div><strong>/skills</strong><span>Crumb</span><b>No</b></div><div><strong>@file:Cargo.toml</strong><span>Local context</span><b>Only when sent</b></div></div></section>
+      {GROUPS.map(group => <section className="story-section" key={group.title}>
+        <h2 className="story-heading">{group.title}</h2>
+        <div className="card-grid card-grid-4">
+          {group.items.map(item => <article className="card" key={item.title}><h3>{item.title}</h3><p>{item.copy}</p></article>)}
+        </div>
+      </section>)}
 
-    <section className="product-banner"><p className="kicker">Shape your setup</p><h2>Skills show how.<br />Plugins make it possible.</h2><p>Add the knowledge and tools your work needs without turning the terminal into a closed system.</p><Link className="button button-light" href="/skills">Explore skills</Link><Link className="button button-outline-light" href="/plugins">Explore plugins</Link></section>
+      <section className="story-section split">
+        <div>
+          <h2 className="story-heading">Predictable routing</h2>
+          <p className="muted">Each line is checked on your machine first. Commands go straight to your shell; only requests in plain English reach the agent.</p>
+        </div>
+        <div className="table-card" role="table" aria-label="What handles each kind of input">
+          <div className="table-row table-head" role="row"><span role="columnheader">You type</span><span role="columnheader">Handled by</span><span role="columnheader">Network</span></div>
+          {ROUTING.map(row => <div className="table-row" role="row" key={row.input}><code role="cell">{row.input}</code><span role="cell">{row.handler}</span><span role="cell">{row.network}</span></div>)}
+        </div>
+      </section>
+
+      <NextChapter href="/features" />
+    </div>
   </main><SiteFooter /></>
 }

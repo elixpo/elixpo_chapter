@@ -65,7 +65,10 @@ export async function POST(request: Request) {
   }
 
   if (body.event === 'user.deleted') {
-    await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(body.elixpo_id).run()
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM users WHERE id = ?').bind(body.elixpo_id),
+      env.DB.prepare('DELETE FROM terminal_devices WHERE user_id = ?').bind(body.elixpo_id),
+    ])
   }
   if (dedupeKey) await env.KV.put(dedupeKey, '1', { expirationTtl: 1800 })
   return NextResponse.json({ ok: true, event: body.event })

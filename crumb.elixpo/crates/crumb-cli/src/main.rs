@@ -36,7 +36,7 @@ use crumb_agent::{
     list_sessions, search_sessions, session_summary, set_session_archived, set_session_label,
     tool_activity_label, trash_session,
 };
-use crumb_auth::{CredentialSource, CredentialStore, OsCredentialStore, credential_status, login};
+use crumb_auth::{CredentialStore, OsCredentialStore, credential_status, login};
 use crumb_core::{
     AuthAction, BlastRadiusAssessment, BuiltInCommand, HistoryAction, InputEvent, Severity,
     assess_shell_command,
@@ -313,7 +313,7 @@ fn run_command_line_action() -> Result<bool> {
         return Ok(true);
     }
     if let Some(exec) = parse_exec_request(&arguments)? {
-        run_agent_exec(&current_process_dir()?, &exec, &mut io::stdout().lock())?;
+        run_exec_command(&exec)?;
         return Ok(true);
     }
     if let Some(command) = parse_acp_command(&arguments)? {
@@ -440,7 +440,15 @@ struct ExecRequest {
     request: String,
 }
 
-fn parse_exec_request(arguments: &[OsString]) -> Result<Option<ExecRequest>> {
+/// What a `crumb exec` command line asks for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum ExecCommand {
+    /// Print the usage text without starting a turn.
+    Help,
+    Run(ExecRequest),
+}
+
+fn parse_exec_request(arguments: &[OsString]) -> Result<Option<ExecCommand>> {
     let Some(command) = arguments.first() else {
         return Ok(None);
     };
@@ -465,6 +473,7 @@ fn parse_exec_request(arguments: &[OsString]) -> Result<Option<ExecRequest>> {
             _ => (argument, None),
         };
         match argument {
+            "--help" | "-h" if inline_value.is_none() => return Ok(Some(ExecCommand::Help)),
             "--json" => output = ExecOutput::Json,
             "--stream-json" => output = ExecOutput::StreamJson,
             "--resume" | "--model" | "--approvals" => {
@@ -509,13 +518,23 @@ fn parse_exec_request(arguments: &[OsString]) -> Result<Option<ExecRequest>> {
     if request.trim().is_empty() {
         bail!(EXEC_USAGE);
     }
-    Ok(Some(ExecRequest {
+    Ok(Some(ExecCommand::Run(ExecRequest {
         output,
         resume,
         model,
         approvals,
         request,
-    }))
+    })))
+}
+
+fn run_exec_command(command: &ExecCommand) -> Result<()> {
+    match command {
+        ExecCommand::Help => writeln!(io::stdout().lock(), "{EXEC_USAGE}")?,
+        ExecCommand::Run(exec) => {
+            run_agent_exec(&current_process_dir()?, exec, &mut io::stdout().lock())?;
+        }
+    }
+    Ok(())
 }
 
 /// A runtime for one non-interactive turn, as `crumb exec` and the
@@ -536,6 +555,11 @@ fn run_agent_exec(cwd: &Path, exec: &ExecRequest, writer: &mut dyn Write) -> Res
     let request = exec.request.as_str();
     let mut config = read_agent_config(cwd)?;
     apply_exec_overrides(&mut config, exec, &|name| std::env::var(name).ok())?;
+    if selected_text_route(&config).is_some_and(|route| route.provider == "pollinations")
+        && let Some(message) = pollinations_access_message(&ensure_pollinations(&config))
+    {
+        bail!("{message}");
+    }
     let mut runtime = exec_runtime(cwd)?;
     if let Some(session) = &exec.resume {
         runtime
@@ -3006,6 +3030,17 @@ fn sanitize_terminal_text(input: &str, preserve_sgr: bool) -> String {
             continue;
         }
         if character == '\x1b' {
+            skip_escape_sequence(&mut characters);
+            continue;
+        }
+        // A bare carriage return goes back to the start of the line, as a
+        // terminal does, so spinners and progress bars that redraw a line
+        // leave only their last state instead of every frame side by side.
+        if character == '\r' {
+            if characters.peek() != Some(&'\n') {
+                let line_start = output.rfind('\n').map_or(0, |index| index + 1);
+                output.truncate(line_start);
+            }
             continue;
         }
         if character == '\n' || character == '\t' || !character.is_control() {
@@ -3013,6 +3048,35 @@ fn sanitize_terminal_text(input: &str, preserve_sgr: bool) -> String {
         }
     }
     output
+}
+
+/// Skips the rest of an escape sequence other than CSI and OSC, whose `ESC`
+/// was just read, so none of its characters reach the screen. Pagers and
+/// `tput` send sequences such as `ESC =` (keypad mode), `ESC >` and `ESC (B`
+/// (character set); dropping only the `ESC` used to leave `=`, `>` or `(B`
+/// in front of the output.
+fn skip_escape_sequence(characters: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    // DCS, SOS, PM and APC carry a string that ends at ST (`ESC \`) or BEL.
+    if characters
+        .next_if(|next| matches!(next, 'P' | 'X' | '^' | '_'))
+        .is_some()
+    {
+        while let Some(character) = characters.next() {
+            if character == '\x07' {
+                break;
+            }
+            if character == '\x1b' && characters.next_if_eq(&'\\').is_some() {
+                break;
+            }
+        }
+        return;
+    }
+    // Otherwise: any intermediate bytes, then one final byte (ECMA-48 5.3).
+    while characters
+        .next_if(|next| ('\u{20}'..='\u{2f}').contains(next))
+        .is_some()
+    {}
+    characters.next_if(|next| ('\u{30}'..='\u{7e}').contains(next));
 }
 
 struct CapturedOutput<'a> {
@@ -3508,14 +3572,15 @@ fn handle_agent_boundary(
     refresh_active_footer(renderer, terminal.fullscreen)?;
     if route.is_some_and(|route| route.provider == "pollinations")
         && !selected_route_is_connected(config, route)
+        && let Some(message) = pollinations_access_message(&ensure_pollinations(config))
     {
         writeln!(
             writer,
             "{}",
             renderer.agent_error_for_width(
-                "Pollinations is not connected. Run `/auth login` to connect your crumb.elixpo account, then retry.",
+                &message,
                 false,
-                size().map_or(80, |(columns, _)| columns),
+                size().map_or(80, |(columns, _)| columns)
             )
         )?;
         return Ok(());
@@ -12442,56 +12507,95 @@ const fn modality_name(modality: Modality) -> &'static str {
     }
 }
 
-fn handle_auth(action: AuthAction, writer: &mut dyn Write) -> Result<()> {
-    match action {
-        AuthAction::Login => {
-            let store = OsCredentialStore::new()?;
-            let secret = device_auth::connect(writer)?;
+/// Signs in to the crumb.elixpo account in the browser and saves what the
+/// terminal needs. Used by `crumb auth login` and by editors through ACP.
+///
+/// # Errors
+///
+/// Returns an error when sign-in fails or the credential store is unavailable.
+pub(crate) fn sign_in(writer: &mut dyn Write) -> Result<()> {
+    let store = OsCredentialStore::new()?;
+    let account = OsCredentialStore::account()?;
+    match device_auth::connect(writer, &account)? {
+        device_auth::Connector::Connected(secret) => {
             login(&store, &secret)?;
             writeln!(
                 writer,
-                "crumb.elixpo account connected; Pollinations connector access was saved in the OS credential store"
+                "✓ Signed in to crumb.elixpo. Pollinations is connected, so the agent is ready."
+            )?;
+            writeln!(writer, "  Ask Crumb anything in plain English.")?;
+        }
+        device_auth::Connector::NotConnected => {
+            // A token from an earlier connection no longer matches the account.
+            let _ = store.delete();
+            writeln!(writer, "✓ Signed in to crumb.elixpo.")?;
+            writeln!(
+                writer,
+                "Pollinations isn't connected to your account yet. To use the agent:"
             )?;
             writeln!(
                 writer,
-                "Manage Pollinations and future connectors from your crumb.elixpo account"
+                "  1. Open {} and choose Connect Pollinations.",
+                device_auth::connect_page()
+            )?;
+            writeln!(
+                writer,
+                "  2. Come back and ask Crumb anything. It picks up the connection on its own; no need to sign in again."
             )?;
         }
+    }
+    writer.flush()?;
+    Ok(())
+}
+
+fn handle_auth(action: AuthAction, writer: &mut dyn Write) -> Result<()> {
+    match action {
+        AuthAction::Login => sign_in(writer)?,
         AuthAction::Status => {
             if pollinations_environment_key().is_some() {
                 writeln!(
                     writer,
-                    "Pollinations development connector configured (environment)"
+                    "Pollinations is set from the environment (POLLINATIONS_API_KEY)"
                 )?;
                 return Ok(());
             }
-            let store = OsCredentialStore::new()?;
-            let status = credential_status(&store, None)?;
-            match status.source {
-                Some(CredentialSource::Keyring) => {
+            let pollinations = credential_status(&OsCredentialStore::new()?, None)?.configured;
+            let signed_in = OsCredentialStore::account()?.get()?.is_some();
+            match (signed_in, pollinations) {
+                (true, true) => writeln!(
+                    writer,
+                    "✓ Signed in to crumb.elixpo · Pollinations connected"
+                )?,
+                (false, true) => {
+                    writeln!(writer, "✓ Pollinations connected (from an earlier sign-in)")?;
+                }
+                (true, false) => {
                     writeln!(
                         writer,
-                        "crumb.elixpo account connector access configured (OS credential store)"
+                        "✓ Signed in to crumb.elixpo · Pollinations not connected yet"
+                    )?;
+                    writeln!(
+                        writer,
+                        "  Connect it at {}; Crumb picks it up on your next request.",
+                        device_auth::connect_page()
                     )?;
                 }
-                Some(CredentialSource::Environment) => {
-                    unreachable!("handled before keyring access")
-                }
-                None => writeln!(
+                (false, false) => writeln!(
                     writer,
-                    "crumb.elixpo account is not connected; run `/auth login`"
+                    "Not signed in. Run `/auth login` to sign in to your crumb.elixpo account."
                 )?,
             }
         }
         AuthAction::Logout => {
-            let store = OsCredentialStore::new()?;
-            if store.delete()? {
+            let removed_connector = OsCredentialStore::new()?.delete()?;
+            let removed_account = OsCredentialStore::account()?.delete()?;
+            if removed_connector || removed_account {
                 writeln!(
                     writer,
-                    "Local crumb.elixpo connector access removed from the OS credential store"
+                    "Signed out. The crumb.elixpo sign-in and Pollinations connection were removed from this computer."
                 )?;
             } else {
-                writeln!(writer, "No local crumb.elixpo connector access was stored")?;
+                writeln!(writer, "You weren't signed in on this computer.")?;
             }
             let active = ["POLLINATIONS_API_KEY", "POLLINATIONS_KEY"]
                 .into_iter()
@@ -12508,6 +12612,50 @@ fn handle_auth(action: AuthAction, writer: &mut dyn Write) -> Result<()> {
     }
     writer.flush()?;
     Ok(())
+}
+
+/// Whether the agent can use Pollinations right now.
+pub(crate) enum PollinationsAccess {
+    Ready,
+    NotSignedIn,
+    NotConnected,
+    Failed(String),
+}
+
+/// Makes sure the agent has a Pollinations token, fetching it with the saved
+/// crumb.elixpo sign-in when the account was connected after signing in. Only
+/// called when a request is about to run, never at startup.
+pub(crate) fn ensure_pollinations(config: &AgentConfig) -> PollinationsAccess {
+    if configured_pollinations_runtime_key(config).is_some() {
+        return PollinationsAccess::Ready;
+    }
+    let Ok(account) = OsCredentialStore::account() else {
+        return PollinationsAccess::NotSignedIn;
+    };
+    match device_auth::refresh_connector(&account) {
+        Ok(None) => PollinationsAccess::NotSignedIn,
+        Ok(Some(device_auth::Connector::NotConnected)) => PollinationsAccess::NotConnected,
+        Ok(Some(device_auth::Connector::Connected(secret))) => {
+            match OsCredentialStore::new().and_then(|store| login(&store, &secret)) {
+                Ok(()) => PollinationsAccess::Ready,
+                Err(error) => PollinationsAccess::Failed(error.to_string()),
+            }
+        }
+        Err(error) => PollinationsAccess::Failed(format!("{error:#}")),
+    }
+}
+
+/// What to tell the user when the agent can't use Pollinations.
+pub(crate) fn pollinations_access_message(access: &PollinationsAccess) -> Option<String> {
+    match access {
+        PollinationsAccess::Ready => None,
+        PollinationsAccess::NotSignedIn => Some("The agent needs your crumb.elixpo account. Run `/auth login` to sign in; it takes a minute in your browser.".to_owned()),
+        PollinationsAccess::NotConnected => Some(format!(
+            "You're signed in, but Pollinations isn't connected to your account yet. Connect it at {}, then send your request again. No need to sign in again.",
+            device_auth::connect_page()
+        )),
+        PollinationsAccess::Failed(error) => Some(format!("Couldn't fetch the Pollinations connection: {error}")),
+    }
 }
 
 fn pollinations_environment_key() -> Option<String> {
@@ -14201,7 +14349,7 @@ fn active_pack_label(config: &AgentConfig) -> &str {
         .map_or("Custom", |pack| pack.label.as_str())
 }
 
-fn selected_text_route(config: &AgentConfig) -> Option<&ModelRoute> {
+pub(crate) fn selected_text_route(config: &AgentConfig) -> Option<&ModelRoute> {
     config
         .active_model_pack
         .as_ref()
@@ -14830,6 +14978,7 @@ mod tests {
     use crumb_memory::{MemoryScope, MemorySet, MemoryStore};
     use crumb_profile::{ProfileSelectionStore, ProfileStore};
 
+    use super::ExecCommand;
     use super::{
         AcpCommand, ArtifactModalAction, ArtifactModalBounds, COMPOSER_PLACEHOLDER, CaptureOutcome,
         ComposerDock, CrumbEditMode, CrumbHighlighter, CrumbPrompt, DiscoverySource, ExecOutput,
@@ -14996,10 +15145,53 @@ mod tests {
         assert_eq!(parse(&[]).unwrap(), None);
     }
 
+    fn parse_command(arguments: &[&str]) -> anyhow::Result<Option<ExecCommand>> {
+        parse_exec_request(&arguments.iter().map(OsString::from).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn exec_arguments_print_usage_for_help_before_the_request() {
+        let request = |text: &str| {
+            Some(ExecCommand::Run(ExecRequest {
+                output: ExecOutput::Text,
+                resume: None,
+                model: None,
+                approvals: None,
+                request: text.to_owned(),
+            }))
+        };
+        for help in ["--help", "-h"] {
+            assert_eq!(
+                parse_command(&["exec", help]).unwrap(),
+                Some(ExecCommand::Help),
+                "exec {help}"
+            );
+            assert_eq!(
+                parse_command(&["exec", "--json", "--resume", "crumb-1", help]).unwrap(),
+                Some(ExecCommand::Help),
+                "exec --json --resume crumb-1 {help}"
+            );
+            assert_eq!(parse_command(&["exec", "--", help]).unwrap(), request(help));
+            assert_eq!(
+                parse_command(&["exec", "explain", help]).unwrap(),
+                request(&format!("explain {help}"))
+            );
+        }
+        assert_eq!(
+            parse_command(&["exec", "--help=x"]).unwrap(),
+            request("--help=x")
+        );
+        assert!(parse_command(&["exec", "--resume", "--help"]).is_err());
+    }
+
     #[test]
     fn exec_arguments_support_plain_json_and_flag_like_requests() {
         fn parse(arguments: &[&str]) -> anyhow::Result<Option<ExecRequest>> {
-            parse_exec_request(&arguments.iter().map(OsString::from).collect::<Vec<_>>())
+            Ok(match parse_command(arguments)? {
+                Some(ExecCommand::Run(request)) => Some(request),
+                Some(ExecCommand::Help) => panic!("{arguments:?} unexpectedly asked for help"),
+                None => None,
+            })
         }
         let request = |output, resume: Option<&str>, model: Option<(&str, &str)>, text: &str| {
             Some(ExecRequest {
@@ -15357,6 +15549,32 @@ mod tests {
     }
 
     #[test]
+    fn pollinations_messages_say_exactly_what_to_do_next() {
+        assert!(super::pollinations_access_message(&super::PollinationsAccess::Ready).is_none());
+        let signed_out =
+            super::pollinations_access_message(&super::PollinationsAccess::NotSignedIn)
+                .expect("message");
+        assert!(signed_out.contains("/auth login"));
+        let unconnected =
+            super::pollinations_access_message(&super::PollinationsAccess::NotConnected)
+                .expect("message");
+        assert!(
+            unconnected.contains("/connect") && unconnected.contains("No need to sign in again")
+        );
+    }
+
+    #[test]
+    fn carriage_returns_overwrite_the_line_like_a_terminal() {
+        // What `crumb auth login` prints while it waits: one line, redrawn.
+        let spinner = "Device code: AB-CD\n\rWaiting… ◐ 0s\x1b[K\rWaiting… ◓ 1s\x1b[K\rWaiting… ◑ 2s\x1b[K\r\nDone\r\n";
+        assert_eq!(
+            sanitize_transcript_output(spinner),
+            "Device code: AB-CD\nWaiting… ◑ 2s\nDone\n"
+        );
+        assert_eq!(sanitize_transcript_output("one\r\ntwo\r\n"), "one\ntwo\n");
+    }
+
+    #[test]
     fn transcript_history_keeps_color_but_drops_cursor_controls() {
         let output = concat!(
             "\x1b[31mred\x1b[0m\x1b[2J\r\n",
@@ -15367,6 +15585,22 @@ mod tests {
         let sanitized = sanitize_transcript_output(output);
 
         assert_eq!(sanitized, "\x1b[31mred\x1b[0m\nnext");
+    }
+
+    #[test]
+    fn escape_sequences_leave_no_characters_behind() {
+        // What `git log` prints through its pager: keypad mode on, the log,
+        // keypad mode off.
+        let pager = "\x1b[?1h\x1b=\rcd3a593 release\x1b[m\r\n\x1b[K\x1b[?1l\x1b>";
+        assert_eq!(sanitize_transcript_output(pager), "cd3a593 release\x1b[m\n");
+
+        // Character set selection (`tput sgr0`), cursor save/restore, and a
+        // DCS string.
+        let other = "\x1b(Bplain\x1b7saved\x1b8\x1bPq#0;2;0;0;0\x1b\\done";
+        assert_eq!(sanitize_transcript_output(other), "plainsaveddone");
+
+        // A lone ESC at the end of a chunk is dropped without panicking.
+        assert_eq!(sanitize_transcript_output("text\x1b"), "text");
     }
 
     #[test]

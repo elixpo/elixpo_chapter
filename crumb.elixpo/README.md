@@ -19,7 +19,11 @@
 </p>
 
 <p align="center">
-  <img src="crumb.elixpo/public/og-image.png" alt="Crumb natural-language terminal" width="100%" />
+  <a href="https://pollinations.ai/?ref=badge"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/crumb-demo.gif" alt="Crumb in a terminal: git log runs as usual, then Crumb answers plain-English questions about the project and its AGENTS.md, then cargo --version and /version run" width="100%" />
 </p>
 
 ## Install

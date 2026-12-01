@@ -207,7 +207,7 @@ impl<B: AcpBackend, W: Write> AcpServer<B, W> {
     fn request(&mut self, method: &str, params: &Value) -> Result<Value, (i64, String)> {
         match method {
             "initialize" => Ok(initialize_result(params)),
-            "authenticate" => Ok(json!({})),
+            "authenticate" => authenticate(params),
             "session/new" => {
                 let cwd = cwd_param(params)?;
                 warn_unused_mcp_servers(params);
@@ -437,6 +437,33 @@ fn supports_terminal_auth(params: &Value) -> bool {
         || capabilities.pointer("/_meta/terminal-auth") == Some(&Value::Bool(true))
 }
 
+/// Sign-in that Crumb runs itself when the editor calls `authenticate`: it
+/// opens the browser for the crumb.elixpo device flow. Works in any editor,
+/// so it is always offered.
+const BROWSER_LOGIN_ID: &str = "crumb-browser";
+
+fn browser_login_method() -> Value {
+    json!({
+        "id": BROWSER_LOGIN_ID,
+        "name": "Sign in with your browser",
+        "description": "Opens crumb.elixpo in your browser to sign in; Pollinations is picked up from your account",
+        "type": "agent",
+    })
+}
+
+/// Runs the browser sign-in for the agent method. Progress goes to stderr:
+/// stdout carries the protocol. Other methods are completed by the editor
+/// (the terminal method runs `crumb auth login` itself), so there is nothing
+/// left to do for them.
+fn authenticate(params: &Value) -> Result<Value, (i64, String)> {
+    if params.get("methodId").and_then(Value::as_str) != Some(BROWSER_LOGIN_ID) {
+        return Ok(json!({}));
+    }
+    crate::sign_in(&mut std::io::stderr())
+        .map(|()| json!({}))
+        .map_err(|error| internal(&error))
+}
+
 /// `crumb auth login`, run by the editor in a terminal. It exits 0 once the
 /// crumb.elixpo account is connected.
 fn terminal_login_method() -> Value {
@@ -456,11 +483,10 @@ fn terminal_login_method() -> Value {
 }
 
 pub(crate) fn initialize_result(params: &Value) -> Value {
-    let auth_methods = if supports_terminal_auth(params) {
-        vec![terminal_login_method()]
-    } else {
-        Vec::new()
-    };
+    let mut auth_methods = vec![browser_login_method()];
+    if supports_terminal_auth(params) {
+        auth_methods.push(terminal_login_method());
+    }
     json!({
         "protocolVersion": PROTOCOL_VERSION,
         "agentCapabilities": {
@@ -823,6 +849,15 @@ impl AcpBackend for RuntimeBackend {
         let capacity = usize::try_from(open.config.limits.max_activity_events)
             .unwrap_or(usize::MAX)
             .max(1);
+        // Pick up a Pollinations connection made on the website after signing in.
+        if crate::selected_text_route(&open.config)
+            .is_some_and(|route| route.provider == "pollinations")
+            && let Some(message) =
+                crate::pollinations_access_message(&crate::ensure_pollinations(&open.config))
+        {
+            open.runtime = Some(runtime);
+            return Err(anyhow!(message));
+        }
         if let Err(error) = runtime.prepare_local_job(open.config.mode, &open.cwd) {
             open.runtime = Some(runtime);
             return Err(error);
@@ -1117,7 +1152,8 @@ mod tests {
             json!({"resume": {}, "list": {}, "close": {}})
         );
         assert_eq!(result["agentCapabilities"]["loadSession"], false);
-        assert_eq!(result["authMethods"], json!([]));
+        // Browser sign-in works in every editor, so it is always offered.
+        assert_eq!(result["authMethods"], json!([browser_login_method()]));
     }
 
     #[test]
@@ -1127,7 +1163,8 @@ mod tests {
             json!({"_meta": {"terminal-auth": true}}),
         ] {
             let result = initialize_result(&json!({"clientCapabilities": capabilities}));
-            let method = &result["authMethods"][0];
+            assert_eq!(result["authMethods"][0]["type"], "agent");
+            let method = &result["authMethods"][1];
             assert_eq!(method["type"], "terminal");
             assert_eq!(method["args"], json!(["auth", "login"]));
             assert_eq!(
@@ -1137,7 +1174,7 @@ mod tests {
         }
         let result =
             initialize_result(&json!({"clientCapabilities": {"auth": {"terminal": false}}}));
-        assert_eq!(result["authMethods"], json!([]));
+        assert_eq!(result["authMethods"], json!([browser_login_method()]));
     }
 
     #[test]

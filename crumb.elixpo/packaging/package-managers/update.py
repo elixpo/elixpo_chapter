@@ -29,7 +29,7 @@ ASSETS = {
     "linux_intel": "crumb-linux-x86_64.tar.gz",
     "windows": "crumb-windows-x86_64.zip",
 }
-DESCRIPTION = "Self-hosted agent harness and natural-language terminal"
+DESCRIPTION = "Terminal with a built-in AI agent that asks before it acts"
 WINGET_ID = "Elixpo.Crumb"
 WINGET_SCHEMA = "1.10.0"
 
