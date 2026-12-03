@@ -1,12 +1,14 @@
 export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
+import { tokenIneligibility } from "@/lib/account-eligibility";
 import { getBrandingGate } from "@/lib/branding-gate";
 import { getDatabase } from "@/lib/d1-client";
 import {
     createAuthRequest,
     getAuthRequestByState,
     getOAuthClientById,
+    getUserById,
 } from "@/lib/db";
 import { verifyJWT } from "@/lib/jwt";
 import { findScopeOption, parseCustomScopes } from "@/lib/oauth-scope-registry";
@@ -421,6 +423,27 @@ export async function POST(request: NextRequest) {
             console.warn(
                 "[authorize] MAU gate skipped due to lookup error: %s",
                 err instanceof Error ? err.message : String(err),
+            );
+        }
+
+        // Only verified, active accounts can be handed to other apps.
+        const consentingUser = await getUserById(db, jwtPayload.sub);
+        const ineligible = tokenIneligibility(
+            consentingUser as Parameters<typeof tokenIneligibility>[0],
+            clientId,
+        );
+        if (ineligible) {
+            return NextResponse.json(
+                {
+                    error: "access_denied",
+                    error_description: ineligible,
+                    action:
+                        consentingUser &&
+                        Number((consentingUser as any).is_active) === 1
+                            ? "verify_email"
+                            : undefined,
+                },
+                { status: 403 },
             );
         }
 

@@ -1,6 +1,8 @@
 export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
+import { tokenIneligibility } from "@/lib/account-eligibility";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     authenticateOAuthClient,
@@ -192,14 +194,16 @@ export async function POST(request: NextRequest) {
                 const user = (await getUserById(db, authRequest.user_id)) as {
                     email: string;
                     email_verified?: number;
+                    is_active?: number;
                     display_name?: string | null;
                     username?: string | null;
                 } | null;
-                if (!user) {
+                const ineligible = tokenIneligibility(user, client_id);
+                if (!user || ineligible) {
                     return NextResponse.json(
                         {
                             error: "invalid_grant",
-                            error_description: "User not found",
+                            error_description: ineligible || "User not found",
                         },
                         { status: 400 },
                     );
@@ -344,10 +348,7 @@ export async function POST(request: NextRequest) {
                 );
             }
 
-            const ipAddress =
-                request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-                request.headers.get("cf-connecting-ip") ||
-                "unknown";
+            const ipAddress = getClientIp(request.headers);
             const result = await rotateRefreshToken(db, {
                 refreshTokenJWT: refresh_token,
                 clientId: client_id,
@@ -394,10 +395,7 @@ export async function POST(request: NextRequest) {
             // device.poll_abuse / device.exchange_success audit events
             // below. Scoped to this block only — authorization_code and
             // refresh_token above are untouched.
-            const ipAddress =
-                request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-                request.headers.get("cf-connecting-ip") ||
-                "unknown";
+            const ipAddress = getClientIp(request.headers);
             const userAgent = request.headers.get("user-agent") || "unknown";
 
             const db = await getDatabase();
@@ -655,11 +653,12 @@ export async function POST(request: NextRequest) {
                     db,
                     row.user_id as string,
                 )) as any;
-                if (!user) {
+                const ineligible = tokenIneligibility(user, client_id);
+                if (!user || ineligible) {
                     return NextResponse.json(
                         {
                             error: "invalid_grant",
-                            error_description: "User not found",
+                            error_description: ineligible || "User not found",
                         },
                         { status: 400 },
                     );

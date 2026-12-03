@@ -2,6 +2,7 @@ export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
 import { setAccountSessionsCookie } from "@/lib/account-sessions";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     deriveSessionContext,
@@ -13,6 +14,7 @@ import {
     updateUserLastLogin,
     updateUserSessionContext,
 } from "@/lib/db";
+import { normalizeEmail } from "@/lib/email-address";
 import { createAccessToken, createRefreshToken } from "@/lib/jwt";
 import { verifyPassword } from "@/lib/password";
 import { createLoginRateLimiter } from "@/lib/rate-limit";
@@ -27,19 +29,16 @@ import { generateUUID, hashString } from "@/lib/webcrypto";
  * {
  *   "email": "user@example.com",
  *   "password": "userpassword", // required for email provider
- *   "provider": "google|github|email",
- *   "oauth_code": "authorization_code" // for OAuth
+ *   "provider": "email", // social sign-in uses /api/auth/oauth/{provider}
  * }
  */
 export async function POST(request: NextRequest) {
     try {
         const body: any = await request.json();
-        const { email, password, provider, oauth_code, rememberMe } = body;
+        const { password, provider, rememberMe } = body;
+        const email = normalizeEmail(body.email);
 
-        const ipAddress =
-            request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-            request.headers.get("cf-connecting-ip") ||
-            "unknown";
+        const ipAddress = getClientIp(request.headers);
         const userAgent = request.headers.get("user-agent") || "unknown";
 
         const db = await getDatabase();
@@ -151,61 +150,11 @@ export async function POST(request: NextRequest) {
                     { status: 500 },
                 );
             }
-        } else if (provider === "google" || provider === "github") {
-            if (!oauth_code) {
-                return NextResponse.json(
-                    {
-                        error: `oauth_code is required for ${provider} provider`,
-                    },
-                    { status: 400 },
-                );
-            }
-
-            // Check provider lock-in
-            try {
-                const existingUser = await getUserByEmail(db, email);
-                if (existingUser) {
-                    const identitiesResult = await getIdentitiesByUserId(
-                        db,
-                        (existingUser as any).id,
-                    );
-                    const identities: any[] =
-                        (identitiesResult as any)?.results || [];
-                    const registeredProviders = identities.map(
-                        (id: any) => id.provider,
-                    );
-
-                    if (
-                        registeredProviders.length > 0 &&
-                        !registeredProviders.includes(provider)
-                    ) {
-                        const providerList = registeredProviders.join(", ");
-                        return NextResponse.json(
-                            {
-                                error: `This account was registered with ${providerList}. Please login with ${registeredProviders.length === 1 ? "that" : "one of those"} provider.`,
-                                registeredProviders,
-                            },
-                            { status: 403 },
-                        );
-                    }
-                    user = existingUser;
-                }
-            } catch (error) {
-                console.error("[Login] Provider lock-in check error:", error);
-            }
-
-            if (!user) {
-                return NextResponse.json(
-                    {
-                        error: "No account found. Please register first.",
-                        action: "register",
-                    },
-                    { status: 404 },
-                );
-            }
         } else {
             return NextResponse.json(
-                { error: `unsupported provider: ${provider}` },
+                {
+                    error: `Unsupported provider: ${provider}. Social sign-in must go through /api/auth/oauth/{provider}.`,
+                },
                 { status: 400 },
             );
         }

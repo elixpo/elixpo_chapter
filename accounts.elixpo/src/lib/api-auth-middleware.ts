@@ -9,6 +9,7 @@ import {
     checkApiKeyRateLimit as checkRateLimit,
     logApiKeyUsage,
 } from "./api-rate-limiter";
+import { getClientIp } from "./client-ip";
 
 export interface ApiAuthContext {
     apiKeyId: string;
@@ -125,10 +126,7 @@ export async function logApiRequest(
 ): Promise<void> {
     const endpoint = new URL(request.url).pathname;
     const method = request.method;
-    const ipAddress =
-        request.headers.get("x-forwarded-for") ||
-        request.headers.get("x-real-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
     const userAgent = request.headers.get("user-agent") || undefined;
 
     await logApiKeyUsage(

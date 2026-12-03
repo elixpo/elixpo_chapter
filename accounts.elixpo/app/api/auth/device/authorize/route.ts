@@ -2,6 +2,7 @@ export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
 import { getBrandingGate } from "@/lib/branding-gate";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     cleanupExpiredDeviceAuthorizations,
@@ -34,10 +35,7 @@ import { checkDeviceIssuanceRateLimit } from "@/lib/rate-limit-middleware";
  * }
  */
 export async function POST(request: NextRequest) {
-    const ipAddress =
-        request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
 
     const db = await getDatabase();
 

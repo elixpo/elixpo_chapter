@@ -334,8 +334,14 @@ function AuthorizeContent() {
                     approved: true,
                 }),
             });
-            if (!res.ok) throw new Error("Authorization failed");
-            const data: any = await res.json();
+            const data: any = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(
+                    data.action === "verify_email"
+                        ? "Verify your email address before signing in to other apps. Check your inbox for the code, then try again."
+                        : data.error_description || "Authorization failed",
+                );
+            }
             window.location.href = data.redirect_uri;
         } catch (err) {
             setError(

@@ -13,11 +13,15 @@ const DEFAULT_AUTH_DB_ID = "f7455042-ed14-466a-9461-5fd36f628746";
 
 export async function isAdminByRole(opts: {
     id?: string;
+    /** Ignored: kept for call-site compatibility. Never match admins by email. */
     email?: string;
 }): Promise<boolean> {
+    // The Accounts user id (OAuth `sub`) is the only identifier that can't be
+    // imitated. Matching lower(email) let an account registered as a
+    // case-variant of an admin's address inherit that admin's role
+    // (Dec 2026 incident).
     const id = (opts.id || "").trim();
-    const email = (opts.email || "").trim();
-    if (!id && !email) return false;
+    if (!id) return false;
 
     const dbId = (await getEnv("ELIXPO_AUTH_DB_ID")) || DEFAULT_AUTH_DB_ID;
     try {
@@ -26,8 +30,8 @@ export async function isAdminByRole(opts: {
             {
                 method: "POST",
                 body: JSON.stringify({
-                    sql: "SELECT role FROM users WHERE id = ? OR lower(email) = lower(?) LIMIT 1;",
-                    params: [id, email],
+                    sql: "SELECT role FROM users WHERE id = ? AND is_active = 1 AND email_verified = 1 LIMIT 1;",
+                    params: [id],
                 }),
             },
         );

@@ -1,6 +1,7 @@
 export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import { lookupDeviceAuthorizationByUserCode } from "@/lib/device-auth-service";
 import { checkDeviceLookupRateLimit } from "@/lib/rate-limit-middleware";
@@ -18,10 +19,7 @@ import { checkDeviceLookupRateLimit } from "@/lib/rate-limit-middleware";
  * only its hash is compared against what's in D1.
  */
 export async function GET(request: NextRequest) {
-    const ipAddress =
-        request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
 
     const db = await getDatabase();
 

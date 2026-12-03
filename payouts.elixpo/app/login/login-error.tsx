@@ -24,6 +24,8 @@ const ERROR_MESSAGES: Record<string, string> = {
         "Your sign-in link expired or was opened in another browser. Please start again.",
     sso_failed:
         "We couldn't reach Elixpo Accounts to finish signing you in. Please try again in a moment.",
+    email_unverified:
+        "Verify your email address on Elixpo Accounts first, then sign in again.",
     sso_unconfigured:
         "Sign-in is temporarily unavailable (Elixpo Accounts client not configured).",
 };

@@ -1,4 +1,5 @@
 import type { NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/client-ip";
 import { setAccountSessionsCookie } from "./account-sessions";
 import { getDatabase } from "./d1-client";
 import { getUserById } from "./db";
@@ -44,10 +45,7 @@ export async function tryRefreshSession(
         }
 
         const db = await getDatabase();
-        const ipAddress =
-            request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-            request.headers.get("cf-connecting-ip") ||
-            "unknown";
+        const ipAddress = getClientIp(request.headers);
         const userAgent = request.headers.get("user-agent") || "unknown";
         const refreshRemainingSeconds = Math.max(
             payload.exp - Math.floor(Date.now() / 1000),

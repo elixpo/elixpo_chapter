@@ -2,6 +2,7 @@ export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
 import { setAccountSessionsCookie } from "@/lib/account-sessions";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     createIdentity,
@@ -11,6 +12,7 @@ import {
     logAuditEvent,
     createRefreshToken as storeRefreshToken,
 } from "@/lib/db";
+import { isDisposableEmail, normalizeEmail } from "@/lib/email-address";
 import { createAccessToken, createRefreshToken } from "@/lib/jwt";
 import { sendMail } from "@/lib/mails";
 import { hashPassword } from "@/lib/password";
@@ -28,20 +30,26 @@ import { generateUUID, hashString } from "@/lib/webcrypto";
  * {
  *   "email": "user@example.com",
  *   "password": "securepassword", // optional for OAuth
- *   "provider": "google|github|email",
- *   "provider_id": "oauth_provider_user_id" // for OAuth
+ *   "provider": "email", // social sign-in uses /api/auth/oauth/{provider}
  * }
  */
+const RESERVED_EMAIL_DOMAINS = ["elixpo.com"];
+
+function isReservedEmailDomain(email: string): boolean {
+    const domain = String(email).trim().toLowerCase().split("@").pop() || "";
+    return RESERVED_EMAIL_DOMAINS.some(
+        (reserved) => domain === reserved || domain.endsWith(`.${reserved}`),
+    );
+}
+
 export async function POST(request: NextRequest) {
     try {
         const body: any = await request.json();
-        const { email, password, provider, provider_id, provider_email } = body;
+        const { password, provider } = body;
+        const email = normalizeEmail(body.email);
 
         // Get request metadata for audit log
-        const ipAddress =
-            request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-            request.headers.get("cf-connecting-ip") ||
-            "unknown";
+        const ipAddress = getClientIp(request.headers);
         const userAgent = request.headers.get("user-agent") || "unknown";
 
         // Get D1 database connection
@@ -92,6 +100,46 @@ export async function POST(request: NextRequest) {
             return NextResponse.json(
                 { error: "password is required for email provider" },
                 { status: 400 },
+            );
+        }
+
+        // Organisation mailboxes (hello@, support@, ...) must not be claimable
+        // through public sign-up: an unverified account squats the address and
+        // impersonates Elixpo in downstream apps.
+        if (isReservedEmailDomain(email)) {
+            await logAuditEvent(db, {
+                id: generateUUID(),
+                eventType: "registration",
+                provider: "email",
+                ipAddress,
+                userAgent,
+                status: "failure",
+                errorMessage: "Reserved email domain",
+            });
+            return NextResponse.json(
+                {
+                    error: "This email domain is reserved and can't be used to create an account.",
+                },
+                { status: 403 },
+            );
+        }
+
+        // Throwaway inboxes let anyone produce a "verified" address.
+        if (isDisposableEmail(email)) {
+            await logAuditEvent(db, {
+                id: generateUUID(),
+                eventType: "registration",
+                provider: "email",
+                ipAddress,
+                userAgent,
+                status: "failure",
+                errorMessage: "Disposable email domain",
+            });
+            return NextResponse.json(
+                {
+                    error: "Temporary or disposable email addresses can't be used. Please use a permanent address.",
+                },
+                { status: 403 },
             );
         }
 
@@ -238,51 +286,11 @@ export async function POST(request: NextRequest) {
                 console.error("[Register] Database error:", dbError);
                 // Continue anyway - tokens are still valid
             }
-        }
-        // For OAuth providers
-        else if (provider === "google" || provider === "github") {
-            if (!provider_id) {
-                return NextResponse.json(
-                    {
-                        error: `${provider}_id is required for ${provider} provider`,
-                    },
-                    { status: 400 },
-                );
-            }
-
-            // Create user in D1
-            try {
-                await createUser(db, {
-                    id: userId,
-                    email: email || `${provider}_${provider_id}@elixpo.local`,
-                });
-
-                // Create identity
-                await createIdentity(db, {
-                    id: generateUUID(),
-                    userId,
-                    provider,
-                    providerUserId: provider_id,
-                    providerEmail: provider_email || email,
-                });
-
-                // Log audit event
-                await logAuditEvent(db, {
-                    id: generateUUID(),
-                    userId,
-                    eventType: "registration",
-                    provider,
-                    status: "success",
-                    ipAddress,
-                    userAgent,
-                });
-            } catch (dbError) {
-                console.error("[Register] Database error:", dbError);
-                // Continue anyway - tokens are still valid
-            }
         } else {
             return NextResponse.json(
-                { error: `unsupported provider: ${provider}` },
+                {
+                    error: `Unsupported provider: ${provider}. Social sign-in must go through /api/auth/oauth/{provider}.`,
+                },
                 { status: 400 },
             );
         }

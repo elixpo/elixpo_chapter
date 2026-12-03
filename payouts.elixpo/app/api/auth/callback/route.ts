@@ -45,6 +45,10 @@ export async function GET(request: NextRequest) {
         const redirectUri = `${origin}/api/auth/callback`;
         const user = await exchangeCodeForUser(code, redirectUri);
         if (!user.email) throw new Error("Accounts profile has no email");
+        // An unverified address is only a claim; never bind it to a merchant
+        // (Dec 2026 incident: unverified @elixpo.com accounts probed for
+        // ownership of mer_elixpo).
+        if (!user.emailVerified) return fail("email_unverified", next);
 
         const db = await getDatabase();
         const merchant = await getOrBootstrapMerchant(
@@ -52,6 +56,7 @@ export async function GET(request: NextRequest) {
             user.id,
             user.email,
             user.displayName || user.username || undefined,
+            user.emailVerified,
         );
 
         const token = await signSession(

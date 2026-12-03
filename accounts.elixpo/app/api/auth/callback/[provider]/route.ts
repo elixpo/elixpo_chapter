@@ -2,6 +2,7 @@ export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
 import { setAccountSessionsCookie } from "@/lib/account-sessions";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     createIdentity,
@@ -38,10 +39,7 @@ export async function GET(
     const error = searchParams.get("error");
     const errorDescription = searchParams.get("error_description");
 
-    const ipAddress =
-        request.headers.get("x-forwarded-for") ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
     const userAgent = request.headers.get("user-agent") || "unknown";
 
     try {

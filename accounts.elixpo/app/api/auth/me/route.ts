@@ -3,6 +3,7 @@ export const runtime = "edge";
 import type { D1Database } from "@cloudflare/workers-types";
 import { type NextRequest, NextResponse } from "next/server";
 import { setAccountSessionsCookie } from "@/lib/account-sessions";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import {
     getRefreshTokenByHash,
@@ -95,10 +96,7 @@ async function tryAutoRefresh(request: NextRequest, refreshToken: string) {
         // request through to the new row so the "Active sessions" list
         // keeps showing the same device after rotation (otherwise every
         // token refresh would create a row with NULL metadata).
-        const ipAddress =
-            request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-            request.headers.get("cf-connecting-ip") ||
-            "";
+        const ipAddress = getClientIp(request.headers, "");
         const userAgent = request.headers.get("user-agent") || "";
         const { hashIpForSession, shortUaForSession } = await import(
             "@/lib/db"

@@ -60,10 +60,15 @@ export async function pruneRateLimits(): Promise<number> {
     }
 }
 
-/** Best-effort client IP: Cloudflare's header first, then x-forwarded-for. */
+/**
+ * Client IP from Cloudflare's CF-Connecting-IP. X-Forwarded-For is set by the
+ * client, so it is only a local-development fallback; trusting it lets a
+ * script rotate the header to dodge per-IP limits.
+ */
 export function clientIp(request: Request): string | null {
     const cf = request.headers.get("cf-connecting-ip")?.trim();
     if (cf) return cf;
+    if (process.env.NODE_ENV === "production") return null;
     const xff = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     return xff || null;
 }

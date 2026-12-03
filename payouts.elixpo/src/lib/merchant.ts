@@ -45,6 +45,7 @@ export async function getOrBootstrapMerchant(
     uid: string,
     email: string,
     name?: string,
+    emailVerified = false,
 ): Promise<MerchantRow> {
     // 1. Already linked?
     const existing = (await db
@@ -55,7 +56,7 @@ export async function getOrBootstrapMerchant(
 
     // 2. First-party owner claims the seeded Elixpo merchant if it's unclaimed.
     const ownerEmail = (await getEnv("ELIXPO_PAY_OWNER_EMAIL"))?.toLowerCase();
-    if (ownerEmail && email.toLowerCase() === ownerEmail) {
+    if (emailVerified && ownerEmail && email.toLowerCase() === ownerEmail) {
         const elixpo = (await db
             .prepare("SELECT * FROM merchants WHERE id = 'mer_elixpo'")
             .first()) as MerchantRow | null;

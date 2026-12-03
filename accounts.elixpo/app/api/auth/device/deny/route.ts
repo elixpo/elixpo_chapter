@@ -1,6 +1,7 @@
 export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import { logAuditEvent } from "@/lib/db";
 import { denyDeviceAuthorization } from "@/lib/device-auth-service";
@@ -49,10 +50,7 @@ export async function POST(request: NextRequest) {
 
     // Same IP/user-agent extraction as app/api/auth/mfa/challenge/verify/route.ts,
     // used below for the audit log entry.
-    const ipAddress =
-        request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
     const userAgent = request.headers.get("user-agent") || "unknown";
 
     // payload.sub is the user id — per the oauth-clients precedent, not

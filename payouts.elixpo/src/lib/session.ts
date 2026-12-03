@@ -13,7 +13,9 @@ import {
     hmacSha256Hex,
     timingSafeEqual,
 } from "./crypto";
+import { getDatabase } from "./d1-client";
 import { getEnv, requireEnv } from "./env";
+import { isSessionRevoked } from "./session-revocation";
 
 export const SESSION_COOKIE = "pay_session";
 
@@ -54,12 +56,40 @@ export async function verifySession(
     const expected = await hmacSha256Hex(secret, body);
     if (!timingSafeEqual(expected, sig)) return null;
 
+    let data: SessionData;
     try {
-        const data = JSON.parse(base64urlDecode(body)) as SessionData;
-        if (data.exp < Math.floor(Date.now() / 1000)) return null;
-        return data;
+        data = JSON.parse(base64urlDecode(body)) as SessionData;
     } catch {
         return null;
+    }
+    if (data.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!(await sessionStillValid(data))) return null;
+    return data;
+}
+
+/**
+ * A signed cookie alone is not enough: the session's merchant must still
+ * exist, be active and belong to the same Accounts user, and the user's
+ * sessions must not have been revoked. Deleting or suspending a merchant (or
+ * revokeSessions) therefore logs it out at once. Fails closed on DB errors.
+ */
+async function sessionStillValid(data: SessionData): Promise<boolean> {
+    if (!data.uid || !data.merchantId) return false;
+    if (await isSessionRevoked(data)) return false;
+    try {
+        const db = await getDatabase();
+        const merchant = (await db
+            .prepare("SELECT owner_uid, status FROM merchants WHERE id = ?")
+            .bind(data.merchantId)
+            .first()) as { owner_uid: string | null; status: string } | null;
+        return (
+            !!merchant &&
+            merchant.owner_uid === data.uid &&
+            merchant.status === "active"
+        );
+    } catch (error) {
+        console.error("[session] merchant check failed:", error);
+        return false;
     }
 }
 

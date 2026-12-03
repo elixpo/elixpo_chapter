@@ -1,6 +1,8 @@
 export const runtime = "edge";
 
 import { type NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/client-ip";
+import { guardCodeAttempt } from "@/lib/code-attempt-guard";
 import { getDatabase } from "@/lib/d1-client";
 import { verifyJWT } from "@/lib/jwt";
 import { verifyTotpCode } from "@/lib/mfa-totp";
@@ -43,6 +45,13 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDatabase();
+    const limited = await guardCodeAttempt(db, {
+        endpoint: "mfa_totp_confirm",
+        target: auth.sub,
+        ip: getClientIp(request.headers),
+    });
+    if (limited) return limited;
+
     const factor = (await db
         .prepare(
             `SELECT id, secret FROM user_mfa_factors

@@ -35,6 +35,8 @@ export interface AccountsUser {
     id: string;
     userId: string;
     email: string;
+    /** Accounts' `email_verified`; unverified identities are refused. */
+    emailVerified: boolean;
     username?: string | null;
     displayName?: string | null;
     avatar?: string | null;
@@ -78,6 +80,7 @@ export async function exchangeCodeForUser(
         id: me.id || me.userId,
         userId: me.userId || me.id,
         email: me.email,
+        emailVerified: me.emailVerified === true,
         username: me.username ?? null,
         displayName: me.displayName ?? null,
         avatar: me.avatar ?? null,

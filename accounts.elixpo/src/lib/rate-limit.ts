@@ -183,10 +183,35 @@ export function createLoginRateLimiter(): DatabaseRateLimiter {
 }
 
 export function createRegisterRateLimiter(): DatabaseRateLimiter {
+    // A person signs up once; scripted sign-ups (Dec 2026 incident) ran at
+    // ~1 every 12s, under the old 5/min limit.
     return new DatabaseRateLimiter({
-        windowMs: 60 * 1000,
-        maxRequests: 5,
-        blockDurationMs: 30 * 60 * 1000,
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 3,
+        blockDurationMs: 60 * 60 * 1000,
+    });
+}
+
+/**
+ * Guesses at a short numeric code (email verification, password reset, 2FA),
+ * keyed by the account or address being targeted. 10 guesses per 15 minutes
+ * makes a 6-digit code that expires in 10 minutes practically unguessable.
+ * (Dec 2026 incident: ~7M POSTs to /api/auth/verify-email.)
+ */
+export function createCodeTargetRateLimiter(): DatabaseRateLimiter {
+    return new DatabaseRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 10,
+        blockDurationMs: 60 * 60 * 1000,
+    });
+}
+
+/** Code guesses from one IP across all targets. */
+export function createCodeIpRateLimiter(): DatabaseRateLimiter {
+    return new DatabaseRateLimiter({
+        windowMs: 15 * 60 * 1000,
+        maxRequests: 30,
+        blockDurationMs: 60 * 60 * 1000,
     });
 }
 

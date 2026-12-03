@@ -4,6 +4,8 @@
  */
 
 import type { D1Database } from "@cloudflare/workers-types";
+import { getClientIp } from "./client-ip";
+import { normalizeEmail } from "./email-address";
 
 export async function createUser(
     db: D1Database,
@@ -23,7 +25,12 @@ export async function createUser(
         "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO UPDATE SET updated_at = CURRENT_TIMESTAMP",
     );
     return await stmt
-        .bind(id, email, passwordHash || null, displayName || null)
+        .bind(
+            id,
+            normalizeEmail(email),
+            passwordHash || null,
+            displayName || null,
+        )
         .run();
 }
 
@@ -75,7 +82,7 @@ export async function setUsername(
 
 export async function getUserByEmail(db: D1Database, email: string) {
     const stmt = db.prepare(
-        "SELECT * FROM users WHERE email = ? AND is_active = 1",
+        "SELECT * FROM users WHERE lower(email) = lower(?) AND is_active = 1 ORDER BY email_verified DESC, created_at ASC LIMIT 1",
     );
     return await stmt.bind(email).first();
 }
@@ -85,7 +92,7 @@ export async function getUserByEmailWithPassword(
     email: string,
 ) {
     const stmt = db.prepare(
-        "SELECT id, email, password_hash FROM users WHERE email = ? AND is_active = 1",
+        "SELECT id, email, password_hash FROM users WHERE lower(email) = lower(?) AND is_active = 1 ORDER BY email_verified DESC, created_at ASC LIMIT 1",
     );
     return await stmt.bind(email).first();
 }
@@ -357,10 +364,7 @@ export async function updateUserLastLogin(db: D1Database, userId: string) {
 
 export function deriveSessionContext(request: Request | { headers: Headers }) {
     const headers = request.headers;
-    const ipAddress =
-        headers.get("cf-connecting-ip") ||
-        headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        null;
+    const ipAddress = getClientIp(headers, "") || null;
     const ua = headers.get("user-agent") || "";
 
     const country = headers.get("cf-ipcountry") || null;

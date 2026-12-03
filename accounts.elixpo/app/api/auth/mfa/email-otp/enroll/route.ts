@@ -2,6 +2,7 @@ export const runtime = "edge";
 
 import { getRequestContext } from "@cloudflare/next-on-pages";
 import { type NextRequest, NextResponse } from "next/server";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import { verifyJWT } from "@/lib/jwt";
 import { sendMail } from "@/lib/mails";
@@ -212,10 +213,7 @@ async function enrollImpl(request: NextRequest) {
     // 2FA method", not "complete your sign-in"). Variables match what
     // the template declares: name, otp_code, expiry_minutes, device,
     // ip_address.
-    const ipAddress =
-        request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
     const userAgent = request.headers.get("user-agent") || "";
     const device = shortUaForDisplay(userAgent);
     // Surface delivery failures so the user knows the inbox is empty —

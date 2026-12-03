@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { tokenIneligibility } from "./account-eligibility";
 import {
     getRefreshTokenByHashIncludingRevoked,
     getUserById,
@@ -129,11 +130,14 @@ export async function rotateRefreshToken(
 
     const user = (await getUserById(db, payload.sub)) as {
         email: string;
+        is_active?: number | null;
+        email_verified?: number | null;
     } | null;
-    if (!user) {
+    const ineligible = tokenIneligibility(user, params.clientId);
+    if (!user || ineligible) {
         return {
             error: "invalid_grant",
-            error_description: "User not found",
+            error_description: ineligible || "User not found",
             status: 400,
         };
     }

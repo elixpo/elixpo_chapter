@@ -6,6 +6,7 @@ import {
     getAccountSessions,
     setAccountSessionsCookie,
 } from "@/lib/account-sessions";
+import { getClientIp } from "@/lib/client-ip";
 import { getDatabase } from "@/lib/d1-client";
 import { getRefreshTokenByHash, getUserById } from "@/lib/db";
 import { createAccessToken, verifyJWT } from "@/lib/jwt";
@@ -96,10 +97,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    const ipAddress =
-        request.headers.get("x-forwarded-for")?.split(",")[0].trim() ||
-        request.headers.get("cf-connecting-ip") ||
-        "unknown";
+    const ipAddress = getClientIp(request.headers);
     const rateLimit = await createAccountSwitchRateLimiter().check(
         await getDatabase(),
         ipAddress,
