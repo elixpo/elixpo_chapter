@@ -1,6 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   EXIT_CODES,
   errorEnvelope,
@@ -8,7 +10,7 @@ import {
   normalizeCommand,
   requireConfirmation,
 } from '../src/cli/contract.js';
-import { GLOBAL_HELP, commandHelp } from '../src/cli/help.js';
+import { commandHelp, GLOBAL_HELP } from '../src/cli/help.js';
 
 test('top-level authentication commands preserve auth aliases', () => {
   assert.deepEqual(normalizeCommand(['login']), ['auth', 'login']);
@@ -69,9 +71,19 @@ test('command help resolves canonical commands and top-level aliases', () => {
   assert.match(commandHelp(['login']), /^lixblogs login —/m);
   assert.match(commandHelp(['use', 'work']), /^lixblogs use —/m);
   assert.match(commandHelp(['register']), /^lixblogs register —/m);
+  assert.match(commandHelp(['version']), /^lixblogs version —/m);
   assert.match(commandHelp(['skill', 'install']), /--force/);
   assert.equal(commandHelp([]), null);
   assert.equal(commandHelp(['not-a-command']), null);
+});
+
+test('version command reports the package version as JSON', () => {
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const entrypoint = fileURLToPath(new URL('../bin/lixblogs.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [entrypoint, 'version', '--json'], { encoding: 'utf8' });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).version, packageJson.version);
 });
 
 test('command help keeps README-documented contest and blog flags', () => {

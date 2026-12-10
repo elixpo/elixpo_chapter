@@ -1,5 +1,5 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import {
   AuthProviderError,
   CompatibilityError,
@@ -112,6 +112,13 @@ test("discovery rejects incompatible CLI versions before device issuance", async
     () => provider.requestDeviceCode({ scopes: ["openid"] }),
     CompatibilityError,
   );
+});
+
+test("discovery uses the package CLI version for compatibility checks", async () => {
+  const provider = providerWith([
+    json({ ...discovery, elixpo_min_compatible_cli_version: "1.7.0" }),
+  ]);
+  await assert.doesNotReject(() => provider.discover());
 });
 
 test("discovery rejects endpoints on an origin other than Accounts", async () => {

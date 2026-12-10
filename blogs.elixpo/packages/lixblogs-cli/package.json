@@ -20,10 +20,16 @@
   "files": [
     "dist",
     "skills",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "API.md",
+    "CHANGELOG.md",
+    "RELEASE.md",
+    "THREAT_MODEL.md",
+    "SUPPORTED_PLATFORMS.md"
   ],
   "scripts": {
-    "build": "esbuild bin/lixblogs.mjs --bundle --platform=node --format=esm --target=node18 --minify --tree-shaking=true --legal-comments=none --external:@napi-rs/keyring --outfile=dist/lixblogs.mjs",
+    "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "skills:sync": "node scripts/sync-skills.mjs",
     "prepack": "npm run skills:sync && npm run build && npm test",

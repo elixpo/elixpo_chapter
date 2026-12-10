@@ -138,6 +138,35 @@ function classRelationRoutes(relations, geometryEdges) {
     });
 }
 
+/**
+ * ER relationships are keyed id_entity-<A>-<i>_entity-<B>-<j>_<k>.
+ * Match each relationship to an unused SVG route by its entity pair in counter order.
+ */
+function erRelationRoutes(relationships, geometryEdges) {
+    const candidates = [...geometryEdges.entries()]
+        .map(([key, points]) => {
+            const m = /^id_entity-(.+?)-\d+_entity-(.+)-\d+_(\d+)$/.exec(key);
+            return m ? { from: m[1], to: m[2], k: Number(m[3]), points, used: false } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.k - b.k);
+
+    const routes = relationships.map((r) => {
+        const hit = candidates.find(e => !e.used && e.from === r.from && e.to === r.to);
+        if (!hit) return null;
+        hit.used = true;
+        return hit.points;
+    });
+    return routes.map((route, i) => {
+        if (route) return route;
+        const r = relationships[i];
+        const hit = candidates.find(e => !e.used && e.from === r.to && e.to === r.from);
+        if (!hit) return null;
+        hit.used = true;
+        return [...hit.points].reverse();
+    });
+}
+
 function finiteBox(b) {
     return b && [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0;
 }
@@ -191,13 +220,35 @@ export function applyClassGeometry(diagram, geometry) {
     };
 }
 
+/**
+ * Attach Mermaid geometry to a parsed ER diagram. The ER renderer's layout step
+ * reads `diagram.mermaidGeometry` and falls back to the built-in grid otherwise.
+ */
+export function applyERGeometry(diagram, geometry) {
+    if (!diagram?.entities?.length || !geometry) return diagram;
+    if (!diagram.entities.every(e => finiteBox(geometry.nodes.get(e.name)))) return diagram;
+    const entities = new Map(diagram.entities.map(e => [e.name, pickBox(geometry.nodes.get(e.name))]));
+    const boxes = [...entities.values()];
+    const relationshipRoutes = erRelationRoutes(diagram.relationships || [], geometry.edges);
+    const routePoints = relationshipRoutes.flat().filter(Boolean);
+    return {
+        ...diagram,
+        mermaidGeometry: {
+            width: Math.max(geometry.width || 0, ...boxes.map(b => b.x + b.width), ...routePoints.map(p => p.x)),
+            height: Math.max(geometry.height || 0, ...boxes.map(b => b.y + b.height), ...routePoints.map(p => p.y)),
+            entities,
+            relationshipRoutes,
+        },
+    };
+}
+
 function pickBox(b) {
     return { x: b.x, y: b.y, width: b.width, height: b.height };
 }
 
 // ── browser entry point ──
 
-const LAYOUT_TYPES = new Set(['flowchart', 'class']);
+const LAYOUT_TYPES = new Set(['flowchart', 'class', 'er']);
 
 export function supportsMermaidLayout(type) {
     return LAYOUT_TYPES.has(type);
@@ -238,7 +289,12 @@ export async function layoutWithMermaid(src, type, diagram, mermaid, restoreConf
         const svgEl = host.querySelector('svg');
         if (!svgEl) return diagram;
         const geometry = extractMermaidGeometry(svgEl, renderId);
-        return type === 'flowchart' ? applyFlowchartGeometry(diagram, geometry) : applyClassGeometry(diagram, geometry);
+        const apply = {
+            flowchart: applyFlowchartGeometry,
+            class: applyClassGeometry,
+            er: applyERGeometry,
+        }[type];
+        return apply ? apply(diagram, geometry) : diagram;
     } catch (err) {
         console.warn('[Mermaid] layout pass failed; using built-in layout:', err?.message || err);
         return diagram;

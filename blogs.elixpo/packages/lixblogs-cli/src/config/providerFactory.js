@@ -7,9 +7,10 @@
  * intentionally a single narrow chokepoint.
  */
 
-import { MockAuthProvider } from "../auth/MockAuthProvider.js";
 import { ElixpoAuthProvider } from "../auth/ElixpoAuthProvider.js";
+import { MockAuthProvider } from "../auth/MockAuthProvider.js";
 import { assertProviderAllowed } from "../auth/productionGate.js";
+import { CLI_VERSION } from "../version.js";
 
 /**
  * @param {{ environment: string, authProvider: string, accountsBaseUrl?: string, clientId?: string, audience?: string }} config
@@ -29,7 +30,7 @@ export function createAuthProvider(config) {
       accountsBaseUrl: config.accountsBaseUrl,
       clientId: config.clientId,
       audience: config.audience,
-      cliVersion: config.cliVersion || "1.2.0",
+      cliVersion: config.cliVersion || CLI_VERSION,
       fetchImpl: config.fetchImpl,
     });
 

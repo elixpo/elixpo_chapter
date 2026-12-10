@@ -1,5 +1,6 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
 import { skillInspect, skillInstall, skillInstallAll, skillList } from '../src/commands/skill/index.js';
 
 test('bundled skills are individually discoverable', async () => {
@@ -20,7 +21,7 @@ test('bundled skills are individually discoverable', async () => {
 
 test('skill inspection returns the exact agent instruction', async () => {
   const skill = await skillInspect({ name: 'lixblogs-author' });
-  assert.match(skill.content, /^---\nname: lixblogs-author/m);
+  assert.match(skill.content, /^---\r?\nname: lixblogs-author/m);
   assert.match(skill.content, /--json --no-input/);
 });
 
@@ -30,7 +31,7 @@ test('skill installation supports a non-writing dry run', async () => {
     options: { target: '.test-agent-skills', 'dry-run': true },
   });
   assert.equal(result.dryRun, true);
-  assert.match(result.target, /\.test-agent-skills\/lixblogs-publish$/);
+  assert.ok(result.target.endsWith(path.join('.test-agent-skills', 'lixblogs-publish')));
 });
 
 test('all bundled skills can be planned for a fresh agent workspace', async () => {
@@ -39,5 +40,5 @@ test('all bundled skills can be planned for a fresh agent workspace', async () =
   });
   assert.equal(result.all, true);
   assert.equal(result.skills.length, 6);
-  assert.ok(result.skills.every(({ target }) => target.includes('.test-agent-skills/lixblogs-')));
+  assert.ok(result.skills.every(({ target }) => target.includes(path.join('.test-agent-skills', 'lixblogs-'))));
 });

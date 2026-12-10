@@ -46,6 +46,11 @@ const BLOG_METADATA = [
 
 const COMMANDS = [
   {
+    command: 'lixblogs version',
+    args: '[--json]',
+    summary: 'Show the CLI and Node.js versions.',
+  },
+  {
     command: 'lixblogs login',
     args: '[--profile <name>] [--open]',
     summary: 'Sign in with device authorization.',

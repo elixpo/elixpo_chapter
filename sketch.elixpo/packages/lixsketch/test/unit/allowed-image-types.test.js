@@ -3,6 +3,7 @@ import {
   ALLOWED_IMAGE_EXTENSIONS,
   ALLOWED_IMAGE_MIME_TYPES,
   isAllowedImage,
+  isAllowedImageDataUrl,
 } from '../../src/utils/allowedImageTypes.js'
 
 const EXPECTED_MIME_TYPES = [
@@ -105,5 +106,40 @@ describe('isAllowedImage rejects missing files', () => {
   it('rejects a file with no name and no type', () => {
     expect(isAllowedImage({})).toBe(false)
     expect(isAllowedImage({ name: '', type: '' })).toBe(false)
+  })
+})
+describe('isAllowedImageDataUrl', () => {
+  it.each(EXPECTED_MIME_TYPES)('accepts a %s data URL', (type) => {
+    expect(isAllowedImageDataUrl(`data:${type};base64,AAAA`)).toBe(true)
+  })
+
+  it('accepts upper-case and mixed-case MIME types', () => {
+    expect(isAllowedImageDataUrl('data:IMAGE/PNG;base64,AAAA')).toBe(true)
+    expect(isAllowedImageDataUrl('data:Image/Jpeg;base64,AAAA')).toBe(true)
+    expect(isAllowedImageDataUrl('data:IMAGE/SVG+XML;base64,AAAA')).toBe(true)
+  })
+
+  it.each(['image/gif', 'image/heic', 'application/pdf'])(
+    'rejects a %s data URL',
+    (type) => {
+      expect(isAllowedImageDataUrl(`data:${type};base64,AAAA`)).toBe(false)
+    },
+  )
+
+  it('rejects a string with no data: prefix', () => {
+    expect(isAllowedImageDataUrl('image/png;base64,AAAA')).toBe(false)
+    expect(isAllowedImageDataUrl('not a data url')).toBe(false)
+    expect(isAllowedImageDataUrl('')).toBe(false)
+  })
+
+  it('rejects a data URL with no semicolon after the MIME type', () => {
+    expect(isAllowedImageDataUrl('data:image/png,AAAA')).toBe(false)
+    expect(isAllowedImageDataUrl('data:image/png')).toBe(false)
+  })
+
+  it('rejects non-string input', () => {
+    expect(isAllowedImageDataUrl(null)).toBe(false)
+    expect(isAllowedImageDataUrl(undefined)).toBe(false)
+    expect(isAllowedImageDataUrl(42)).toBe(false)
   })
 })

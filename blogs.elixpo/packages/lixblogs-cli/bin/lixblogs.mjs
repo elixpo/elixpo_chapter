@@ -46,6 +46,7 @@ import { ContestClient } from "../src/api/ContestClient.js";
 import { NotificationClient } from "../src/api/NotificationClient.js";
 import { EXIT_CODES, errorEnvelope, jsonEnvelope, normalizeCommand } from "../src/cli/contract.js";
 import { GLOBAL_HELP, commandHelp } from "../src/cli/help.js";
+import { CLI_VERSION } from "../src/version.js";
 import {
   colorEnabled,
   errorLine,
@@ -1043,6 +1044,15 @@ async function main() {
 
   if (values.help) {
     process.stdout.write(commandHelp(positionals) || GLOBAL_HELP);
+    return;
+  }
+
+  if (positionals[0] === "version") {
+    const result = { ok: true, version: CLI_VERSION, node: process.version };
+    output(values, result);
+    if (!values.json && !values.quiet) {
+      console.log(`lixblogs ${CLI_VERSION} (Node ${process.version})`);
+    }
     return;
   }
 

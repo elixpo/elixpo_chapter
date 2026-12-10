@@ -253,6 +253,15 @@ async fn run(
     cancellation: &CancellationToken,
 ) -> Result<ToolOutput> {
     let token = github_token(cancellation);
+    run_with_token(request, limits, cancellation, token).await
+}
+
+async fn run_with_token(
+    request: Request,
+    limits: GitHubIssueLimits,
+    cancellation: &CancellationToken,
+    token: Option<String>,
+) -> Result<ToolOutput> {
     let client = Client::builder()
         .timeout(limits.timeout)
         .redirect(reqwest::redirect::Policy::none())
@@ -488,8 +497,238 @@ fn field(value: &Value, pointer: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Request, plan, render};
+    use std::fmt::Write as FmtWrite;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, mpsc};
+    use std::thread;
+    use std::time::Duration;
+
+    use crumb_agent::CancellationToken;
+    use reqwest::StatusCode;
     use serde_json::json;
+
+    use super::{GitHubIssueLimits, Request, plan, render, run_with_token, status_message};
+
+    #[derive(Clone)]
+    struct ResponsePlan {
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        gate_headers: bool,
+        stream_first_chunk: Option<usize>,
+    }
+
+    impl ResponsePlan {
+        fn json(status: u16, body: impl Into<Vec<u8>>) -> Self {
+            Self {
+                status,
+                headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
+                body: body.into(),
+                gate_headers: false,
+                stream_first_chunk: None,
+            }
+        }
+
+        fn redirect(status: u16) -> Self {
+            Self {
+                status,
+                headers: vec![
+                    ("Location".to_owned(), "/redirect-target".to_owned()),
+                    ("Content-Length".to_owned(), "0".to_owned()),
+                ],
+                body: Vec::new(),
+                gate_headers: false,
+                stream_first_chunk: None,
+            }
+        }
+    }
+
+    struct HttpFixture {
+        url: String,
+        address: String,
+        calls: Arc<AtomicUsize>,
+        requests: mpsc::Receiver<String>,
+        chunks: mpsc::Receiver<()>,
+        header_gate: Option<mpsc::SyncSender<()>>,
+        body_gate: Option<mpsc::SyncSender<()>>,
+        stopped: Arc<std::sync::atomic::AtomicBool>,
+        worker: Option<thread::JoinHandle<()>>,
+    }
+
+    impl HttpFixture {
+        fn start(plan: ResponsePlan) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("fixture listener");
+            let address = listener.local_addr().expect("fixture address");
+            let address_text = address.to_string();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let worker_calls = Arc::clone(&calls);
+            let stopped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let worker_stopped = Arc::clone(&stopped);
+            let (request_sender, requests) = mpsc::sync_channel(8);
+            let (chunk_sender, chunks) = mpsc::sync_channel(8);
+
+            let (header_gate, header_gate_receiver) = if plan.gate_headers {
+                let (sender, receiver) = mpsc::sync_channel(1);
+                (Some(sender), Some(receiver))
+            } else {
+                (None, None)
+            };
+            let (body_gate, body_gate_receiver) = if plan.stream_first_chunk.is_some() {
+                let (sender, receiver) = mpsc::sync_channel(1);
+                (Some(sender), Some(receiver))
+            } else {
+                (None, None)
+            };
+
+            let worker = thread::spawn(move || {
+                while !worker_stopped.load(Ordering::Acquire) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        break;
+                    };
+                    if worker_stopped.load(Ordering::Acquire) {
+                        break;
+                    }
+                    worker_calls.fetch_add(1, Ordering::Relaxed);
+                    let Some(request) = read_request_head(&mut stream) else {
+                        continue;
+                    };
+                    let _ = request_sender.send(request);
+
+                    if let Some(gate) = header_gate_receiver.as_ref() {
+                        let _ = gate.recv();
+                    }
+
+                    let reason = match plan.status {
+                        200 => "OK",
+                        302 => "Found",
+                        401 => "Unauthorized",
+                        403 => "Forbidden",
+                        404 => "Not Found",
+                        429 => "Too Many Requests",
+                        _ => "Error",
+                    };
+                    let mut headers = plan.headers.clone();
+                    if !headers
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case("Content-Length"))
+                    {
+                        headers.push(("Content-Length".to_owned(), plan.body.len().to_string()));
+                    }
+                    headers.push(("Connection".to_owned(), "close".to_owned()));
+                    let mut response = format!("HTTP/1.1 {} {}\r\n", plan.status, reason);
+                    for (name, value) in &headers {
+                        let _ = write!(response, "{name}: {value}\r\n");
+                    }
+                    response.push_str("\r\n");
+                    let _ = stream.write_all(response.as_bytes());
+
+                    if let Some(split) = plan.stream_first_chunk {
+                        let split = split.min(plan.body.len());
+                        let _ = stream.write_all(&plan.body[..split]);
+                        let _ = stream.flush();
+                        let _ = chunk_sender.send(());
+                        if let Some(gate) = body_gate_receiver.as_ref() {
+                            let _ = gate.recv();
+                        }
+                        let _ = stream.write_all(&plan.body[split..]);
+                        let _ = stream.flush();
+                    } else {
+                        let _ = stream.write_all(&plan.body);
+                        let _ = stream.flush();
+                    }
+                }
+            });
+
+            Self {
+                url: format!("http://{address}/"),
+                address: address_text,
+                calls,
+                requests,
+                chunks,
+                header_gate,
+                body_gate,
+                stopped,
+                worker: Some(worker),
+            }
+        }
+    }
+
+    impl Drop for HttpFixture {
+        fn drop(&mut self) {
+            self.stopped.store(true, Ordering::Release);
+            if let Some(gate) = &self.header_gate {
+                let _ = gate.send(());
+            }
+            if let Some(gate) = &self.body_gate {
+                let _ = gate.send(());
+            }
+            if let Ok(stream) = TcpStream::connect(&self.address) {
+                drop(stream);
+            }
+            if let Some(worker) = self.worker.take() {
+                let _ = worker.join();
+            }
+        }
+    }
+
+    fn read_request_head(stream: &mut TcpStream) -> Option<String> {
+        stream.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
+        let mut request = Vec::new();
+        let mut byte = [0_u8; 1];
+        while !request.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).ok()?;
+            request.push(byte[0]);
+            if request.len() > 16 * 1024 {
+                return None;
+            }
+        }
+        String::from_utf8(request).ok()
+    }
+
+    fn request(operation: &'static str, url: &str) -> Request {
+        match operation {
+            "repo" => Request {
+                operation,
+                url: url.parse().expect("valid fixture URL"),
+                accept: "application/vnd.github+json",
+                limit: 20,
+            },
+            "file" => Request {
+                operation,
+                url: url.parse().expect("valid fixture URL"),
+                accept: "application/vnd.github.raw+json",
+                limit: 20,
+            },
+            _ => panic!("unsupported fixture operation"),
+        }
+    }
+
+    fn limits(timeout: Duration, max_output_bytes: usize) -> GitHubIssueLimits {
+        GitHubIssueLimits {
+            timeout,
+            max_output_bytes,
+        }
+    }
+
+    fn execute(
+        request: Request,
+        fixture_limit: GitHubIssueLimits,
+        token: Option<&str>,
+        cancellation: &CancellationToken,
+    ) -> Result<crumb_agent::ToolOutput, anyhow::Error> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("fixture runtime");
+        runtime.block_on(run_with_token(
+            request,
+            fixture_limit,
+            cancellation,
+            token.map(str::to_owned),
+        ))
+    }
 
     fn url(arguments: &serde_json::Value) -> String {
         plan(arguments).expect("valid request").url.to_string()
@@ -554,5 +793,247 @@ mod tests {
         ]);
         let text = render(&request, body.to_string().as_bytes()).unwrap();
         assert_eq!(text, "#2 [open] Bug (@b, updated 2026-10-27) [bug]");
+    }
+
+    #[test]
+    fn status_messages_cover_github_error_classes() {
+        assert_eq!(
+            status_message(StatusCode::UNAUTHORIZED, false),
+            Some("GitHub authentication failed. Run `gh auth login`, then retry.".to_owned())
+        );
+        assert_eq!(
+            status_message(StatusCode::FORBIDDEN, true),
+            Some(
+                "GitHub refused the request (permissions or rate limit). Signing in with \
+                 `gh auth login` raises the rate limit."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            status_message(StatusCode::TOO_MANY_REQUESTS, true),
+            Some(
+                "GitHub refused the request (permissions or rate limit). Signing in with \
+                 `gh auth login` raises the rate limit."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            status_message(StatusCode::NOT_FOUND, false),
+            Some("Not found. If it is private, run `gh auth login`, then retry.".to_owned())
+        );
+        assert_eq!(
+            status_message(StatusCode::NOT_FOUND, true),
+            Some("Not found, or not visible to the signed-in GitHub account.".to_owned())
+        );
+        assert_eq!(
+            status_message(StatusCode::BAD_GATEWAY, false),
+            Some("GitHub API returned HTTP 502".to_owned())
+        );
+    }
+
+    #[test]
+    fn successful_http_response_is_rendered_bounded_and_keeps_credentials_out_of_output() {
+        let fixture = HttpFixture::start(ResponsePlan::json(
+            200,
+            json!({
+                "full_name": "elixpo/crumb.elixpo",
+                "description": "A small CLI",
+                "default_branch": "main",
+                "stargazers_count": 42,
+                "forks_count": 7,
+                "open_issues_count": 3,
+                "license": {"spdx_id": "MIT"},
+                "visibility": "public",
+                "pushed_at": "2026-11-27",
+                "topics": ["rust", "agent"],
+                "html_url": "https://github.com/elixpo/crumb.elixpo"
+            })
+            .to_string()
+            .into_bytes(),
+        ));
+        let output = execute(
+            request("repo", &fixture.url),
+            limits(Duration::from_secs(2), 200),
+            Some("synthetic_test_token"),
+            &CancellationToken::default(),
+        )
+        .expect("successful repository response");
+
+        assert!(!output.is_error);
+        assert!(output.text.starts_with("elixpo/crumb.elixpo"));
+        assert!(output.text.contains("Default branch: main"));
+        assert!(output.text.len() <= 200);
+        assert!(!output.text.contains("synthetic_test_token"));
+        assert!(
+            output
+                .structured
+                .as_ref()
+                .is_none_or(|value| !value.to_string().contains("synthetic_test_token"))
+        );
+
+        let request_head = fixture
+            .requests
+            .recv_timeout(Duration::from_secs(1))
+            .expect("fixture received request");
+        assert!(request_head.starts_with("GET / HTTP/1.1\r\n"));
+        let request_head = request_head.to_ascii_lowercase();
+        assert!(request_head.contains("authorization: bearer synthetic_test_token"));
+        assert!(request_head.contains("accept: application/vnd.github+json"));
+        assert!(request_head.contains("x-github-api-version: 2022-11-28"));
+    }
+
+    #[test]
+    fn http_errors_return_existing_controlled_messages() {
+        for (status, authenticated, expected) in [
+            (
+                401,
+                false,
+                "GitHub authentication failed. Run `gh auth login`, then retry.",
+            ),
+            (
+                403,
+                true,
+                "GitHub refused the request (permissions or rate limit)",
+            ),
+            (404, false, "Not found. If it is private"),
+            (404, true, "Not found, or not visible"),
+            (429, true, "GitHub refused the request"),
+            (418, false, "GitHub API returned HTTP 418"),
+        ] {
+            let fixture = HttpFixture::start(ResponsePlan::json(status, Vec::new()));
+            let output = execute(
+                request("repo", &fixture.url),
+                limits(Duration::from_secs(2), 1024),
+                authenticated.then_some("synthetic_test_token"),
+                &CancellationToken::default(),
+            )
+            .expect("HTTP status is handled as a tool error");
+            assert!(output.is_error, "status {status}");
+            assert!(
+                output.text.contains(expected),
+                "status {status}: {}",
+                output.text
+            );
+            assert!(!output.text.contains("synthetic_test_token"));
+            let _ = fixture.requests.recv_timeout(Duration::from_secs(1));
+        }
+    }
+
+    #[test]
+    fn malformed_json_returns_a_controlled_error() {
+        let fixture = HttpFixture::start(ResponsePlan::json(200, b"{".to_vec()));
+        let error = execute(
+            request("repo", &fixture.url),
+            limits(Duration::from_secs(2), 1024),
+            None,
+            &CancellationToken::default(),
+        )
+        .expect_err("malformed JSON must fail");
+        assert!(error.to_string().contains("GitHub returned invalid JSON"));
+        let _ = fixture.requests.recv_timeout(Duration::from_secs(1));
+    }
+
+    #[test]
+    fn oversized_response_is_rejected_before_unbounded_rendering() {
+        let fixture = HttpFixture::start(ResponsePlan::json(200, vec![b'x'; 65 * 1024]));
+        let output = execute(
+            request("repo", &fixture.url),
+            limits(Duration::from_secs(2), 1024),
+            None,
+            &CancellationToken::default(),
+        )
+        .expect("oversized response is a tool error");
+        assert!(output.is_error);
+        assert_eq!(
+            output.text,
+            "GitHub response exceeded the configured size limit; narrow the request"
+        );
+        assert!(output.text.len() < 1024);
+        let _ = fixture.requests.recv_timeout(Duration::from_secs(1));
+    }
+
+    #[test]
+    fn redirect_is_not_followed() {
+        let fixture = HttpFixture::start(ResponsePlan::redirect(302));
+        let output = execute(
+            request("repo", &fixture.url),
+            limits(Duration::from_secs(2), 1024),
+            None,
+            &CancellationToken::default(),
+        )
+        .expect("redirect is handled without following");
+        assert!(output.is_error);
+        assert_eq!(output.text, "GitHub API returned HTTP 302");
+        let request_head = fixture
+            .requests
+            .recv_timeout(Duration::from_secs(1))
+            .expect("initial request");
+        assert!(request_head.starts_with("GET / HTTP/1.1\r\n"));
+        assert_eq!(fixture.calls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn cancellation_while_waiting_for_headers_returns_cancelled() {
+        let mut plan =
+            ResponsePlan::json(200, json!({"full_name": "o/r"}).to_string().into_bytes());
+        plan.gate_headers = true;
+        let fixture = HttpFixture::start(plan);
+        let cancellation = CancellationToken::default();
+        let trigger = cancellation.clone();
+        let worker_cancellation = cancellation.clone();
+        let worker_request = request("repo", &fixture.url);
+        let worker = thread::spawn(move || {
+            execute(
+                worker_request,
+                limits(Duration::from_secs(5), 1024),
+                None,
+                &worker_cancellation,
+            )
+        });
+
+        fixture
+            .requests
+            .recv_timeout(Duration::from_secs(1))
+            .expect("request reached fixture");
+        trigger.cancel();
+        let result = worker.join().expect("cancellation worker");
+        let error = result.expect_err("awaiting response is cancelled");
+        assert!(error.to_string().contains("GitHub request cancelled"));
+    }
+
+    #[test]
+    fn cancellation_during_response_streaming_stops_processing() {
+        let mut plan = ResponsePlan::json(
+            200,
+            json!({
+                "full_name": "o/r",
+                "description": "streamed"
+            })
+            .to_string()
+            .into_bytes(),
+        );
+        plan.stream_first_chunk = Some(1);
+        let fixture = HttpFixture::start(plan);
+        let cancellation = CancellationToken::default();
+        let trigger = cancellation.clone();
+        let worker_cancellation = cancellation.clone();
+        let worker_request = request("repo", &fixture.url);
+        let worker = thread::spawn(move || {
+            execute(
+                worker_request,
+                limits(Duration::from_secs(5), 1024),
+                Some("synthetic_test_token"),
+                &worker_cancellation,
+            )
+        });
+
+        fixture
+            .chunks
+            .recv_timeout(Duration::from_secs(1))
+            .expect("first response chunk reached network");
+        trigger.cancel();
+        let result = worker.join().expect("stream cancellation worker");
+        let error = result.expect_err("streaming response is cancelled");
+        assert!(error.to_string().contains("GitHub request cancelled"));
     }
 }

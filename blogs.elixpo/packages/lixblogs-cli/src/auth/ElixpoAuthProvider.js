@@ -1,3 +1,4 @@
+import { CLI_VERSION } from "../version.js";
 import { AuthProvider } from "./AuthProvider.js";
 
 const DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -100,7 +101,7 @@ export class ElixpoAuthProvider extends AuthProvider {
     accountsBaseUrl = "https://accounts.elixpo.com",
     clientId = "lixblogs-cli-prod",
     audience = "blogs.elixpo.com",
-    cliVersion = "1.2.0",
+    cliVersion = CLI_VERSION,
     fetchImpl = globalThis.fetch,
     timeoutMs = DEFAULT_TIMEOUT_MS,
   } = {}) {

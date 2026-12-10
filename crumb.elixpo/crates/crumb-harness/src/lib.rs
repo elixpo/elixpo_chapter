@@ -5151,6 +5151,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn empty_reply_after_successful_tool_gets_a_tool_free_final_answer_round() {
+        let empty_round = vec![ChatEvent::Finished(FinishReason::Stop)];
+        let provider = Arc::new(ScriptedProvider::new(vec![
+            tool_round(),
+            empty_round,
+            answer_round(),
+        ]));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let harness = NativeHarness::new(
+            provider.clone(),
+            tools(calls.clone()),
+            Arc::new(DenyAllApprovals),
+            HarnessLimits::default(),
+        );
+        let (_root, mut session) = session(AgentMode::Auto);
+        let mut conversation = harness.conversation();
+        let mut events = Vec::new();
+
+        let outcome = harness
+            .run_turn(
+                &mut session,
+                &mut conversation,
+                turn(),
+                &CancellationToken::default(),
+                &mut events,
+            )
+            .await
+            .expect("empty response gets one final-answer round");
+
+        assert_eq!(outcome.text, "It is 24 C.");
+        assert_eq!(outcome.model_rounds, 3);
+        assert_eq!(outcome.tool_calls, 1);
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        let requests = provider.requests.lock().expect("request lock");
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[2].tool_choice, ToolChoice::None);
+    }
+
+    #[tokio::test]
     async fn successful_tool_result_corrects_false_permission_refusal_without_rerunning() {
         let refusal_round = vec![
             ChatEvent::TextDelta(

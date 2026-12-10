@@ -7,6 +7,8 @@
  * points, and legend items independently selectable and editable.
  */
 
+import { curveMidpoint, nextGroupId, routeCurve } from './MermaidCanvas.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const PALETTE = [
     { fill: '#8b7abb', stroke: '#665793' },
@@ -137,20 +139,57 @@ export function crowfootForCardinality(token = '') {
 }
 
 function layoutER(diagram) {
-    const width = 230;
-    const headerHeight = 44;
-    const rowHeight = 30;
+    const defaultWidth = 230;
+    const defaultHeaderHeight = 44;
+    const defaultRowHeight = 30;
     const columns = Math.max(1, Math.ceil(Math.sqrt(diagram.entities.length)));
-    return diagram.entities.map((entity, index) => ({
-        ...entity,
-        x: 60 + (index % columns) * 330,
-        y: 55 + Math.floor(index / columns) * 270,
-        width,
-        headerHeight,
-        rowHeight,
-        height: headerHeight + Math.max(1, entity.attributes.length) * rowHeight,
-        color: PALETTE[index % PALETTE.length],
-    }));
+    const boxes = diagram.mermaidGeometry?.entities;
+
+    return diagram.entities.map((entity, index) => {
+        const rows = Math.max(1, entity.attributes.length);
+        const box = boxes?.get(entity.name);
+        if (box) {
+            const defaultHeight = defaultHeaderHeight + rows * defaultRowHeight;
+            const scale = box.height / Math.max(1, defaultHeight);
+            const headerHeight = defaultHeaderHeight * scale;
+            const rowHeight = (box.height - headerHeight) / rows;
+            return {
+                ...entity,
+                x: box.x,
+                y: box.y,
+                width: box.width,
+                headerHeight,
+                rowHeight,
+                height: box.height,
+                color: PALETTE[index % PALETTE.length],
+            };
+        }
+        return {
+            ...entity,
+            x: 60 + (index % columns) * 330,
+            y: 55 + Math.floor(index / columns) * 270,
+            width: defaultWidth,
+            headerHeight: defaultHeaderHeight,
+            rowHeight: defaultRowHeight,
+            height: defaultHeaderHeight + rows * defaultRowHeight,
+            color: PALETTE[index % PALETTE.length],
+        };
+    });
+}
+
+function erDiagramBounds(diagram, entities, routes, { padX = 40, padY = 40 } = {}) {
+    const routePoints = routes.flat().filter(Boolean);
+    const width = Math.max(
+        diagram.mermaidGeometry?.width || 0,
+        ...entities.map(entity => entity.x + entity.width),
+        ...routePoints.map(p => p.x),
+    ) + padX;
+    const height = Math.max(
+        diagram.mermaidGeometry?.height || 0,
+        ...entities.map(entity => entity.y + entity.height),
+        ...routePoints.map(p => p.y),
+    ) + padY;
+    return { width, height };
 }
 
 export function renderERPreviewSVG(diagram) {
@@ -158,34 +197,53 @@ export function renderERPreviewSVG(diagram) {
     const TK = theme();
     const entities = layoutER(diagram);
     const byName = new Map(entities.map(entity => [entity.name, entity]));
-    const maxX = Math.max(...entities.map(entity => entity.x + entity.width)) + 60;
-    const maxY = Math.max(...entities.map(entity => entity.y + entity.height)) + 55;
+    const routes = diagram.mermaidGeometry?.relationshipRoutes || [];
+    const { width: maxX, height: maxY } = erDiagramBounds(
+        diagram,
+        entities,
+        routes,
+        diagram.mermaidGeometry ? { padX: 20, padY: 20 } : { padX: 60, padY: 55 },
+    );
     let content = `<rect width="${maxX}" height="${maxY}" rx="10" fill="${TK.bg}"/>`;
     content += `<defs><marker id="er-arrow" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><path d="M1 1 L8 3.5 L1 6" fill="none" stroke="${TK.line}" stroke-width="1.4"/></marker></defs>`;
 
-    for (const relation of diagram.relationships) {
+    for (const [index, relation] of diagram.relationships.entries()) {
         const from = byName.get(relation.from);
         const to = byName.get(relation.to);
         if (!from || !to) continue;
-        const x1 = from.x + from.width / 2;
-        const y1 = from.y + from.height / 2;
-        const x2 = to.x + to.width / 2;
-        const y2 = to.y + to.height / 2;
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
-        content += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${TK.line}" stroke-width="1.6" marker-end="url(#er-arrow)"/>`;
-        content += `<text x="${mx}" y="${my - 8}" text-anchor="middle" fill="${TK.text}" font-size="12" font-family="lixFont">${escapeXml(`${relation.fromCardinality} ${relation.label} ${relation.toCardinality}`)}</text>`;
+        const curve = routeCurve(routes[index]);
+        let mx;
+        let my;
+        if (curve) {
+            const d = curve.kind === 'straight'
+                ? `M ${curve.start.x} ${curve.start.y} L ${curve.end.x} ${curve.end.y}`
+                : `M ${curve.start.x} ${curve.start.y} C ${curve.c1.x} ${curve.c1.y}, ${curve.c2.x} ${curve.c2.y}, ${curve.end.x} ${curve.end.y}`;
+            content += `<path d="${d}" fill="none" stroke="${TK.line}" stroke-width="1.6" marker-end="url(#er-arrow)"/>`;
+            ({ x: mx, y: my } = curveMidpoint(curve));
+        } else {
+            const x1 = from.x + from.width / 2;
+            const y1 = from.y + from.height / 2;
+            const x2 = to.x + to.width / 2;
+            const y2 = to.y + to.height / 2;
+            mx = (x1 + x2) / 2;
+            my = (y1 + y2) / 2;
+            content += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${TK.line}" stroke-width="1.6" marker-end="url(#er-arrow)"/>`;
+        }
+        const label = `${relation.fromCardinality} ${relation.label} ${relation.toCardinality}`;
+        const labelWidth = label.length * 6.8 + 10;
+        content += `<rect x="${mx - labelWidth / 2}" y="${my - 9}" width="${labelWidth}" height="18" rx="3" fill="${TK.bg}" opacity="0.9"/>`;
+        content += `<text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="central" fill="${TK.text}" font-size="12" font-family="lixFont">${escapeXml(label)}</text>`;
     }
 
     for (const entity of entities) {
         content += `<g><rect x="${entity.x}" y="${entity.y}" width="${entity.width}" height="${entity.height}" rx="8" fill="${TK.panel}" stroke="${entity.color.stroke}" stroke-width="1.5"/>`;
         content += `<rect x="${entity.x}" y="${entity.y}" width="${entity.width}" height="${entity.headerHeight}" rx="8" fill="${entity.color.fill}" stroke="${entity.color.stroke}" stroke-width="1.5"/>`;
-        content += `<text x="${entity.x + entity.width / 2}" y="${entity.y + 27}" text-anchor="middle" fill="${contrastText(entity.color.fill)}" font-size="14" font-weight="600" font-family="lixFont">${escapeXml(entity.name)}</text>`;
+        content += `<text x="${entity.x + entity.width / 2}" y="${entity.y + entity.headerHeight / 2 + 5}" text-anchor="middle" fill="${contrastText(entity.color.fill)}" font-size="14" font-weight="600" font-family="lixFont">${escapeXml(entity.name)}</text>`;
         const attributes = entity.attributes.length ? entity.attributes : [{ type: '', name: 'No attributes', key: '' }];
         attributes.forEach((attribute, row) => {
             const y = entity.y + entity.headerHeight + row * entity.rowHeight;
             content += `<line x1="${entity.x}" y1="${y}" x2="${entity.x + entity.width}" y2="${y}" stroke="${TK.frame}" stroke-width="0.8"/>`;
-            content += `<text x="${entity.x + 10}" y="${y + 20}" fill="${TK.text}" font-size="11" font-family="lixCode">${escapeXml([attribute.type, attribute.name, attribute.key].filter(Boolean).join('  '))}</text>`;
+            content += `<text x="${entity.x + 10}" y="${y + entity.rowHeight / 2 + 5}" fill="${TK.text}" font-size="11" font-family="lixCode">${escapeXml([attribute.type, attribute.name, attribute.key].filter(Boolean).join('  '))}</text>`;
         });
         content += '</g>';
     }
@@ -379,8 +437,13 @@ export function renderEROnCanvas(diagram) {
     const undoBatch = window.beginUndoBatch?.();
     const TK = theme();
     const entities = layoutER(diagram);
-    const width = Math.max(...entities.map(entity => entity.x + entity.width)) + 40;
-    const height = Math.max(...entities.map(entity => entity.y + entity.height)) + 40;
+    const routes = diagram.mermaidGeometry?.relationshipRoutes || [];
+    const { width, height } = erDiagramBounds(
+        diagram,
+        entities,
+        routes,
+        diagram.mermaidGeometry ? { padX: 0, padY: 0 } : { padX: 40, padY: 40 },
+    );
     const origin = canvasOrigin(width, height);
     const frame = createFrame(origin.x, origin.y, width, height, diagram.title, 'mermaid-er');
     const entityShapes = new Map();
@@ -389,37 +452,40 @@ export function renderEROnCanvas(diagram) {
     for (const entity of entities) {
         const x = origin.x + entity.x;
         const y = origin.y + entity.y;
+        const groupId = nextGroupId(`mermaid-er-${entity.name}`);
+        const outline = push(new window.Rectangle(x, y, entity.width, entity.height, {
+            stroke: entity.color.stroke, strokeWidth: 1.5, fill: TK.panel, fillStyle: 'solid', roughness: 0, fillWeight: 0.5,
+            label: '', labelBg: false,
+        }), frame);
         const header = push(new window.Rectangle(x, y, entity.width, entity.headerHeight, {
             stroke: entity.color.stroke, strokeWidth: 1.5, fill: entity.color.fill, fillStyle: 'solid', roughness: 0, fillWeight: 0.5,
             label: entity.name, labelColor: contrastText(entity.color.fill), labelFontSize: 15, labelBg: false,
         }), frame);
-        if (!first) first = header;
-        entityShapes.set(entity.name, { shape: header, x, y, width: entity.width, height: entity.headerHeight });
         const attributes = entity.attributes.length ? entity.attributes : [{ type: '', name: 'No attributes', key: '' }];
-        attributes.forEach((attribute, row) => push(new window.Rectangle(
+        const rows = attributes.map((attribute, row) => push(new window.Rectangle(
             x, y + entity.headerHeight + row * entity.rowHeight, entity.width, entity.rowHeight,
             { stroke: TK.frame, strokeWidth: 1, fill: TK.panel, fillStyle: 'solid', roughness: 0, fillWeight: 0.5,
                 label: [attribute.type, attribute.name, attribute.key].filter(Boolean).join('  '), labelColor: TK.text, labelFontSize: 11, labelBg: false }
         ), frame));
+        [outline, header, ...rows].filter(Boolean).forEach(shape => { shape.groupId = groupId; });
+        if (!first) first = header;
+        entityShapes.set(entity.name, { shape: outline || header, x, y, width: entity.width, height: entity.height });
     }
 
-    for (const relation of diagram.relationships) {
+    for (const [index, relation] of diagram.relationships.entries()) {
         const from = entityShapes.get(relation.from);
         const to = entityShapes.get(relation.to);
         if (!from || !to) continue;
+        const curve = routeCurve(routes[index]?.map(p => ({ x: origin.x + p.x, y: origin.y + p.y })));
         const fromCenter = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
         const toCenter = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
-        // Anchor the arrow at the actual box boundary (not the box center) so
-        // it terminates at the entity edge instead of drawing through — and
-        // over — the header label, and so autoAttach's nearest-side check
-        // (which compares against this point) resolves to the side actually
-        // facing the other entity rather than whichever side happens to be
-        // closest to the geometric center on a short, wide header box.
-        const start = rectBoundaryPoint(from, toCenter);
-        const end = rectBoundaryPoint(to, fromCenter);
+        const start = curve ? curve.start : rectBoundaryPoint(from, toCenter);
+        const end = curve ? curve.end : rectBoundaryPoint(to, fromCenter);
+        const curved = curve && curve.kind !== 'straight';
         // Crow's-foot heads carry the cardinality at each entity.
         const arrow = push(new window.Arrow(start, end, {
             stroke: TK.line, strokeWidth: 1.5, roughness: 0,
+            ...(curved ? { arrowCurved: 'curved', controlPoint1: { ...curve.c1 }, controlPoint2: { ...curve.c2 } } : {}),
             startArrowhead: crowfootForCardinality(relation.fromCardinality),
             endArrowhead: crowfootForCardinality(relation.toCardinality),
             label: relation.label,
@@ -428,6 +494,12 @@ export function renderEROnCanvas(diagram) {
         if (arrow && window.__autoAttach) {
             window.__autoAttach(arrow, from.shape, true, start);
             window.__autoAttach(arrow, to.shape, false, end);
+            // __autoAttach calls initializeCurveControlPoints(); keep the Mermaid spline instead.
+            if (curved) {
+                arrow.controlPoint1 = { ...curve.c1 };
+                arrow.controlPoint2 = { ...curve.c2 };
+                arrow.draw?.();
+            }
         }
     }
     if (first?.selectShape) { window.currentShape = first; first.selectShape(); }

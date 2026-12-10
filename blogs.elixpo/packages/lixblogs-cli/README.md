@@ -11,6 +11,9 @@ lixblogs blog list --help
 
 Every command accepts `--help` (or `-h`) for its own usage and flags.
 
+Run `lixblogs version` to inspect the installed CLI and Node.js versions.
+The installed version is also used for Accounts compatibility checks.
+
 ### Automation contract
 
 Use `--json --no-input` in scripts and agent workflows. Every JSON response
@@ -257,6 +260,10 @@ under `.lixblogs-conflicts/` without overwriting the server revision.
 - See the [API contract](https://github.com/elixpo/blogs.elixpo/blob/main/packages/lixblogs-cli/API.md), [release policy](https://github.com/elixpo/blogs.elixpo/blob/main/packages/lixblogs-cli/RELEASE.md), and [changelog](https://github.com/elixpo/blogs.elixpo/blob/main/packages/lixblogs-cli/CHANGELOG.md).
 
 The public production client has no client secret. Never add one.
+
+Supported operating systems, runtimes, and credential stores are listed in
+[`SUPPORTED_PLATFORMS.md`](./SUPPORTED_PLATFORMS.md). The npm package includes
+the API contract, release policy, changelog, and threat model.
 
 ### Troubleshooting
 

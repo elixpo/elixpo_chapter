@@ -126,7 +126,7 @@ export default function FrameSidebar() {
                   : 'text-text-muted hover:text-white hover:bg-white/[0.06]'
               }`}
             >
-              <i className={`bx ${s.icon} text-sm`} />
+              <i className={`bx ${s.icon} text-sm`} aria-hidden="true" />
               {s.label}
             </button>
           ))}
@@ -153,6 +153,7 @@ export default function FrameSidebar() {
               <label className="w-6 h-6 rounded-md border-2 border-white/10 hover:border-white/30 cursor-pointer overflow-hidden relative transition-all duration-100" title="Custom color">
                 <input
                   type="color"
+                  aria-label="Custom fill colour"
                   value={fillColor}
                   onChange={(e) => updateFillColor(e.target.value)}
                   className="absolute inset-0 opacity-0 cursor-pointer"

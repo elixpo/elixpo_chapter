@@ -302,6 +302,33 @@ fn parse_acp_command(arguments: &[std::ffi::OsString]) -> Result<Option<AcpComma
     }
 }
 
+/// The usage line for each command word that takes a fixed set of actions.
+const COMMAND_USAGE: &[(&str, &str)] = &[
+    ("--resume", "usage: crumb --resume <session-id>"),
+    ("auth", "usage: crumb auth login|status|logout"),
+    (
+        "completions",
+        "usage: crumb completions <bash|zsh|fish|powershell>",
+    ),
+    ("jobs", "usage: crumb jobs list|tick|run <id>"),
+    ("mcp", "usage: crumb mcp serve"),
+    ("review", "usage: crumb review export <id|all>"),
+];
+
+/// Explains a command line `crumb` could not run: a known command with a
+/// missing or wrong action gets only its own usage, anything else is named
+/// and pointed at `crumb --help`.
+fn command_line_error(arguments: &[std::ffi::OsString]) -> String {
+    let Some(first) = arguments.first() else {
+        return "run \"crumb --help\" to see the commands.".to_owned();
+    };
+    let first = first.to_string_lossy();
+    match COMMAND_USAGE.iter().find(|(command, _)| *command == first) {
+        Some((_, usage)) => (*usage).to_owned(),
+        None => format!("unknown command \"{first}\"; run \"crumb --help\" to see the commands."),
+    }
+}
+
 fn run_command_line_action() -> Result<bool> {
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
     if is_version_request(&arguments) {
@@ -393,9 +420,7 @@ fn run_command_line_action() -> Result<bool> {
         [group, action] if group == "auth" && action == "status" => AuthAction::Status,
         [group, action] if group == "auth" && action == "logout" => AuthAction::Logout,
         _ => {
-            return Err(anyhow!(
-                "usage: crumb [--help | --version | exec [options] <request> | skill <operation> | auth <login|status|logout> | acp | mcp serve | review export <id|all> | completions <shell> | jobs <list|run <id>|tick>]"
-            ));
+            return Err(anyhow!(command_line_error(&arguments)));
         }
     };
     handle_auth(action, &mut io::stdout().lock())?;
@@ -15076,6 +15101,44 @@ mod tests {
             "--resume",
         ] {
             assert!(help.contains(command), "help lacks {command}");
+        }
+    }
+
+    #[test]
+    fn unknown_command_names_the_word_and_incomplete_ones_show_their_usage() {
+        let error = |words: &[&str]| {
+            super::command_line_error(&words.iter().map(OsString::from).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            error(&["jbos", "list"]),
+            "unknown command \"jbos\"; run \"crumb --help\" to see the commands."
+        );
+        assert_eq!(
+            error(&["--bogus"]),
+            "unknown command \"--bogus\"; run \"crumb --help\" to see the commands."
+        );
+        assert_eq!(error(&["auth"]), "usage: crumb auth login|status|logout");
+        assert_eq!(
+            error(&["auth", "sing-in"]),
+            "usage: crumb auth login|status|logout"
+        );
+        assert_eq!(error(&["jobs"]), "usage: crumb jobs list|tick|run <id>");
+        assert_eq!(
+            error(&["jobs", "run"]),
+            "usage: crumb jobs list|tick|run <id>"
+        );
+        assert_eq!(
+            error(&["completions"]),
+            "usage: crumb completions <bash|zsh|fish|powershell>"
+        );
+        assert_eq!(error(&["review"]), "usage: crumb review export <id|all>");
+        assert_eq!(error(&["mcp"]), "usage: crumb mcp serve");
+        assert_eq!(
+            error(&["--resume", "a", "b"]),
+            "usage: crumb --resume <session-id>"
+        );
+        for message in [error(&["jbos"]), error(&["auth"])] {
+            assert!(!message.contains('\n') && message.len() < 100);
         }
     }
 
