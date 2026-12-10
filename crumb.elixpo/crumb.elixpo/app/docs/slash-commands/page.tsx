@@ -1,0 +1,68 @@
+import Link from 'next/link'
+import { PlainWords } from '@/app/components/Story'
+import { pageMetadata } from '@/lib/seo'
+import { Callout, OptionTable } from '../DocsKit'
+
+export const metadata = pageMetadata({ title: 'Slash commands', description: 'Every / command available inside Crumb: shell, agent, context, capabilities, account and system.', path: '/docs/slash-commands', keywords: ['/help', '/mode', '/model', '/skills', '/marketplace', '/permissions', '/session'] })
+
+export default function SlashCommandsPage() {
+  return <article>
+    <p className="docs-eyebrow">Using Crumb</p>
+    <h1>Slash commands</h1>
+    <p className="docs-lede">Lines that start with <code>/</code> are Crumb&apos;s own commands. They never go to your shell or to the model. Type <code>/</code> and press <kbd>Tab</kbd> to browse them, or run <code>/help</code>.</p>
+    <PlainWords><p>Slash commands are Crumb&apos;s settings menu, typed instead of clicked: <code>/model</code> to see which AI model is in use, <code>/permissions</code> to see what the agent may do, <code>/exit</code> to leave.</p></PlainWords>
+
+    <h2 id="shell">Shell</h2>
+    <OptionTable rows={[
+      [<code key="1">/help</code>, <>Show the commands, grouped. <code>?</code> does the same.</>],
+      [<code key="2">/history</code>, <>Show recent history; <code>/history search &lt;text&gt;</code> searches it.</>],
+      [<code key="3">/platform</code>, 'Show the native platform Crumb is running on.'],
+      [<code key="4">/version</code>, 'Show the Crumb version.'],
+      [<code key="5">/exit</code>, <>Leave Crumb. <code>exit</code> works too.</>],
+    ]} />
+
+    <h2 id="agent">Agent</h2>
+    <OptionTable rows={[
+      [<code key="1">/mode</code>, <>Show or set how the agent works: <code>/mode use auto</code>, <code>negotiate</code> or <code>plan</code>. <code>plan</code> lets the agent think and plan but not use tools.</>],
+      [<code key="2">/model</code>, <>Show the model; <code>/model use &lt;provider&gt;/&lt;model&gt;</code> switches it.</>],
+      [<code key="3">/pack</code>, <>Switch the router, vision, image and coding models together: <code>/pack use &lt;id&gt;</code>.</>],
+      [<code key="4">/effort</code>, <>How hard the model thinks: <code>/effort use light</code>, <code>medium</code>, <code>high</code>, <code>extra high</code> or <code>default</code>.</>],
+      [<code key="5">/session</code>, <><code>list</code>, <code>search</code>, <code>resume</code>, <code>inspect</code>, <code>rename</code>, <code>archive</code>, <code>restore</code>, <code>export</code>, <code>delete</code>. See <Link key="l" href="/docs/sessions">Sessions</Link>.</>],
+      [<code key="6">/sessions</code>, 'Open the session picker.'],
+      [<code key="7">/agents</code>, 'Open the map of helper agents and background jobs.'],
+      [<code key="8">/review</code>, <>Review the agent&apos;s edits: <code>list</code>, <code>diff</code>, <code>approve</code>, <code>reject</code>, <code>comment</code>, <code>export</code>. <code>rewind</code> is the same as <code>reject</code>.</>],
+      [<code key="9">/background</code>, 'Move the running turn into a background job.'],
+      [<code key="10">/pause</code>, <>Pause the running turn; <code>/resume</code> continues it.</>],
+      [<code key="11">/cancel</code>, 'Cancel the running or paused turn.'],
+      [<code key="12">/jobs</code>, <>Inspect, create, schedule and cancel background jobs.</>],
+      [<code key="13">/cost</code>, 'Show token usage for this session.'],
+      [<code key="14">/instance</code>, <>Show this workspace&apos;s Crumb identity, or rename it. <code>/peers</code> and <code>/peer</code> work with other instances.</>],
+    ]} />
+
+    <h2 id="context">Context and capabilities</h2>
+    <OptionTable rows={[
+      [<code key="1">/context</code>, <>List the <code>@</code> references you can attach. See <Link key="l" href="/docs/cli#context">context with @</Link>.</>],
+      [<code key="2">/attach</code>, <>Attach a file or folder to the next request: <code>/attach @file:path</code>. <code>/detach</code> removes it.</>],
+      [<code key="3">/skill</code>, <>Marketplace skills: <code>search</code>, <code>inspect</code>, <code>install</code>, <code>enable</code>, <code>disable</code>, <code>run</code>, <code>update</code>, <code>rollback</code>, <code>remove</code>, <code>doctor</code>. See <Link key="l" href="/docs/skills">Skills</Link>.</>],
+      [<code key="4">/skills</code>, <>Local skills: <code>load</code>, <code>unload</code>, <code>add</code>, <code>remove</code>.</>],
+      [<code key="5">/marketplace</code>, 'Browse, install, update and remove skill and MCP packages.'],
+      [<code key="6">/plugins</code>, <>Turn MCP servers on and off and grant their tools: <code>enable</code>, <code>disable</code>, <code>allow</code>, <code>deny</code>. See <Link key="l" href="/docs/mcp">MCP servers</Link>.</>],
+      [<code key="7">/tools</code>, 'List the tools the agent can use right now.'],
+      [<code key="8">/permissions</code>, <>Show or change approvals. See <Link key="l" href="/docs/permissions">Approvals and permissions</Link>.</>],
+      [<code key="9">/memory</code>, <><code>show</code>, <code>remember</code>, <code>forget</code>, <code>compact</code> the agent&apos;s long-term notes.</>],
+      [<code key="10">/graph</code>, 'Build and query a map of the code: dependencies, impact, owners.'],
+      [<code key="11">/profile</code>, 'Create, select, export and import persona profiles.'],
+    ]} />
+
+    <h2 id="account">Account and system</h2>
+    <OptionTable rows={[
+      [<code key="1">/auth</code>, <><code>login</code>, <code>status</code>, <code>logout</code>. See <Link key="l" href="/docs/authentication">Signing in</Link>.</>],
+      [<code key="2">/connectors</code>, 'Show connected services such as Pollinations.'],
+      [<code key="3">/config</code>, 'Show and change provider and harness settings.'],
+      [<code key="4">/doctor</code>, <>Check the agent setup and report problems. See <Link key="l" href="/docs/troubleshooting">Troubleshooting</Link>.</>],
+      [<code key="5">/terminal-setup</code>, 'Set up Shift+Enter for a new line in VS Code\'s terminal.'],
+    ]} />
+
+    <Callout type="tip">Not sure whether a line goes to your shell or to the agent? Start it with <code>:</code> to send it to the agent no matter what.</Callout>
+  </article>
+}
