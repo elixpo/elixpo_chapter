@@ -1,0 +1,9 @@
+{
+  "name": "Key Copier",
+  "slug": "keycopier",
+  "type": "app",
+  "version": "0.1.0",
+  "description": "1:1 pin-tumbler key gauge and bitting recorder.",
+  "icon": "keycopier_icon.png",
+  "author": "Muhammad-Rebaal"
+}
