@@ -196,6 +196,7 @@ DEPLOY = [
     ("oreoWare/buttons.py",     "oreoWare/buttons.py"),
     ("oreoWare/display.py",     "oreoWare/display.py"),
     ("oreoWare/battery.py",     "oreoWare/battery.py"),
+    ("oreoWare/adc.py",         "oreoWare/adc.py"),
     ("oreoWare/os.py",          "oreoWare/os.py"),
     ("oreoWare/pins.py",        "oreoWare/pins.py"),
     ("oreoWare/wifi.py",        "oreoWare/wifi.py"),

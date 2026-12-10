@@ -205,12 +205,52 @@ class LEDs(ABC):
     def status(self, r, g, b): ...
 
 
+_LIPO_CURVE = (
+    (4.20, 100),
+    (4.10,  90),
+    (4.00,  80),
+    (3.90,  65),
+    (3.80,  50),
+    (3.70,  35),
+    (3.60,  20),
+    (3.50,  10),
+    (3.40,   5),
+    (3.30,   0),
+)
+
+
+def _lipo_percent_from_voltage(v):
+    if v >= _LIPO_CURVE[0][0]:
+        return 100
+    if v <= _LIPO_CURVE[-1][0]:
+        return 0
+    for i in range(len(_LIPO_CURVE) - 1):
+        v_hi, p_hi = _LIPO_CURVE[i]
+        v_lo, p_lo = _LIPO_CURVE[i + 1]
+        if v_lo <= v <= v_hi:
+            t = (v - v_lo) / (v_hi - v_lo)
+            pct = int(p_lo + t * (p_hi - p_lo))
+            if pct < 0:
+                return 0
+            if pct > 100:
+                return 100
+            return pct
+    return 0
+
+
 class ADC(ABC):
-    """Analog inputs. Currently just battery voltage via the divider stub."""
+    """Analog inputs. Battery voltage/percentage via ADC or fuel-gauge backend."""
 
     @abstractmethod
     def battery_voltage(self):
-        """Return battery voltage in volts (float)."""
+        """Return battery voltage in volts (float), or None if unavailable."""
+
+    def battery_percent(self):
+        """Return 0-100 battery percentage, or None if unavailable."""
+        v = self.battery_voltage()
+        if v is None:
+            return None
+        return _lipo_percent_from_voltage(v)
 
 
 class OS(ABC):

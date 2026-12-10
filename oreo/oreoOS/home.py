@@ -306,17 +306,30 @@ class Home(oreoOS.App):
         # flash the icons "disconnected" before the next 5-s poll catches up.
         self._wifi_ok      = _net_cache["wifi"]
         self._bt_on        = _net_cache["bt"]
-        try:
-            from oreoWare import battery
-            self._battery_pct = battery.read_percent()
-        except Exception:
-            self._battery_pct = 85
+        self._battery_pct = 85
         self._last_batt_ms = None
         self._link_ms      = None
         self._link         = ("", "")
 
+    def _read_battery_pct(self):
+        os_obj = getattr(self, "os", None)
+        adc = getattr(os_obj, "adc", None) if os_obj is not None else None
+        if adc is None:
+            return 85
+        try:
+            if hasattr(adc, "battery_percent"):
+                pct = adc.battery_percent()
+                if pct is not None:
+                    return max(0, min(100, int(pct)))
+        except Exception:
+            pass
+        return 85
+
     def on_enter(self, os):
         super().on_enter(os)
+        pct = self._read_battery_pct()
+        if pct != self._battery_pct:
+            self._battery_pct = pct
         self._dirty = True
 
     def on_button_press(self, btn):
@@ -356,21 +369,16 @@ class Home(oreoOS.App):
                         self._wifi_ok = up
                         _net_cache["wifi"] = up
 
-        # Battery: re-sample every ~30 s. ADC reads are ~1 ms, but the
-        # percentage changes slowly enough that anything more frequent is
-        # noise.
+        # Battery: re-sample every ~30 s through api.py / os.adc so a
+        # simulator or v2 fuel gauge can supply readings without direct driver imports.
         import time as _t
         now = _t.ticks_ms()
         if self._last_batt_ms is None or _t.ticks_diff(now, self._last_batt_ms) > 30000:
             self._last_batt_ms = now
-            try:
-                from oreoWare import battery
-                new_pct = battery.read_percent()
-                if new_pct != self._battery_pct:
-                    self._battery_pct  = new_pct
-                    self._status_dirty = True
-            except Exception:
-                pass
+            new_pct = self._read_battery_pct()
+            if new_pct != self._battery_pct:
+                self._battery_pct  = new_pct
+                self._status_dirty = True
 
     def draw(self, d):
         full = self._dirty

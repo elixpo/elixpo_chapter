@@ -34,7 +34,7 @@ const BLOCK_SECTION = /^(else|and|option)\b\s*(.*)$/i;
 
 function clean(text) {
     return String(text || '').trim().replace(/^"(.*)"$/, '$1').replace(/<br\s*\/?>/gi, '\n')
-        .replace(/#quot;/g, '"').replace(/#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+        .replace(/#quot;/g, '"').replace(/#(\d+);/g, (code, n) => (Number(n) <= 0x10ffff ? String.fromCodePoint(Number(n)) : code));
 }
 
 /** Parse; returns the diagram or null (see parseSequenceDiagramWithErrors). */

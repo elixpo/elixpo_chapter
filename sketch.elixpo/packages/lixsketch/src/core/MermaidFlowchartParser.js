@@ -65,11 +65,14 @@ export function decodeMermaidText(raw) {
     if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1);
     if (s.length >= 2 && s.startsWith('`') && s.endsWith('`')) { s = s.slice(1, -1); markdown = true; }
     s = s.replace(/<br\s*\/?>/gi, '\n');
-    s = s.replace(/#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    // fromCodePoint, not fromCharCode: emoji and other codes above U+FFFF need a surrogate pair
+    s = s.replace(/#(\d+);/g, (code, n) => (Number(n) <= 0x10ffff ? String.fromCodePoint(Number(n)) : code))
         .replace(/#quot;/g, '"').replace(/#amp;/g, '&').replace(/#lt;/g, '<').replace(/#gt;/g, '>').replace(/#nbsp;/g, ' ');
     s = s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     if (markdown) {
-        s = s.replace(/\\n/g, '\n').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/\*(.+?)\*/g, '$1').replace(/_(.+?)_/g, '$1');
+        s = s.replace(/\\n/g, '\n').replace(/\*\*(.+?)\*\*/g, '$1').replace(/(^|[^\p{L}\p{N}_])__(.+?)__(?![\p{L}\p{N}_])/gu, '$1$2').replace(/\*(.+?)\*/g, '$1')
+            // as in CommonMark, an underscore inside a word (snake_case) is not emphasis
+            .replace(/(^|[^\p{L}\p{N}_])_(.+?)_(?![\p{L}\p{N}_])/gu, '$1$2');
         s = s.split('\n').map(l => l.trim()).join('\n');
     }
     s = s.replace(/<\/?(b|i|em|strong|u|span|small|sub|sup)[^>]*>/gi, '');

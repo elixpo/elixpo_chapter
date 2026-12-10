@@ -98,6 +98,15 @@ describe('MermaidSequenceParser', () => {
     expect(result.messages[0].text).toBe('नमस्ते 🌿')
   })
 
+  it('decodes entity codes above U+FFFF', () => {
+    const result = parseSequenceDiagram(`
+      sequenceDiagram
+      A->>B: #128640; deploy #99999999; #9829; done
+    `)
+
+    expect(result.messages[0].text).toBe('\u{1F680} deploy #99999999; \u2665 done')
+  })
+
   it('parses a long sequence without dropping messages', () => {
     const messages = Array.from(
       { length: 2_000 },

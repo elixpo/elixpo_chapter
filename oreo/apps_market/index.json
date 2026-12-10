@@ -249,6 +249,32 @@
         ["src/__init__.py", 0],
         ["src/app.py", 7729]
       ]
+    },
+    {
+      "id": "keycopier",
+      "path": "apps_market/keycopier",
+      "name": "Key Copier",
+      "tagline": "1:1 key cut gauge",
+      "description": "Draw a 1:1 pin-tumbler key outline on the LCD, match cut depths with the D-pad, calibrate to any panel, and save bitting codes.",
+      "category": "Tools",
+      "author": "Muhammad-Rebaal",
+      "version": "0.1.0",
+      "icon": "keycopier_icon.png",
+      "size": 32045,
+      "files": [
+        ["__init__.py", 0],
+        ["assets/__init__.py", 0],
+        ["assets/optimized/__init__.py", 0],
+        ["assets/optimized/keycopier_icon.py", 8779],
+        ["main.py", 180],
+        ["manifest.json", 220],
+        ["src/__init__.py", 0],
+        ["src/app.py", 8752],
+        ["src/formats.py", 1909],
+        ["src/geometry.py", 3346],
+        ["src/render.py", 6668],
+        ["src/saved.py", 2191]
+      ]
     }
   ]
 }

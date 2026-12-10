@@ -103,6 +103,7 @@ SHIP_PATTERNS = [
     "oreoWare/__init__.py",
     "oreoWare/_st7789.py",
     "oreoWare/battery.py",
+    "oreoWare/adc.py",
     "oreoWare/bt.py",
     "oreoWare/buttons.py",
     "oreoWare/display.py",

@@ -6,6 +6,13 @@ persist to /state/os.json through oreoOS.state, so they survive a reboot.
 """
 
 from oreoOS import api, state
+# The battery ADC is optional: if its module is missing (an interrupted OTA)
+# or fails to import, the OS still boots, with adc = None. Home then shows
+# its fixed battery fallback instead of the badge failing to start.
+try:
+    from oreoWare.adc import BatteryADC
+except Exception:
+    BatteryADC = None
 from oreoWare.display import Display
 from oreoWare.buttons import Buttons
 
@@ -26,6 +33,16 @@ def _volatile(key):
     return False
 
 
+def _make_adc():
+    """The battery ADC, or None if it is unavailable."""
+    if BatteryADC is None:
+        return None
+    try:
+        return BatteryADC()
+    except Exception:
+        return None
+
+
 class OS(api.OS):
     def __init__(self):
         self.display = Display()
@@ -33,7 +50,7 @@ class OS(api.OS):
         # backends added incrementally — wired up as each peripheral comes online
         self.leds = None
         self.ir   = None
-        self.adc  = None
+        self.adc  = _make_adc()
 
         self._quit_requested = False
         self._launch_request = None

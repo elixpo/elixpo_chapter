@@ -10,10 +10,12 @@ The cost of the parts in **one** badge, from the prices actually paid on 17 Nove
 | LCSC parts, 50 lines (section 2) | ₹1,799.37 |
 | LCSC shipping, this badge's share | ₹90.93 |
 | Bought separately (section 3) | ₹1,457.00 |
-| **One badge** | **₹4,171.70** |
-| With a ±2% margin | ₹4,088 – ₹4,255 |
+| Customs on the board import, 1 of 5 (section 4) | ₹485.20 |
+| Customs on the LCSC import, this badge's share (section 4) | ₹242.87 |
+| **One badge** | **₹4,899.77** |
+| With a ±2% margin | ₹4,802 – ₹4,998 |
 
-Not included: customs duty on the two imports (paid on delivery; add its per-badge share when it is known), the soldering tools, and labour.
+Not included: the soldering tools and labour. Without the two customs charges (section 4), one badge is ₹4,171.70.
 
 ## 1. Board
 
@@ -89,6 +91,23 @@ JLCPCB, 5 bare boards for $43.87 = ₹4,122 including shipping, after a $6 first
 | HW1–HW14 | 4 × M3 11 mm standoffs, 8 × M3×5 and 2 × M2×6 screws | 1 | ₹62 | estimate |
 | BH1 | Battery mount (double-sided foam tape) | 1 | ₹10 | estimate |
 | | **Total** | | **₹1,457** | |
+
+## 4. Customs on the imports
+
+Both parcels were charged on delivery in India. Customs works out the duty from the declared value plus shipping; the basic duty depends on the goods' tariff code, and 18% IGST is charged on top. Bare PCBs carry a basic duty, while most components are largely duty-free and pay mainly IGST, which is why the board parcel cost far more.
+
+| Import | Charged | Amount |
+|---|---|--:|
+| JLCPCB boards, by UPS (5 boards, declared $34.30) | Customs duty, passed through by UPS (bill of supply, 25 Nov 2026) | ₹1,293.00 |
+| | UPS disbursement fee for paying the duty (tax invoice, 25 Nov 2026) | ₹960.00 |
+| | GST on that fee, 9% CGST + 9% SGST | ₹172.80 |
+| | **Board import total** (₹2,425.80 on the invoices, paid as ₹2,426) | **₹2,426.00** |
+| LCSC parts | Customs on delivery | ₹522.00 |
+| | **Both imports** | **₹2,948.00** |
+
+Per badge: the board import over the 5 boards is **₹485.20**; the LCSC import is shared like its shipping, by this badge's part of the order's value (46.5%), **₹242.87**.
+
+Almost half of the board import (₹1,132.80) is UPS's fee, not tax. The fee is largely fixed, so a larger order, or a shipping option with duties paid at checkout, lowers the share per board.
 
 ## Notes
 

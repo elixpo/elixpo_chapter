@@ -21,6 +21,7 @@
 [![Wikidata](https://img.shields.io/badge/Wikidata-Q141968869-006699?style=flat-square&logo=wikidata&logoColor=white)](https://www.wikidata.org/wiki/Q141968869)
 [![arXiv](https://img.shields.io/badge/arXiv-2610.35935-b31b1b?style=flat-square)](https://arxiv.org/abs/2610.35935)
 [![OSHWA certified: IN000107](https://img.shields.io/badge/OSHWA-IN000107-333333?style=flat-square)](https://certification.oshwa.org/in000107.html)
+[![Registered copyright: ROC LD-20260207725](https://img.shields.io/badge/©_Copyright_ROC-LD--20260207725-8A3FFC?style=flat-square)](#license)
 [![Udyam-registered MSME: UDYAM-WB-07-0152337](https://img.shields.io/badge/Udyam_MSME-UDYAM--WB--07--0152337-0B6E4F?style=flat-square)](https://udyamregistration.gov.in/Udyam_Verify.aspx)
 [![FOSS United funding profile](https://img.shields.io/badge/FOSS_United-funding_profile-1E5BB8?style=flat-square)](https://fossunited.org/grants/directory/elixpo)
 
@@ -715,6 +716,13 @@ Hardware Association, UID [IN000107](https://certification.oshwa.org/in000107.ht
     <img src="falera.elixpo/public/oshw_mark.png" alt="Certified open source hardware, OSHWA UID IN000107" width="260">
   </picture>
 </a>
+
+The FaleraOS source code (registered under its earlier name, oreoOS) is a
+**registered copyright** with the Copyright Office, Government of India:
+certificate (ROC) No. **LD-20260207725**, issued 9 December 2026. The
+registration covers the project's original code only, not upstream
+MicroPython. It doesn't change the licence: the code stays MIT, open to use,
+modify and redistribute.
 
 > **Dedication.** FaleraOS is dedicated to [@anwe-ch](https://github.com/anwe-ch),
 > for its full runtime. Read why in the [preamble](PREAMBLE.md).

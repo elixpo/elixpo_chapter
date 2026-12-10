@@ -56,7 +56,17 @@ export function beginDiagram({ width, height, title, diagramType, padding = 90, 
         },
         bind(arrow, shape, isStart, point) {
             if (!arrow || arrow.shapeName !== 'arrow' || typeof window.__autoAttach !== 'function') return;
+            // Arrow.attachToShape() re-initializes a curved arrow's control
+            // points; keep the routed curve (e.g. Mermaid's) it was built with.
+            const keep = arrow.arrowCurved === 'curved' && arrow.controlPoint1 && arrow.controlPoint2
+                ? { c1: { ...arrow.controlPoint1 }, c2: { ...arrow.controlPoint2 } }
+                : null;
             try { window.__autoAttach(arrow, shape, isStart, point); } catch (err) { console.warn('[Mermaid] autoAttach failed:', err); }
+            if (keep) {
+                arrow.controlPoint1 = keep.c1;
+                arrow.controlPoint2 = keep.c2;
+                if (typeof arrow.draw === 'function') arrow.draw();
+            }
         },
         finish(first, label) {
             if (first) {
