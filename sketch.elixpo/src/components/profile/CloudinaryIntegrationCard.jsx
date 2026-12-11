@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import useIntegrationConnect from '@/hooks/useIntegrationConnect'
 
 function formatBytes(bytes) {
   if (!bytes) return '0 MB'
@@ -113,6 +114,7 @@ export default function CloudinaryIntegrationCard({ managedUsage }) {
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
   const [oauthResult, setOauthResult] = useState(null)
   const [oauthReference, setOauthReference] = useState(null)
+  const { connect, connecting } = useIntegrationConnect('/api/integrations/cloudinary/connect')
 
   const oauthMessage = useMemo(() => {
     if (!oauthResult) return null
@@ -258,8 +260,8 @@ export default function CloudinaryIntegrationCard({ managedUsage }) {
             <p className="text-xs text-text-secondary">Authorize upload and asset management access</p>
             <p className="mt-1 text-[10px] text-text-dim">Choose your product environment on Cloudinary. OAuth authorizes access and offline access lets the server refresh encrypted tokens. Your API secret is never requested.</p>
           </div>
-          <a href="/api/integrations/cloudinary/connect" className="shrink-0 cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-center text-xs text-white transition-colors hover:bg-lx-blue">
-            {oauthResult === 'failed_environment' ? 'Reconnect Cloudinary' : 'Connect Cloudinary'}
+          <a href="/api/integrations/cloudinary/connect" onClick={connect} aria-disabled={connecting} className="shrink-0 cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-center text-xs text-white transition-colors hover:bg-lx-blue aria-disabled:opacity-60">
+            {connecting ? 'Connecting…' : oauthResult === 'failed_environment' ? 'Reconnect Cloudinary' : 'Connect Cloudinary'}
           </a>
         </div>
       ) : (

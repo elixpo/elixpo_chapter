@@ -36,6 +36,8 @@ const columns = [
       { href: 'https://elixpo.com', label: 'Elixpo', external: true },
       { href: 'https://github.com/elixpo/sketch.elixpo', label: 'GitHub', external: true },
       { href: '/docs/blog/engine-package-launch', label: 'Engine Launch Blog' },
+      { href: '/privacy', label: 'Privacy Policy' },
+      { href: '/terms', label: 'Terms of Service' },
     ],
   },
 ]

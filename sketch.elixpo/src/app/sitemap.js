@@ -17,6 +17,8 @@ export default async function sitemap() {
         "/resources/security",
         "/resources/use-cases",
         "/resources/vscode-extension",
+        "/privacy",
+        "/terms",
     ].map((route) => ({
         url: `${baseUrl}${route}`,
         lastModified: new Date().toISOString().split("T")[0],

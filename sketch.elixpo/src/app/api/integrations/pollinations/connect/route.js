@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/serverAuth'
+import { applySessionCookies, resolveAuthSession } from '@/lib/serverAuth'
 import {
   buildPollinationsAuthorizationUrl,
   createPkceChallenge,
@@ -10,7 +10,7 @@ import {
 export const runtime = 'edge'
 
 export async function GET(request) {
-  const user = await getAuthenticatedUser(request)
+  const { user, sessionToken, refreshed } = await resolveAuthSession(request)
   if (!user) {
     const signInUrl = new URL('/sign-in', request.url)
     signInUrl.searchParams.set('next', '/profile?tab=integrations')
@@ -28,6 +28,7 @@ export async function GET(request) {
       challenge,
     })
     const response = NextResponse.redirect(authorizationUrl)
+    applySessionCookies(response, { sessionToken, user, refreshed })
     response.cookies.set('pollinations_oauth_context', await sealPollinationsOAuthContext({ user, state, verifier }), {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

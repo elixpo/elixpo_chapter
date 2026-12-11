@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/serverAuth'
+import { applySessionCookies, resolveAuthSession } from '@/lib/serverAuth'
 import {
   buildCloudinaryAuthorizationUrl,
   sealCloudinaryOAuthUser,
@@ -8,7 +8,7 @@ import {
 export const runtime = 'edge'
 
 export async function GET(request) {
-  const user = await getAuthenticatedUser(request)
+  const { user, sessionToken, refreshed } = await resolveAuthSession(request)
   if (!user) {
     const signInUrl = new URL('/sign-in', request.url)
     signInUrl.searchParams.set('next', '/profile?tab=integrations')
@@ -28,6 +28,7 @@ export async function GET(request) {
       maxAge: 600,
       path: '/',
     }
+    applySessionCookies(response, { sessionToken, user, refreshed })
     response.cookies.set('cloudinary_oauth_state', state, options)
     response.cookies.set('cloudinary_oauth_user', await sealCloudinaryOAuthUser(user, state), options)
     response.cookies.delete('cloudinary_oauth_cloud_name')

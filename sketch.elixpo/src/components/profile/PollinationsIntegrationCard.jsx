@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import useIntegrationConnect from '@/hooks/useIntegrationConnect'
 
 const EMPTY_STATUS = {
   connected: false,
@@ -47,6 +48,7 @@ export default function PollinationsIntegrationCard() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const { connect, connecting } = useIntegrationConnect('/api/integrations/pollinations/connect')
 
   const oauthMessage = useMemo(() => {
     if (typeof window === 'undefined') return null
@@ -141,7 +143,7 @@ export default function PollinationsIntegrationCard() {
             <p className="text-xs text-text-secondary">Authorize personal Pollen</p>
             <p className="mt-1 text-[10px] text-text-dim">Pollinations shows the budget and 30-day expiry before approval. You can revoke the issued key from its dashboard at any time.</p>
           </div>
-          <a href="/api/integrations/pollinations/connect" className="shrink-0 cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-center text-xs text-white hover:bg-lx-blue">Connect Pollinations</a>
+          <a href="/api/integrations/pollinations/connect" onClick={connect} aria-disabled={connecting} className="shrink-0 cursor-pointer rounded-lg bg-lx-blue px-4 py-2 text-center text-xs text-white hover:bg-lx-blue aria-disabled:opacity-60">{connecting ? 'Connecting…' : 'Connect Pollinations'}</a>
         </div>
       ) : (
         <>
@@ -177,7 +179,7 @@ export default function PollinationsIntegrationCard() {
             </div>
             <div className="flex flex-wrap gap-2">
               {status.expired ? (
-                <a href="/api/integrations/pollinations/connect" className="cursor-pointer rounded-lg bg-lx-blue px-3 py-2 text-xs text-white hover:bg-lx-blue">Reconnect</a>
+                <a href="/api/integrations/pollinations/connect" onClick={connect} aria-disabled={connecting} className="cursor-pointer rounded-lg bg-lx-blue px-3 py-2 text-xs text-white hover:bg-lx-blue aria-disabled:opacity-60">{connecting ? 'Connecting…' : 'Reconnect'}</a>
               ) : (
                 <button type="button" disabled={busy} onClick={toggle} className="cursor-pointer rounded-lg border border-lx-blue/30 px-3 py-2 text-xs text-lx-blue hover:bg-lx-blue/10 disabled:opacity-50">{status.usePersonalPollen ? 'Pause AI images' : 'Enable AI images'}</button>
               )}

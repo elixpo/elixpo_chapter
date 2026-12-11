@@ -243,7 +243,7 @@ LixScript — our declarative DSL for programmatic diagrams — also plugs into 
 
 ```lixscript
 image diagram at 100, 200 size 300x200 {
-  src: "/Images/blog_image.png"
+  src: "/Images/blog_workspace_light.webp"
   fit: contain
 }
 ```
@@ -260,7 +260,7 @@ frame header at 50, 50 size 600x200 {
   stroke: #4A90D9
   fillStyle: solid
   fillColor: #1a1a2e
-  imageURL: "/Images/blog_image.png"
+  imageURL: "/Images/blog_workspace_light.webp"
   imageFit: cover
 }
 ```
