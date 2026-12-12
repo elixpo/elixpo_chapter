@@ -68,11 +68,10 @@ export async function POST(request) {
   }
 
   try {
-    const { getDB, getEnv } = await import('../../../../lib/cloudflare');
+    const { getDB } = await import('../../../../lib/cloudflare');
     const { ensureUniqueBlogSlug } = await import('../../../../lib/namespace');
     const { compressBlogContent } = await import('../../../../lib/compress');
     const { checkPublishSafety } = await import('../../../../lib/blog-version');
-    const { canPublishModeratedContent, moderateBlogContent } = await import('../../../../lib/contentModeration');
     const db = getDB();
     const now = Math.floor(Date.now() / 1000);
     const readTime = readTimeFromWords(countBlockWords(editorContent));
@@ -89,6 +88,9 @@ export async function POST(request) {
       locale: profile?.locale,
       headers: request.headers,
     });
+    // A post hidden for review (reader reports or the moderation workflow) stays
+    // hidden however it is re-saved; only a maintainer's `dismiss` restores it.
+    const storedStatus = existing?.status === 'under_review' ? 'under_review' : targetStatus;
     const finalCanonicalUrl = canonicalCheck ? canonicalCheck.value : (existing?.canonical_url ?? null);
     let finalLicense = requestedLicense || existing?.license;
     if (!finalLicense) {
@@ -210,24 +212,11 @@ export async function POST(request) {
       }
     }
 
-    let moderation = null;
-    if (targetStatus !== 'draft') {
-      moderation = await moderateBlogContent({
-        title,
-        subtitle,
-        content: editorContent,
-        coverUrl: storedCover,
-      }, { apiKey: getEnv().POLLINATIONS_API_KEY || '' });
-      if (moderation.status === 'Unavailable') {
-        console.error('Blog content moderation unavailable:', moderation.error);
-      }
-      if (!canPublishModeratedContent(moderation.status)) {
-        return NextResponse.json({
-          error: 'This post was not published because it was classified as Unsafe-Very-High. Review the content and try again.',
-          moderation: { score: moderation.score, status: moderation.status },
-        }, { status: 422 });
-      }
-    }
+    // Moderation never blocks publishing: the post is queued and the
+    // content-moderation workflow scores it right after (see lib/moderationQueue.js).
+    const moderation = targetStatus === 'draft'
+      ? null
+      : { score: null, status: 'Pending', reason: null, evaluatedAt: null };
 
     if (existing) {
       const publishedAt = (targetStatus === 'published' || targetStatus === 'unlisted')
@@ -241,7 +230,7 @@ export async function POST(request) {
           moderation_score = ?, moderation_status = ?, moderation_reason = ?, moderation_evaluated_at = ?, updated_at = ?
       `;
       const params = [title, subtitle || '', slug, compressedContent, excerpt, effectivePublishAs,
-        finalCollectionId, targetStatus, pageEmoji || '', storedCover, posX, posY, zoom, readTime, finalSecret, finalMemberOnly, finalLicense,
+        finalCollectionId, storedStatus, pageEmoji || '', storedCover, posX, posY, zoom, readTime, finalSecret, finalMemberOnly, finalLicense,
         discovery.language, discovery.region, finalCanonicalUrl, moderation?.score ?? null, moderation?.status ?? null,
         moderation?.reason ?? null, moderation?.evaluatedAt ?? null, now];
 
@@ -333,7 +322,16 @@ export async function POST(request) {
       url = `/${session.profile?.username || 'user'}/${slug}`;
     }
 
-    if (targetStatus === 'published' || existing?.status === 'published') {
+    if (moderation) {
+      const work = import('../../../../lib/github')
+        .then(({ dispatchModerationCheck }) => dispatchModerationCheck(slugid))
+        .catch((error) => console.error('Moderation dispatch failed (the schedule will pick it up):', error?.message || error));
+      import('@cloudflare/next-on-pages')
+        .then(({ getRequestContext }) => getRequestContext().ctx.waitUntil(work))
+        .catch(() => {});
+    }
+
+    if (storedStatus === 'published' || existing?.status === 'published') {
       const { notifySearchDiscovery } = await import('../../../../lib/searchDiscovery');
       notifySearchDiscovery(`https://blogs.elixpo.com${url}`);
     }
@@ -341,7 +339,7 @@ export async function POST(request) {
     // Collaboration invitations become actionable only when their reader URL
     // exists. The helper is status-gated and deduplicated, so ordinary updates
     // cannot create repeated notifications.
-    if (targetStatus === 'published' || targetStatus === 'unlisted') {
+    if (storedStatus === 'published' || storedStatus === 'unlisted') {
       try {
         const { notifyPendingBlogCollaborators } = await import('../../../../lib/blogInviteNotifications');
         await notifyPendingBlogCollaborators(db, slugid, existing?.author_id || session.userId);
@@ -354,8 +352,8 @@ export async function POST(request) {
       ok: true,
       slugid,
       slug,
-      status: targetStatus,
-      moderation: moderation ? { score: moderation.score, status: moderation.status } : null,
+      status: storedStatus,
+      moderation: moderation ? { status: moderation.status } : null,
       updatedAt: now,
       url,
     });

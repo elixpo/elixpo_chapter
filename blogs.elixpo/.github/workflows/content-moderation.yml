@@ -1,0 +1,73 @@
+# AI content moderation for published posts, off the publish path.
+#
+# Publishing marks a post `Pending` and sends a `blog-published` repository
+# dispatch, so a check usually starts within a minute; the schedule is the
+# safety net. Each run drains the queue within a per-run cap and a daily
+# budget, opens a review issue for every flagged post (assigned to the
+# CODEOWNERS maintainers), and the app hides critical ones until a maintainer
+# labels the issue `dismiss` or `takedown` (moderation.yml).
+#
+# Tune with repository variables:
+#   MODERATION_MAX_PER_RUN   (default 10, max 25)
+#   MODERATION_DAILY_BUDGET  (default 200 model calls per UTC day)
+#   MODERATION_ASSIGNEES     (default: CODEOWNERS catch-all line)
+name: Content moderation
+
+on:
+  repository_dispatch:
+    types: [blog-published]
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      blog_id:
+        description: Check only this blog id (it must be pending)
+        required: false
+        default: ''
+      backfill:
+        description: Also check older posts that were never moderated
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One run at a time; a burst of publishes collapses into a single queued run,
+# which drains everything pending anyway.
+concurrency:
+  group: content-moderation
+  cancel-in-progress: false
+
+jobs:
+  moderate:
+    if: github.repository == 'elixpo/blogs.elixpo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github/CODEOWNERS
+            lib/contentModeration.js
+            scripts/moderate-blogs.mjs
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Moderate pending posts
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://blogs.elixpo.com' }}
+          MODERATION_SECRET: ${{ secrets.MODERATION_SECRET }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_MODERATION_KEY || secrets.ELIXPO_POLLINATIONS_API_KEY_GITHUB }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MODERATION_MAX_PER_RUN: ${{ vars.MODERATION_MAX_PER_RUN || '10' }}
+          MODERATION_DAILY_BUDGET: ${{ vars.MODERATION_DAILY_BUDGET || '200' }}
+          MODERATION_ASSIGNEES: ${{ vars.MODERATION_ASSIGNEES }}
+          MODERATION_BACKFILL: ${{ inputs.backfill && 'true' || 'false' }}
+          MODERATION_BLOG_ID: ${{ inputs.blog_id }}
+        run: node scripts/moderate-blogs.mjs

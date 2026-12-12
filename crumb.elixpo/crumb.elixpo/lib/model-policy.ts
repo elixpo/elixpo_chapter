@@ -1,5 +1,5 @@
 export const MODEL_POLICY = {
-  text: ['nova', 'nova-fast', 'qwen-coder', 'Circuit-Overtime/OreoLook'],
+  text: ['openai/gpt-5.4-nano', 'openai/gpt-5.3-codex', 'openai/gpt-6-luna', 'openai/gpt-6.1-sol'],
   webSearch: ['perplexity'],
   image: ['flux', 'klein'],
   video: ['wan-fast'],

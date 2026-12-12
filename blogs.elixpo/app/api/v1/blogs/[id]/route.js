@@ -156,6 +156,7 @@ export async function PATCH(request, { params }) {
       ? await ensureUniqueBlogSlug(db, slugify(input.slug), id, { authorId: current.author_id, publishAs: target.publishedAs })
       : current.slug;
     const now = Math.floor(Date.now() / 1000);
+    const recheck = ['content', 'title', 'subtitle', 'coverUrl'].some((key) => input[key] !== undefined);
     const secret = current.status === 'draft' && input.secret !== undefined ? input.secret : Boolean(current.secret);
     const profile = await db.prepare('SELECT locale FROM users WHERE id = ?').bind(current.author_id).first();
     const discovery = contentDiscoveryMetadata({
@@ -168,7 +169,8 @@ export async function PATCH(request, { params }) {
     await db.prepare(`
       UPDATE blogs SET title = ?, subtitle = ?, slug = ?, content = ?, excerpt = ?, published_as = ?,
         collection_id = ?, page_emoji = ?, cover_image_r2_key = ?, cover_pos_x = ?, cover_pos_y = ?,
-        cover_zoom = ?, secret = ?, member_only = ?, license = ?, language = ?, region = ?, allow_comments = ?, read_time_minutes = ?, updated_at = ?
+        cover_zoom = ?, secret = ?, member_only = ?, license = ?, language = ?, region = ?, allow_comments = ?, read_time_minutes = ?, updated_at = ?,
+        moderation_status = CASE WHEN ? = 1 AND status != 'draft' THEN 'Pending' ELSE moderation_status END
       WHERE id = ?
     `).bind(
       input.title ?? current.title ?? '', input.subtitle ?? current.subtitle ?? '', slug,
@@ -180,8 +182,17 @@ export async function PATCH(request, { params }) {
       input.license ?? current.license ?? 'all-rights-reserved',
       discovery.language, discovery.region,
       (input.allowComments ?? Boolean(current.allow_comments)) ? 1 : 0,
-      readTimeFromWords(countBlockWords(content)), now, id,
+      readTimeFromWords(countBlockWords(content)), now, recheck ? 1 : 0, id,
     ).run();
+    if (recheck && current.status !== 'draft') {
+      // Live text changed: the content-moderation workflow re-scores it.
+      const work = import('../../../../../lib/github')
+        .then(({ dispatchModerationCheck }) => dispatchModerationCheck(id))
+        .catch(() => {});
+      import('@cloudflare/next-on-pages')
+        .then(({ getRequestContext }) => getRequestContext().ctx.waitUntil(work))
+        .catch(() => {});
+    }
     if (input.tags !== undefined) {
       await db.prepare('DELETE FROM blog_tags WHERE blog_id = ?').bind(id).run();
       for (const tag of input.tags) {

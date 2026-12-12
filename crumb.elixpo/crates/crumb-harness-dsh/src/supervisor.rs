@@ -175,3 +175,145 @@ impl HarnessSupervisor {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::process::Command;
+    use std::time::Duration;
+
+    use crumb_agent::{AgentMode, CancellationToken};
+
+    use super::{HarnessIdentity, HarnessLaunch, HarnessSupervisor, SupervisorLimits};
+    use crate::HarnessEnvironment;
+
+    const FAKE_HARNESS: &str = include_str!("../tests/fixtures/fake_harness.rs");
+
+    /// A compiled fake Harness and the log of what its processes did.
+    struct Fake {
+        folder: tempfile::TempDir,
+        program: PathBuf,
+        log: PathBuf,
+    }
+
+    impl Fake {
+        fn build() -> Self {
+            let folder = tempfile::tempdir().expect("tempdir");
+            let source = folder.path().join("fake_harness.rs");
+            std::fs::write(&source, FAKE_HARNESS).expect("write source");
+            let program = folder
+                .path()
+                .join(format!("fake-harness{}", std::env::consts::EXE_SUFFIX));
+            let status = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+                .args(["--edition", "2024", "-o"])
+                .arg(&program)
+                .arg(&source)
+                .status()
+                .expect("run rustc");
+            assert!(status.success(), "the fake Harness compiles");
+            let log = folder.path().join("log");
+            Self {
+                folder,
+                program,
+                log,
+            }
+        }
+
+        fn launch(&self, model: &str, environment_revision: u64) -> HarnessLaunch {
+            HarnessLaunch {
+                identity: HarnessIdentity {
+                    program: self.program.clone(),
+                    arguments: vec![self.log.to_string_lossy().into_owned()],
+                    cwd: self.folder.path().to_path_buf(),
+                    composition: self.folder.path().join("composition"),
+                    mode: AgentMode::Auto,
+                    provider: "fixture".to_owned(),
+                    model: model.to_owned(),
+                    reasoning_effort: None,
+                    max_tokens: None,
+                    environment_revision,
+                },
+                environment: HarnessEnvironment::runtime_basics(),
+            }
+        }
+
+        fn log(&self) -> Vec<String> {
+            std::fs::read_to_string(&self.log)
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        }
+    }
+
+    fn supervisor() -> HarnessSupervisor {
+        // Generous, so a loaded CI machine does not fail the tests.
+        HarnessSupervisor::new(SupervisorLimits {
+            initialize_timeout: Duration::from_secs(30),
+            run_timeout: Duration::from_secs(30),
+            shutdown_timeout: Duration::from_secs(30),
+            event_budget_bytes: 64 * 1024,
+        })
+    }
+
+    fn run(
+        supervisor: &mut HarnessSupervisor,
+        launch: HarnessLaunch,
+        text: &str,
+    ) -> anyhow::Result<crate::RunResult> {
+        supervisor.run_text(launch, "s1", text, &CancellationToken::default())
+    }
+
+    #[test]
+    fn the_same_identity_reuses_one_process() {
+        let fake = Fake::build();
+        let mut supervisor = supervisor();
+
+        run(&mut supervisor, fake.launch("a", 1), "one").expect("first run");
+        run(&mut supervisor, fake.launch("a", 1), "two").expect("second run");
+
+        assert_eq!(fake.log(), ["start"]);
+    }
+
+    #[test]
+    fn a_changed_identity_replaces_the_process() {
+        let fake = Fake::build();
+        let mut supervisor = supervisor();
+
+        run(&mut supervisor, fake.launch("a", 1), "one").expect("first run");
+        run(&mut supervisor, fake.launch("b", 1), "two").expect("new model");
+        run(&mut supervisor, fake.launch("b", 2), "three").expect("new environment");
+
+        // Each old process is shut down before its replacement starts.
+        assert_eq!(
+            fake.log(),
+            ["start", "shutdown", "start", "shutdown", "start"]
+        );
+    }
+
+    #[test]
+    fn a_failed_run_is_followed_by_a_fresh_process() {
+        let fake = Fake::build();
+        let mut supervisor = supervisor();
+
+        run(&mut supervisor, fake.launch("a", 1), "fail").expect_err("the run fails");
+        assert!(supervisor.server_info().is_none(), "the process is dropped");
+        run(&mut supervisor, fake.launch("a", 1), "again").expect("second run");
+
+        assert_eq!(fake.log(), ["start", "start"]);
+    }
+
+    #[test]
+    fn shutdown_stops_the_active_process_and_is_otherwise_a_no_op() {
+        let fake = Fake::build();
+        let mut supervisor = supervisor();
+        supervisor.shutdown().expect("nothing to stop");
+
+        run(&mut supervisor, fake.launch("a", 1), "one").expect("run");
+        supervisor.shutdown().expect("stop the process");
+        supervisor.shutdown().expect("already stopped");
+
+        assert!(supervisor.server_info().is_none());
+        assert_eq!(fake.log(), ["start", "shutdown"]);
+    }
+}

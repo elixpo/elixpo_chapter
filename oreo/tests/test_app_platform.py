@@ -56,13 +56,13 @@ class StateTest(_TmpCase):
 
     def test_corrupt_file_falls_back_to_defaults(self):
         os.makedirs(self.tmp + "/state")
-        Path(self.tmp, "state", "snake.json").write_text("{not json")
+        Path(self.tmp, "state", "snake.json").write_text("{not json", encoding="utf-8")
         self.assertEqual(self.state.load("snake", {"hi": 1}), {"hi": 1})
 
     def test_interrupted_save_is_recovered_from_tmp(self):
         # Power cut after remove(old) but before rename(tmp, new).
         os.makedirs(self.tmp + "/state")
-        Path(self.tmp, "state", "pet.json.tmp").write_text('{"hunger": 7}')
+        Path(self.tmp, "state", "pet.json.tmp").write_text('{"hunger": 7}', encoding="utf-8")
         self.assertEqual(self.state.load("pet", {"hunger": 100})["hunger"], 7)
 
     def test_unserialisable_value_leaves_the_old_file(self):
@@ -77,7 +77,7 @@ class StateTest(_TmpCase):
 
     def test_legacy_save_is_migrated_once(self):
         legacy = Path(self.tmp, "hi.txt")
-        legacy.write_text("123\n")
+        legacy.write_text("123\n", encoding="utf-8")
         got = self.state.load_migrating("racer", {"hi": 0}, str(legacy), ("hi",))
         self.assertEqual(got, {"hi": 123})
         self.assertFalse(legacy.exists())
@@ -85,14 +85,14 @@ class StateTest(_TmpCase):
 
     def test_legacy_multi_value_and_mismatch(self):
         legacy = Path(self.tmp, "pet.txt")
-        legacy.write_text("80,60,100")
+        legacy.write_text("80,60,100", encoding="utf-8")
         got = self.state.load_migrating(
             "pet", {"hunger": 100, "happy": 100, "health": 100}, str(legacy),
             ("hunger", "happy", "health"))
         self.assertEqual(got, {"hunger": 80, "happy": 60, "health": 100})
         # Wrong shape: defaults, and the odd file is left alone.
         odd = Path(self.tmp, "odd.txt")
-        odd.write_text("1,2")
+        odd.write_text("1,2", encoding="utf-8")
         got = self.state.load_migrating("color_picker", {"r": 1, "g": 2, "b": 3},
                                         str(odd), ("r", "g", "b"))
         self.assertEqual(got, {"r": 1, "g": 2, "b": 3})
@@ -101,7 +101,7 @@ class StateTest(_TmpCase):
     def test_existing_state_wins_over_legacy(self):
         self.state.save("snake", {"hi": 50})
         legacy = Path(self.tmp, "hi.txt")
-        legacy.write_text("7")
+        legacy.write_text("7", encoding="utf-8")
         got = self.state.load_migrating("snake", {"hi": 0}, str(legacy), ("hi",))
         self.assertEqual(got["hi"], 50)
 
@@ -148,7 +148,7 @@ class ProfileTest(_TmpCase):
         self.secrets.TIMEZONE_OFFSET = 5.5
         self.assertEqual(self.profile.get("GITHUB_USER"), "from-secrets")
         Path(self.profile.PATH).write_text(json.dumps(
-            {"GITHUB_USER": "from-json", "TIMEZONE_OFFSET": "-4"}))
+            {"GITHUB_USER": "from-json", "TIMEZONE_OFFSET": "-4"}), encoding="utf-8")
         self.profile.reload()
         self.assertEqual(self.profile.get("GITHUB_USER"), "from-json")
         self.assertEqual(self.profile.get("TIMEZONE_OFFSET"), -4.0)
@@ -156,18 +156,18 @@ class ProfileTest(_TmpCase):
 
     def test_blank_values_fall_through(self):
         self.secrets.DISPLAY_NAME = ""
-        Path(self.profile.PATH).write_text('{"DISPLAY_NAME": "  "}')
+        Path(self.profile.PATH).write_text('{"DISPLAY_NAME": "  "}', encoding="utf-8")
         self.assertEqual(self.profile.get("DISPLAY_NAME", "x"), "x")
 
     def test_bad_number_gives_default(self):
         self.secrets.WEATHER_LAT = None
-        Path(self.profile.PATH).write_text('{"WEATHER_LAT": "north"}')
+        Path(self.profile.PATH).write_text('{"WEATHER_LAT": "north"}', encoding="utf-8")
         self.assertIsNone(self.profile.get("WEATHER_LAT"))
 
     def test_save_merges_and_clears(self):
         self.profile.save({"GITHUB_USER": "me", "WEATHER_LAT": "12.5"})
         self.profile.save({"DISPLAY_NAME": "Me"})
-        data = json.loads(Path(self.profile.PATH).read_text())
+        data = json.loads(Path(self.profile.PATH).read_text(encoding="utf-8"))
         self.assertEqual(data, {"GITHUB_USER": "me", "WEATHER_LAT": 12.5,
                                 "DISPLAY_NAME": "Me"})
         self.profile.save({"DISPLAY_NAME": ""})
@@ -310,14 +310,14 @@ class ValidatorTest(unittest.TestCase):
              app_src="class App:\n    pass\n"):
         d = self.tmp / name
         (d / "src").mkdir(parents=True)
-        (d / "__init__.py").write_text("")
-        (d / "src" / "__init__.py").write_text("")
-        (d / "main.py").write_text(main)
-        (d / "src" / "app.py").write_text(app_src)
+        (d / "__init__.py").write_text("", encoding="utf-8")
+        (d / "src" / "__init__.py").write_text("", encoding="utf-8")
+        (d / "main.py").write_text(main, encoding="utf-8")
+        (d / "src" / "app.py").write_text(app_src, encoding="utf-8")
         m = {"name": "My App", "version": "0.1", "type": "app",
              "description": "Does a thing."}
         m.update(manifest or {})
-        (d / "manifest.json").write_text(json.dumps(m))
+        (d / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
         return d
 
     def test_every_app_in_the_repo_passes(self):
@@ -381,36 +381,36 @@ class AppIconTest(unittest.TestCase):
         from PIL import Image
         app = self.tmp / "robot"
         app.mkdir()
-        (app / "manifest.json").write_text('{"name": "Robot", "version": "1"}')
+        (app / "manifest.json").write_text('{"name": "Robot", "version": "1"}', encoding="utf-8")
         Image.new("RGBA", (64, 40), (255, 0, 0, 255)).save(app / "icon.png")
         out = self.mod.build(app)
         self.assertEqual(out, app / "assets" / "optimized" / "robot_icon.py")
         self.assertTrue((app / "assets" / "__init__.py").exists())
         ns = {}
-        exec(out.read_text(), ns)
+        exec(out.read_text(encoding="utf-8"), ns)
         self.assertEqual((ns["W"], ns["H"]), (32, 32))
         self.assertEqual(len(ns["DATA"]), 32 * 32 * 2)
         # Letterboxed: the corner is the theme background, the middle red.
         self.assertEqual(ns["DATA"][0:2], bytes([0xFF, 0xDD]))
         mid = (16 * 32 + 16) * 2
         self.assertEqual(ns["DATA"][mid:mid + 2], b"\xf8\x00")
-        manifest = json.loads((app / "manifest.json").read_text())
+        manifest = json.loads((app / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["icon"], "robot_icon.png")
 
     def test_template_icon_module_matches_the_manifest(self):
         # Exact bytes vary a little between Pillow versions, so check shape.
         app = ROOT / "app_templates"
-        manifest = json.loads((app / "manifest.json").read_text())
+        manifest = json.loads((app / "manifest.json").read_text(encoding="utf-8"))
         stem = self.mod.icon_stem(manifest, app.name)
         ns = {}
-        exec((app / "assets" / "optimized" / (stem + ".py")).read_text(), ns)
+        exec((app / "assets" / "optimized" / (stem + ".py")).read_text(encoding="utf-8"), ns)
         self.assertEqual((ns["W"], ns["H"], len(ns["DATA"])), (32, 32, 2048))
         self.assertTrue((app / "icon.png").is_file())
 
     def test_missing_png_is_an_error(self):
         app = self.tmp / "noicon"
         app.mkdir()
-        (app / "manifest.json").write_text('{"name": "N", "version": "1"}')
+        (app / "manifest.json").write_text('{"name": "N", "version": "1"}', encoding="utf-8")
         self.assertEqual(self.mod.main([str(app)]), 1)
 
 
@@ -439,7 +439,7 @@ class ConfigDefaultsTest(unittest.TestCase):
         prev = os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, ".env.local").write_text(
-                "GITHUB_USER=me\nTIMEZONE_OFFSET=5.5\nWEATHER_LAT=1.5\n")
+                "GITHUB_USER=me\nTIMEZONE_OFFSET=5.5\nWEATHER_LAT=1.5\n", encoding="utf-8")
             os.chdir(tmp)
             try:
                 cfg = load("oreoOS/config.py", "oreo_config_env_under_test")
@@ -450,7 +450,7 @@ class ConfigDefaultsTest(unittest.TestCase):
         self.assertEqual(cfg.WEATHER_LAT, 1.5)
 
     def test_env_example_lists_the_profile_keys(self):
-        text = (ROOT / ".env.example").read_text()
+        text = (ROOT / ".env.example").read_text(encoding="utf-8")
         for k in ("GITHUB_USER", "DISPLAY_NAME", "DISPLAY_DESIGNATION",
                   "TIMEZONE_OFFSET", "WEATHER_LAT", "WEATHER_LON",
                   "OWM_API_KEY", "WIFI_SSID", "WIFI_PASSWORD"):
@@ -468,7 +468,7 @@ class ShippedFilesTest(unittest.TestCase):
                       for p in (ROOT / d).glob("*.py"))
 
     def test_deploy_lists_every_module(self):
-        text = (ROOT / "tools" / "deploy.py").read_text()
+        text = (ROOT / "tools" / "deploy.py").read_text(encoding="utf-8")
         for rel in self._modules():
             self.assertIn('("%s",' % rel, text, rel)
 
@@ -490,7 +490,7 @@ class ShippedFilesTest(unittest.TestCase):
                     "apps/badge/assets/optimized/__init__.py",
                     "oreoOS/profile.py"):
             (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tmp / rel).write_text("")
+            (tmp / rel).write_text("", encoding="utf-8")
         release.REPO_ROOT = tmp
         shipped = {rel for _, rel in release._collect_paths()}
         self.assertIn("oreoOS/profile.py", shipped)

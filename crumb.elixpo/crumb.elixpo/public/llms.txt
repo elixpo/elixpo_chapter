@@ -1,6 +1,6 @@
 # Crumb — Autonomous Agent Harness and Natural Language Terminal
 
-> Crumb is Elixpo's self-hosted autonomous Rust agent harness and native-first terminal, powered by Pollinations model intelligence.
+> Crumb is Elixpo's autonomous Rust agent harness and native-first terminal. It runs on your machine and uses Pollinations model intelligence.
 
 Canonical site: https://crumb.elixpo.com
 Source: https://github.com/elixpo/crumb.elixpo

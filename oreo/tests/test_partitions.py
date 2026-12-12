@@ -11,7 +11,7 @@ MMAP_PAGE = 0x10000
 def partitions():
     csv = ROOT / "firmware" / "boards" / "OREO_BADGE" / "partitions-oreo-badge.csv"
     rows = []
-    for line in csv.read_text().splitlines():
+    for line in csv.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
             name, kind, subtype, offset, size = [f.strip() for f in line.split(",")][:5]
             rows.append((name, kind, subtype, int(offset, 0), int(size, 0)))

@@ -1261,7 +1261,6 @@ mod tests {
         })
     }
 
-    #[cfg(unix)]
     #[test]
     fn write_helpers_in_a_repository_get_worktrees_merged_as_they_finish() {
         let workspace = TempDir::new().expect("workspace");

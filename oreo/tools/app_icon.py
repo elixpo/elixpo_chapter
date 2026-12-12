@@ -79,11 +79,11 @@ def build(app, png=None):
     """Write the icon module for `app`. Returns the output path."""
     app = Path(app)
     mpath = app / "manifest.json"
-    manifest = json.loads(mpath.read_text())
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
     stem = icon_stem(manifest, app.name)
     if not manifest.get("icon"):
         manifest["icon"] = stem + ".png"
-        mpath.write_text(json.dumps(manifest, indent=2) + "\n")
+        mpath.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     src = Path(png) if png else find_source(app, manifest)
     if src is None or not src.is_file():
         raise FileNotFoundError(
@@ -93,9 +93,9 @@ def build(app, png=None):
     for pkg in (app / "assets", out_dir):
         init = pkg / "__init__.py"
         if not init.exists():
-            init.write_text("")
+            init.write_text("", encoding="utf-8")
     out = out_dir / (stem + ".py")
-    out.write_text(module_text(png_to_rgb565(src), ICON_SIZE, ICON_SIZE))
+    out.write_text(module_text(png_to_rgb565(src), ICON_SIZE, ICON_SIZE), encoding="utf-8")
     return out
 
 

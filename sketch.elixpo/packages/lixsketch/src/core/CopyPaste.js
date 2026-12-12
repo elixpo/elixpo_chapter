@@ -31,6 +31,14 @@ function getSVGElement() {
     return document.getElementById('freehand-canvas');
 }
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function parseSVGGroup(markup) {
+    const container = document.createElementNS(SVG_NAMESPACE, 'svg');
+    container.innerHTML = markup;
+    return container.firstElementChild;
+}
+
 function getSVGCoordsFromMouse(e) {
     const svgEl = getSVGElement();
     if (!svgEl) return { x: 0, y: 0 };
@@ -369,10 +377,8 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
         }
 
         case 'text': {
-            // Parse the cloned HTML and insert into SVG
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = data.groupHTML;
-            const clonedGroup = tempDiv.firstElementChild;
+            // Parse the cloned markup in the SVG namespace before inserting it
+            const clonedGroup = parseSVGGroup(data.groupHTML);
             if (!clonedGroup) return null;
 
             // Generate new unique ID
@@ -405,9 +411,7 @@ function createShapeGeometryFromData(data, offsetX, offsetY) {
         }
 
         case 'code': {
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = data.groupHTML;
-            const clonedGroup = tempDiv.firstElementChild;
+            const clonedGroup = parseSVGGroup(data.groupHTML);
             if (!clonedGroup) return null;
 
             const newID = `code-${String(Date.now()).slice(0, 8)}-${Math.floor(Math.random() * 10000)}`;

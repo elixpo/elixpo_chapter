@@ -267,7 +267,7 @@ class FetchGraphTest(unittest.TestCase):
         self.assertIsNotNone(age)
 
     def test_truncated_cache_is_shown_but_stale(self):
-        with open(self.github.GRAPH_PATH, "w") as f:
+        with open(self.github.GRAPH_PATH, "w", encoding="utf-8") as f:
             f.write("u|%d\n" % 2000000000)
             for date, level, count in truncated(self.days):
                 f.write("%s,%d,%d\n" % (date, level, count))

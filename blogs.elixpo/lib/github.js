@@ -51,3 +51,15 @@ export async function closeIssue(number, { comment, stateReason = 'completed' } 
   if (!res.ok) throw new Error(`GitHub closeIssue ${res.status}`);
   return res.json();
 }
+
+// Starts the content-moderation workflow right after a publish. Best effort:
+// the workflow's schedule picks the post up anyway if this fails.
+export async function dispatchModerationCheck(blogId) {
+  const repo = process.env.MODERATION_DISPATCH_REPO || 'elixpo/blogs.elixpo';
+  const res = await fetch(`${GH_API}/repos/${repo}/dispatches`, {
+    method: 'POST',
+    headers: ghHeaders(),
+    body: JSON.stringify({ event_type: 'blog-published', client_payload: { blogId } }),
+  });
+  if (!res.ok) throw new Error(`GitHub dispatch ${res.status}`);
+}

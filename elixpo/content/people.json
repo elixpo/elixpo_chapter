@@ -53,6 +53,17 @@
       "profileSource": "public-evidence-only",
       "rolePeriod": { "start": null, "end": null, "status": "current", "precision": "not-publicly-established" },
       "evidence": ["https://github.com/elixpo", "https://github.com/elixpo/elixpo_chapter/commits?author=anwe-ch"]
+    },
+    {
+      "handle": "divyanshuj91",
+      "name": "Divyanshu Jha",
+      "role": "Core Contributor",
+      "summary": "Contributes across Elixpo projects, including LixBlogs, LixSketch and Elixpo Chapter, and is a proposed Google Summer of Code mentor for Elixpo.",
+      "github": "https://github.com/divyanshuj91",
+      "portfolio": null,
+      "profileSource": "public-evidence-only",
+      "rolePeriod": { "start": null, "end": null, "status": "current", "precision": "not-publicly-established" },
+      "evidence": ["https://github.com/elixpo/blogs.elixpo/commits?author=divyanshuj91", "https://github.com/elixpo/sketch.elixpo/commits?author=divyanshuj91", "https://github.com/elixpo/elixpo_chapter/commits?author=divyanshuj91"]
     }
   ],
   "projectMaintainers": [],

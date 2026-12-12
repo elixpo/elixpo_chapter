@@ -52,7 +52,7 @@ Architecture: $architecture
 Maintainer: Ayushman Bhattacharya <ayushman.elixpo@gmail.com>
 Homepage: https://crumb.elixpo.com
 Depends: ca-certificates, libc6 (>= 2.31), libgcc-s1
-Description: self-hosted agent harness and natural-language terminal
+Description: terminal with a built-in AI agent that asks before it acts
  Crumb combines a normal interactive terminal with an autonomous agent harness.
  Commands remain available without AI, while optional Pollinations-powered
  workflows operate within explicit tool, permission, session, and memory

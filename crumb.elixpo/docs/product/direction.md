@@ -3,15 +3,15 @@
 **Decision date:** 18 October 2026  
 **Status:** Active pre-release implementation
 
-Crumb is Elixpo's handmade, self-hosted autonomous agent harness and natural
-language terminal. The Crumb process, native harness, permission broker,
+Crumb is Elixpo's handmade autonomous agent harness and natural language
+terminal. The Crumb process, native harness, permission broker,
 memory, sessions, tools, checkpoints, background work, and shell integration
 run under the user's control. Pollinations is the default model intelligence
 and multimodal provider.
 
-Self-hosted describes Crumb's execution and control plane. Pollinations model
-inference remains a connected service unless a user deliberately configures a
-compatible alternative. Crumb must not imply that remote inference runs on the
+Crumb is not described as self-hosted: only its execution and control plane
+run locally. Pollinations model inference remains a connected service unless a
+user deliberately configures a compatible alternative. Crumb must not imply that remote inference runs on the
 user's machine.
 
 ## Product contract

@@ -302,7 +302,12 @@ fn clip_bytes(input: &[u8], budget: usize, kind: OutputKind) -> Vec<u8> {
         return input[..budget].to_vec();
     };
     if budget <= MARKER.len() {
-        return input[..budget].to_vec();
+        // No room for the marker: keep the head, cut at a character boundary.
+        let mut end = budget;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        return input[..end].to_vec();
     }
     let content_budget = budget - MARKER.len();
     let tail_bytes = if matches!(
@@ -452,6 +457,116 @@ mod tests {
             2,
         );
         assert_eq!(result.bytes, [0xff, 0x00]);
+    }
+
+    const CLIP_MARKER: &[u8] = b"\n[output clipped]\n";
+
+    fn clip_parts(output: &[u8]) -> (&[u8], &[u8]) {
+        let at = output
+            .windows(CLIP_MARKER.len())
+            .position(|window| window == CLIP_MARKER)
+            .expect("clipped output should contain the marker");
+        (&output[..at], &output[at + CLIP_MARKER.len()..])
+    }
+
+    #[test]
+    fn clip_bytes_returns_input_within_budget_unchanged() {
+        let input = "short output\nwith é and 日本\n".as_bytes();
+        for budget in [input.len(), input.len() + 1, 4096] {
+            assert_eq!(clip_bytes(input, budget, OutputKind::Generic), input);
+        }
+        assert_eq!(clip_bytes(b"", 0, OutputKind::Cargo), b"");
+    }
+
+    #[test]
+    fn clip_bytes_never_exceeds_the_budget() {
+        let input = "line of build output é 日本 🦀\n".repeat(20);
+        for kind in [OutputKind::Generic, OutputKind::Cargo, OutputKind::Test] {
+            for budget in 0..=input.len() {
+                let output = clip_bytes(input.as_bytes(), budget, kind);
+                assert!(
+                    output.len() <= budget,
+                    "budget {budget} gave {} bytes",
+                    output.len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn clip_bytes_keeps_valid_utf8_valid() {
+        for text in ["é".repeat(40), "日本".repeat(20), "🦀".repeat(20)] {
+            for kind in [OutputKind::Generic, OutputKind::Cargo] {
+                for budget in 0..text.len() {
+                    let output = clip_bytes(text.as_bytes(), budget, kind);
+                    assert!(
+                        std::str::from_utf8(&output).is_ok(),
+                        "budget {budget} split a character in {text:?}: {output:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clip_bytes_gives_the_tail_more_room_for_build_and_test_output() {
+        // 60 bytes of content after the 18-byte marker.
+        let input = [b'h'; 100]
+            .iter()
+            .chain([b't'; 100].iter())
+            .copied()
+            .collect::<Vec<_>>();
+        let budget = 78;
+        for kind in [
+            OutputKind::Cargo,
+            OutputKind::Test,
+            OutputKind::PackageInstall,
+        ] {
+            let output = clip_bytes(&input, budget, kind);
+            let (head, tail) = clip_parts(&output);
+            assert_eq!((head.len(), tail.len()), (20, 40), "{kind:?}");
+        }
+        for kind in [OutputKind::Generic, OutputKind::GitDiff] {
+            let output = clip_bytes(&input, budget, kind);
+            let (head, tail) = clip_parts(&output);
+            assert_eq!((head.len(), tail.len()), (40, 20), "{kind:?}");
+            assert!(head.iter().all(|byte| *byte == b'h'));
+            assert!(tail.iter().all(|byte| *byte == b't'));
+        }
+    }
+
+    #[test]
+    fn clip_bytes_cuts_non_utf8_input_to_the_exact_budget() {
+        let input = [0xff, 0xfe, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05];
+        for budget in 0..input.len() {
+            assert_eq!(
+                clip_bytes(&input, budget, OutputKind::Generic),
+                &input[..budget]
+            );
+        }
+    }
+
+    #[test]
+    fn clip_bytes_handles_tiny_budgets() {
+        let ascii = "x".repeat(64);
+        assert_eq!(clip_bytes(ascii.as_bytes(), 0, OutputKind::Generic), b"");
+        assert_eq!(clip_bytes(ascii.as_bytes(), 1, OutputKind::Generic), b"x");
+        assert_eq!(
+            clip_bytes(ascii.as_bytes(), 18, OutputKind::Generic),
+            "x".repeat(18).as_bytes()
+        );
+
+        let accents = "é".repeat(32);
+        assert_eq!(clip_bytes(accents.as_bytes(), 0, OutputKind::Generic), b"");
+        assert_eq!(clip_bytes(accents.as_bytes(), 1, OutputKind::Generic), b"");
+        assert_eq!(
+            clip_bytes(accents.as_bytes(), 18, OutputKind::Generic),
+            "é".repeat(9).as_bytes()
+        );
+        assert_eq!(
+            clip_bytes(accents.as_bytes(), 17, OutputKind::Generic),
+            "é".repeat(8).as_bytes()
+        );
     }
 
     #[test]

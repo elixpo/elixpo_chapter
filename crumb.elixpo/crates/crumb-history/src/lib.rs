@@ -229,7 +229,7 @@ fn escape_like(input: &str) -> String {
 
 fn is_sensitive(command: &str) -> bool {
     let lowercase = command.to_ascii_lowercase();
-    [
+    let markers = [
         "authorization:",
         "pollinations_api_key",
         "api_key=",
@@ -238,10 +238,39 @@ fn is_sensitive(command: &str) -> bool {
         "passwd=",
         "token=",
         "secret=",
-        "sk_",
-    ]
-    .iter()
-    .any(|marker| lowercase.contains(marker))
+    ];
+    markers.iter().any(|marker| lowercase.contains(marker))
+        || key_prefix_at_word_start(&lowercase, "sk-")
+        || key_prefix_at_word_start(&lowercase, "sk_")
+        || ["--api-key", "--password", "--token"]
+            .iter()
+            .any(|flag| flag_with_value(&lowercase, flag))
+}
+
+/// True when `prefix` starts a word and is followed by at least eight key
+/// characters, as in `sk-proj-...`: `risk_report` keeps its `sk_` mid-word,
+/// and a bare `sk_` in a grep pattern records.
+fn key_prefix_at_word_start(lowercase: &str, prefix: &str) -> bool {
+    let bytes = lowercase.as_bytes();
+    lowercase.match_indices(prefix).any(|(start, _)| {
+        let at_word_start =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let run = bytes[start + prefix.len()..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'-' || **byte == b'_')
+            .count();
+        at_word_start && run >= 8
+    })
+}
+
+/// True for `--password hunter2` and `--token=abc`, not for a bare
+/// `--password` or a longer flag such as `--password-reset`.
+fn flag_with_value(lowercase: &str, flag: &str) -> bool {
+    lowercase.match_indices(flag).any(|(start, _)| {
+        let after = &lowercase[start + flag.len()..];
+        let value = after.strip_prefix(' ').or_else(|| after.strip_prefix('='));
+        value.is_some_and(|value| !value.trim_start().is_empty())
+    })
 }
 
 #[cfg(test)]
@@ -253,7 +282,7 @@ mod tests {
 
     use crumb_platform::Platform;
 
-    use super::{HistoryMode, HistoryStore, RecordContext};
+    use super::{HistoryMode, HistoryStore, RecordContext, is_sensitive};
 
     fn context(exit_code: i32) -> RecordContext<'static> {
         RecordContext {
@@ -313,6 +342,37 @@ mod tests {
             store.recent(10).expect("history should load").as_slice(),
             []
         ));
+    }
+
+    #[test]
+    fn sensitive_detection_skips_secrets_and_records_ordinary_commands() {
+        // Values are obviously fake; the point is the shape, not the content.
+        let skipped = [
+            "some-cli login --key sk-proj-abc123fake",
+            "export OPENAI_API_KEY=sk_live_fakevalue123",
+            "deploy --token abc123fake",
+            "deploy --password hunter2fake",
+            "mycli --api-key=fakevalue123",
+            "curl -H \"Authorization: Bearer fake123\" https://example.test",
+            "echo api_key=fake123",
+            "git config token=fake123",
+        ];
+        for command in skipped {
+            assert!(is_sensitive(command), "should skip: {command}");
+        }
+
+        let recorded = [
+            "cat risk_report.md",
+            "ls desk_lamp/",
+            "cd task_runner",
+            "echo ask-question",
+            "grep -r \"sk_\" src/",
+            "ls skills/",
+            "make build",
+        ];
+        for command in recorded {
+            assert!(!is_sensitive(command), "should record: {command}");
+        }
     }
 
     #[test]

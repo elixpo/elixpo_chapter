@@ -60,7 +60,7 @@ class NewOsImportsAreGuardedTest(unittest.TestCase):
         for path in sorted((ROOT / "apps_market").rglob("*.py")):
             if "assets" in path.parts:
                 continue
-            tree = ast.parse(path.read_text(), str(path))
+            tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
             guarded = _guarded(tree)
             for node in ast.walk(tree):
                 if not isinstance(node, ast.ImportFrom):
@@ -118,7 +118,7 @@ class _OldOsCase(unittest.TestCase):
         p = Path(self.tmp.name, rel)
         p.parent.mkdir(parents=True, exist_ok=True)
         if text is not None:
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
         return p
 
 
@@ -128,7 +128,7 @@ class OldOsFallbackTest(_OldOsCase):
         p = self.legacy(rel, "17")
         self.assertEqual(load(), 17)
         save(42)
-        self.assertEqual(p.read_text(), "42")
+        self.assertEqual(p.read_text(encoding="utf-8"), "42")
         self.assertEqual(load(), 42)
         self.assertFalse(Path(self.tmp.name, "state").exists())
 
@@ -159,7 +159,7 @@ class OldOsFallbackTest(_OldOsCase):
         p = self.legacy("apps/color_picker/state.txt", "1,2,3")
         self.assertEqual(m._load_rgb(), (1, 2, 3))
         m._save_rgb((9, 8, 7))
-        self.assertEqual(p.read_text(), "9,8,7")
+        self.assertEqual(p.read_text(encoding="utf-8"), "9,8,7")
 
     def test_pet(self):
         m = self.mod_file("apps_market/Lumi/src/app.py", "pet_old_os")
@@ -168,7 +168,7 @@ class OldOsFallbackTest(_OldOsCase):
         p = self.legacy("apps/pet/state.txt", "80,60,40")
         self.assertEqual(m._load_state(), (80, 60, 40))
         m._save_state(1, 2, 3)
-        self.assertEqual(p.read_text(), "1,2,3")
+        self.assertEqual(p.read_text(encoding="utf-8"), "1,2,3")
 
     def test_weather_reads_secrets_without_profile(self):
         m = self.mod("apps_market.weather.src.app")

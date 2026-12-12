@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Self-hosted agent harness and natural-language terminal"
+description = "Terminal with a built-in AI agent that asks before it acts"
 
 [[bin]]
 name = "crumb"

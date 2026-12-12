@@ -83,7 +83,7 @@ class CacheTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path + ".tmp"))
 
     def test_clock_behind_save_reports_unknown_age(self):
-        with open(self.path, "w") as f:
+        with open(self.path, "w", encoding="utf-8") as f:
             f.write("__ts=%d\nk=v" % (2 ** 40))
         data, age = self.cache.load(self.path)
         self.assertEqual(data, {"k": "v"})

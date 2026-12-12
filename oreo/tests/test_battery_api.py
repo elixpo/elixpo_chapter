@@ -84,7 +84,7 @@ class BatteryApiTest(unittest.TestCase):
                 sys.modules[k] = v
 
     def test_home_does_not_import_oreoware_battery(self):
-        src = (ROOT / "oreoOS" / "home.py").read_text()
+        src = (ROOT / "oreoOS" / "home.py").read_text(encoding="utf-8")
         self.assertNotIn("oreoWare.battery", src)
         self.assertNotIn("from oreoWare import battery", src)
 

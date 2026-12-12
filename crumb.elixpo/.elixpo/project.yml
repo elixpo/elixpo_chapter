@@ -3,7 +3,7 @@ project:
   id: crumb
   name: crumb.elixpo
   title: Crumb
-  description: Self-hosted autonomous Rust agent harness and natural-language terminal powered by Pollinations.
+  description: Autonomous Rust agent harness and natural-language terminal that runs on your machine, powered by Pollinations models.
   family: project
   artifact_type: cli
   profile: software

@@ -6471,6 +6471,9 @@ fn handle_builtin(
     match command {
         BuiltInCommand::Auth(action) => handle_auth(action, writer)?,
         BuiltInCommand::Connectors => handle_auth(AuthAction::Status, writer)?,
+        BuiltInCommand::PollinationsConnectors(enabled) => {
+            configure_pollinations_connectors(cwd, enabled, writer)?;
+        }
         BuiltInCommand::Context => show_context(agent_runtime.as_ref(), writer)?,
         BuiltInCommand::Exit => {
             shutdown_session(session.take())?;
@@ -9662,8 +9665,17 @@ fn parse_credential_reference(value: &str) -> Result<CredentialReference> {
             account: account.to_owned(),
         });
     }
+    if let Some(path) = value.strip_prefix("file:") {
+        let path = PathBuf::from(path);
+        if !path.is_absolute() {
+            return Err(anyhow!(
+                "file references need an absolute path, such as file:/home/you/.crumb/pollinations.key"
+            ));
+        }
+        return Ok(CredentialReference::File { path });
+    }
     Err(anyhow!(
-        "credentials must be references: env:NAME or keyring:SERVICE/ACCOUNT"
+        "credentials must be references: env:NAME, keyring:SERVICE/ACCOUNT or file:/ABSOLUTE/PATH"
     ))
 }
 
@@ -9735,10 +9747,12 @@ fn apply_builtin_model_packs(config: &mut AgentConfig) {
                     .any(|candidate| candidate.id == model)
             })
     };
+    // Every model here is free for Pollinations users without paid credit, so
+    // a new account can use each pack before topping up.
     if ![
-        "nova-fast",
-        "qwen-coder",
-        "Circuit-Overtime/OreoLook",
+        "openai/gpt-5.4-nano",
+        "openai/gpt-5.3-codex",
+        "openai/gpt-6.1-sol",
         "flux",
         "klein",
     ]
@@ -9752,15 +9766,15 @@ fn apply_builtin_model_packs(config: &mut AgentConfig) {
         model: model.to_owned(),
         reasoning_effort: None,
     };
-    let balanced_router = if has_model("nova") {
-        "nova"
+    let balanced_router = if has_model("openai/gpt-6-luna") {
+        "openai/gpt-6-luna"
     } else {
-        "qwen-coder"
+        "openai/gpt-5.3-codex"
     };
     for (id, label, router, image) in [
-        ("quick", "Quick Crumb", "nova-fast", "flux"),
+        ("quick", "Quick Crumb", "openai/gpt-5.4-nano", "flux"),
         ("balanced", "Balanced Crumb", balanced_router, "klein"),
-        ("deep", "Deep Crumb", "Circuit-Overtime/OreoLook", "klein"),
+        ("deep", "Deep Crumb", "openai/gpt-6.1-sol", "klein"),
     ] {
         config
             .model_packs
@@ -9768,9 +9782,9 @@ fn apply_builtin_model_packs(config: &mut AgentConfig) {
             .or_insert_with(|| ModelPack {
                 label: label.to_owned(),
                 router: route(router),
-                vision: route("Circuit-Overtime/OreoLook"),
+                vision: route("openai/gpt-6.1-sol"),
                 image_generation: route(image),
-                coder: route("qwen-coder"),
+                coder: route("openai/gpt-5.3-codex"),
                 voice: None,
                 transcription: has_model("whisper").then(|| route("whisper")),
                 text_to_speech: has_model("elevenflash").then(|| route("elevenflash")),
@@ -11117,6 +11131,53 @@ fn configure_graphify_mcp(
         }
         Ok(())
     })?;
+    Ok(())
+}
+
+const POLLINATIONS_CONNECTORS_ID: &str = "pollinations-connectors";
+const POLLINATIONS_CONNECTORS_URL: &str = "https://gen.pollinations.ai/mcp/composio";
+const POLLINATIONS_CONNECTORS_SETUP: &str = "https://enter.pollinations.ai/account#connectors";
+
+/// Adds or toggles Pollinations' hosted Connectors MCP server, which runs
+/// tools in the user's own Gmail, Slack, Notion, Calendar, GitHub and other
+/// accounts. Crumb stores no connector secrets: the server authenticates with
+/// the Pollinations key, which falls back to the `/auth login` connection.
+/// Each tool call still goes through Crumb's normal approval rules.
+fn configure_pollinations_connectors(
+    cwd: &Path,
+    enabled: bool,
+    writer: &mut dyn Write,
+) -> Result<()> {
+    update_agent_config(cwd, |config| {
+        if let Some(server) = config
+            .mcp_servers
+            .iter_mut()
+            .find(|server| server.id == POLLINATIONS_CONNECTORS_ID)
+        {
+            server.enabled = enabled;
+        } else if enabled {
+            config.mcp_servers.push(McpServer {
+                id: POLLINATIONS_CONNECTORS_ID.to_owned(),
+                transport: McpTransport::StreamableHttp,
+                command: PathBuf::new(),
+                arguments: Vec::new(),
+                url: Some(POLLINATIONS_CONNECTORS_URL.to_owned()),
+                credential: Some(CredentialReference::Environment {
+                    name: "POLLINATIONS_API_KEY".to_owned(),
+                }),
+                enabled: true,
+            });
+        }
+        Ok(())
+    })?;
+    if enabled {
+        writeln!(
+            writer,
+            "◆ Pollinations connectors on. Connect Gmail, Slack, Notion and more at {POLLINATIONS_CONNECTORS_SETUP}"
+        )?;
+    } else {
+        writeln!(writer, "◇ Pollinations connectors off")?;
+    }
     Ok(())
 }
 
@@ -15329,6 +15390,10 @@ mod tests {
         validate_marketplace_response, visible_tool_activity, workspace_read_host,
         write_block_with_line_break, write_bounded_response_delta_for_width, write_stream_event,
     };
+    use super::{
+        POLLINATIONS_CONNECTORS_ID, POLLINATIONS_CONNECTORS_SETUP, POLLINATIONS_CONNECTORS_URL,
+        configure_pollinations_connectors, load_raw_agent_config,
+    };
     use crate::agent_runtime::{
         PeerDeliveryInspection, PeerDiscardedFile, PeerImportedFile, PeerInboxSummary,
         PeerInspectionKind, PeerInspectionPart, PeerQuarantinedFile, PeerTaskSummary,
@@ -15751,6 +15816,44 @@ mod tests {
     }
 
     #[test]
+    fn pollinations_connectors_toggle_one_credential_reference_server() {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let mut output = Vec::new();
+        let connectors = |workspace: &std::path::Path| {
+            load_raw_agent_config(workspace)
+                .expect("config loads")
+                .mcp_servers
+                .into_iter()
+                .filter(|server| server.id == POLLINATIONS_CONNECTORS_ID)
+                .collect::<Vec<_>>()
+        };
+
+        configure_pollinations_connectors(workspace.path(), false, &mut output)
+            .expect("turning off an absent server is a no-op");
+        assert_eq!(connectors(workspace.path()), Vec::new());
+
+        configure_pollinations_connectors(workspace.path(), true, &mut output).expect("on");
+        configure_pollinations_connectors(workspace.path(), true, &mut output).expect("on again");
+        let servers = connectors(workspace.path());
+        assert_eq!(servers.len(), 1, "turning on twice adds one server");
+        assert!(servers[0].enabled);
+        assert_eq!(
+            servers[0].transport,
+            crumb_agent::McpTransport::StreamableHttp
+        );
+        assert_eq!(servers[0].url.as_deref(), Some(POLLINATIONS_CONNECTORS_URL));
+        assert!(matches!(
+            &servers[0].credential,
+            Some(CredentialReference::Environment { name }) if name == "POLLINATIONS_API_KEY"
+        ));
+
+        configure_pollinations_connectors(workspace.path(), false, &mut output).expect("off");
+        assert!(!connectors(workspace.path())[0].enabled);
+        let output = String::from_utf8(output).expect("UTF-8 output");
+        assert!(output.contains(POLLINATIONS_CONNECTORS_SETUP));
+    }
+
+    #[test]
     fn instance_command_creates_and_renames_a_stable_identity() {
         let workspace = tempfile::tempdir().expect("workspace");
         let mut output = Vec::new();
@@ -15785,10 +15888,10 @@ mod tests {
             "https://example.invalid/v1",
         );
         provider.models = [
-            "nova-fast",
-            "nova",
-            "qwen-coder",
-            "Circuit-Overtime/OreoLook",
+            "openai/gpt-5.4-nano",
+            "openai/gpt-6-luna",
+            "openai/gpt-5.3-codex",
+            "openai/gpt-6.1-sol",
             "flux",
             "klein",
         ]
@@ -15807,7 +15910,7 @@ mod tests {
                 .expect("balanced pack")
                 .router
                 .model,
-            "nova"
+            "openai/gpt-6-luna"
         );
     }
 
@@ -15825,10 +15928,10 @@ mod tests {
             "https://example.invalid/v1",
         );
         provider.models = [
-            ("nova-fast", 128_000),
-            ("nova", 1_048_576),
-            ("qwen-coder", 262_144),
-            ("Circuit-Overtime/OreoLook", 262_144),
+            ("openai/gpt-5.4-nano", 128_000),
+            ("openai/gpt-6-luna", 1_048_576),
+            ("openai/gpt-5.3-codex", 262_144),
+            ("openai/gpt-6.1-sol", 262_144),
             ("flux", 32_000),
             ("klein", 32_000),
         ]
@@ -15840,14 +15943,15 @@ mod tests {
         })
         .collect();
         config.providers.insert("pollinations".to_owned(), provider);
-        config
-            .models
-            .insert(Modality::Text, vec![route("nova-fast"), route("nova")]);
+        config.models.insert(
+            Modality::Text,
+            vec![route("openai/gpt-5.4-nano"), route("openai/gpt-6-luna")],
+        );
 
         apply_builtin_model_packs(&mut config);
 
         let selected = super::selected_text_route(&config).expect("balanced route");
-        assert_eq!(selected.model, "nova");
+        assert_eq!(selected.model, "openai/gpt-6-luna");
         assert_eq!(
             super::context_token_budget(&config, Some(selected)),
             256_000
@@ -15855,7 +15959,7 @@ mod tests {
 
         config.active_model_pack = Some("quick".to_owned());
         let selected = super::selected_text_route(&config).expect("quick route");
-        assert_eq!(selected.model, "nova-fast");
+        assert_eq!(selected.model, "openai/gpt-5.4-nano");
         assert_eq!(
             super::context_token_budget(&config, Some(selected)),
             128_000
@@ -16449,6 +16553,17 @@ mod tests {
         assert!(parse_provider_header("Bearer raw-secret").is_err());
         assert!(parse_credential_reference("env:CUSTOM_API_KEY").is_ok());
         assert!(parse_provider_header("public:Crumb").is_ok());
+        // `/home/...` has no drive, so it is not absolute on Windows.
+        let key = if cfg!(windows) {
+            "file:C:/Users/you/.crumb/pollinations.key"
+        } else {
+            "file:/home/you/.crumb/pollinations.key"
+        };
+        assert!(matches!(
+            parse_credential_reference(key),
+            Ok(CredentialReference::File { .. })
+        ));
+        assert!(parse_credential_reference("file:pollinations.key").is_err());
     }
 
     #[test]

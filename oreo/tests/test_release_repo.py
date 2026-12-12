@@ -31,7 +31,7 @@ class RepoTest(unittest.TestCase):
         self.r = load()
 
     def test_reads_ota_repo_from_ota_py(self):
-        text = (ROOT / "oreoOS" / "ota.py").read_text()
+        text = (ROOT / "oreoOS" / "ota.py").read_text(encoding="utf-8")
         self.assertEqual(self.r.ota_repo(text), "elixpo/falera")
         self.assertEqual(self.r.resolve_repo(),
                          ("elixpo/falera", "OTA_REPO in oreoOS/ota.py"))
@@ -75,7 +75,7 @@ class DryRunTest(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         r.OTA = Path(d) / "ota.py"
-        r.OTA.write_text(ota)
+        r.OTA.write_text(ota, encoding="utf-8")
         out = io.StringIO()
         with mock.patch.object(r, "_origin_repo", lambda: origin), \
                 mock.patch.object(r.shutil, "which", lambda tool: "/usr/bin/" + tool), \
@@ -124,7 +124,7 @@ class DryRunTest(unittest.TestCase):
 
 class NoHardcodedRepoTest(unittest.TestCase):
     def test_release_py_names_no_repository(self):
-        text = (ROOT / "tools" / "release.py").read_text()
+        text = (ROOT / "tools" / "release.py").read_text(encoding="utf-8")
         self.assertNotIn("elixpo/falera", text)
 
 

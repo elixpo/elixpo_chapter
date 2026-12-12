@@ -3,6 +3,37 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.7.1 - 2026-12-13
+
+### Pollinations
+
+- Crumb also reads a Pollinations key from `~/.crumb/pollinations.key` when
+  `POLLINATIONS_API_KEY` is unset, before the `/auth login` connection. A
+  setup tool such as `polli harness crumb on` writes a scoped key there; the
+  file must be readable by its owner only.
+
+## 1.7.0 - 2026-12-13
+
+### Pollinations
+
+- New accounts work out of the box: the default packs now use free
+  Pollinations models. Quick uses `openai/gpt-5.4-nano`, Balanced
+  `openai/gpt-6-luna`, Deep and vision `openai/gpt-6.1-sol`, and coding
+  `openai/gpt-5.3-codex`. The previous defaults had become paid-only, and
+  `Circuit-Overtime/OreoLook` is no longer published. Web search, video,
+  audio and 3D still need paid credit.
+- `/connectors on` adds Pollinations' hosted Connectors server, so the agent
+  can use Gmail, Slack, Notion, Calendar, GitHub and more after you connect
+  them once at enter.pollinations.ai. `/connectors off` turns it off. Crumb
+  stores no connector secrets, and each tool call still asks for approval.
+
+### Configuration
+
+- Provider and MCP credentials accept `file:/ABSOLUTE/PATH`, a key file
+  readable only by its owner, next to `env:` and `keyring:`. Setup tools can
+  hand Crumb a scoped key without the OS keyring or a secret in
+  `agent.json`.
+
 ## 1.6.0 - 2026-12-11
 
 ### Agent

@@ -14,6 +14,8 @@ pub use undo_ledger::{LedgerEntry, UndoLedger};
 pub enum BuiltInCommand {
     Auth(AuthAction),
     Connectors,
+    /// Turns the Pollinations Connectors MCP server on or off.
+    PollinationsConnectors(bool),
     Context,
     Exit,
     Help,

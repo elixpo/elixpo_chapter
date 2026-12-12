@@ -41,7 +41,7 @@ def _load(path, name):
 def _petme():
     """MicroPython's framebuf 8x8 font (columns, LSB at top), or None."""
     try:
-        src = PETME.read_text()
+        src = PETME.read_text(encoding="utf-8")
     except OSError:
         return None
     body = src[src.index("{") + 1:src.index("};")]
@@ -445,7 +445,7 @@ class BadgeRenderTest(_AvatarFiles, unittest.TestCase):
         import tempfile
         d = tempfile.mkdtemp()
         old = os.path.join(d, "avatar.py")
-        with open(old, "w") as f:
+        with open(old, "w", encoding="utf-8") as f:
             f.write("W = H = 56\n")
         m, pkg, modules = build_env(False)
         m.OLD_AVATAR = old
@@ -589,7 +589,7 @@ class DeployRetiredAppsTest(unittest.TestCase):
                     "assets/icons/optimized/badge_icon.py"):
             path = os.path.join(tmp, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            open(path, "w").close()
+            open(path, "w", encoding="utf-8").close()
         paths = self.deploy.retired_paths({"badge"}, {"snake"})
         script = self.deploy.retired_script(paths)
         cwd = os.getcwd()

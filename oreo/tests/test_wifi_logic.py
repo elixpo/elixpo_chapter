@@ -261,7 +261,7 @@ class AutoConnectTest(unittest.TestCase):
         self.wlan.connected = True
         self.assertTrue(self.tick())
         # Unknown nearby network remembered for Settings, on flash too.
-        seen = json.loads(Path(w._SEEN_PATH).read_text())
+        seen = json.loads(Path(w._SEEN_PATH).read_text(encoding="utf-8"))
         self.assertIn("Stranger", [s["ssid"] for s in seen])
 
     def test_failed_last_falls_back_to_scan(self):

@@ -17,8 +17,8 @@ class AppLocalIconTest(unittest.TestCase):
         opt.mkdir(parents=True)
         for d in (base / "apps", base / "apps" / "zzstoreapp",
                   base / "apps" / "zzstoreapp" / "assets", opt):
-            (d / "__init__.py").write_text("")
-        (opt / "zzstoreapp_icon.py").write_text("W = 2\nH = 1\nDATA = b'\\x01\\x02\\x03\\x04'\n")
+            (d / "__init__.py").write_text("", encoding="utf-8")
+        (opt / "zzstoreapp_icon.py").write_text("W = 2\nH = 1\nDATA = b'\\x01\\x02\\x03\\x04'\n", encoding="utf-8")
         self.saved = {k: v for k, v in sys.modules.items()
                       if k == "apps" or k.startswith("apps.")}
         for k in self.saved:

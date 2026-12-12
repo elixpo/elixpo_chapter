@@ -1,9 +1,9 @@
 # Contributing to Crumb
 
-Crumb is Elixpo's self-hosted autonomous agent harness and natural-language
-terminal. Contributions should strengthen that product boundary: local
-execution, inspectable tool use, replaceable infrastructure, and Pollinations
-as the default inference layer.
+Crumb is Elixpo's autonomous agent harness and natural-language terminal,
+running on the user's machine. Contributions should strengthen that product
+boundary: local execution, inspectable tool use, replaceable infrastructure,
+and Pollinations as the default inference layer.
 
 ## Before starting
 

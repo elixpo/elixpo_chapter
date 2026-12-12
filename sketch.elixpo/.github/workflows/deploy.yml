@@ -36,7 +36,7 @@ jobs:
     with:
       # Deploys wrangler.toml at the repository root (Worker lixsketch-collab).
       working-directory: "."
-      node-version: "20"
+      node-version: "22"
       environment: production
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -52,7 +52,7 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
 
       - name: Install dependencies
@@ -92,7 +92,7 @@ jobs:
       project-name: lixsketch
       artifact-name: lixsketch-pages
       output-directory: .vercel/output/static
-      node-version: "20"
+      node-version: "22"
       branch: main
       environment: production
     secrets:

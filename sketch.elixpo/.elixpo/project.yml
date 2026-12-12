@@ -17,6 +17,7 @@ project:
   relationship: core
   custody: elixpo-owned
   stack: software-monorepo
+  node_version: '22'
   repository: https://github.com/elixpo/sketch.elixpo
   deployment: https://sketch.elixpo.com
   discussions: https://github.com/orgs/elixpo/discussions

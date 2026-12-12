@@ -186,6 +186,7 @@ class ReceiverTest(unittest.TestCase):
         w.clock.ms += proto.ANNOUNCE_MS * 3
         w.rx.tick()
         self.assertEqual(len(w.out), n)
+        w.rx.close()   # Windows cannot delete the open .part file
 
     def test_hello_reports_limits_and_version_mismatch(self):
         r = self.w.cmd("hello", v=proto.VERSION, host="lap/top", id="42")

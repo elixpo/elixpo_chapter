@@ -8,6 +8,14 @@ export default function useIntegrationConnect(connectPath) {
   const [connecting, setConnecting] = useState(false)
 
   const connect = useCallback(async (event) => {
+    // Let the browser handle Ctrl/Cmd/Shift/Alt-click and middle-click itself,
+    // so the connect link opens in a new tab or window instead of navigating here.
+    if (
+      event &&
+      (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+    ) {
+      return
+    }
     event?.preventDefault()
     if (connecting) return
     setConnecting(true)

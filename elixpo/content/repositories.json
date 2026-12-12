@@ -213,7 +213,7 @@
       "verificationState": "verified",
       "statusVerifiedAt": "2026-10-18",
       "statusOwner": "elixpo",
-      "notes": "Crumb is an active pre-release, self-hosted autonomous agent harness and natural language terminal written in Rust. Crumb owns the local execution, permission, memory, tool, and session boundary; Pollinations supplies its default connected model intelligence."
+      "notes": "Crumb is an active pre-release autonomous agent harness and natural language terminal written in Rust that runs on the user's machine. Crumb owns the local execution, permission, memory, tool, and session boundary; Pollinations supplies its default connected model intelligence."
     },
     {
       "name": "cypher",

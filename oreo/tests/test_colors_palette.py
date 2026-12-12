@@ -27,7 +27,7 @@ def _theme_rgb():
     """The *_R/_G/_B triplets of oreoOS/theme.py, read without importing it
     (it needs oreoOS.api)."""
     out = {}
-    for line in (ROOT / "oreoOS" / "theme.py").read_text().splitlines():
+    for line in (ROOT / "oreoOS" / "theme.py").read_text(encoding="utf-8").splitlines():
         code = line.split("#")[0]
         if "=" not in code:
             continue
@@ -230,7 +230,7 @@ class AppViewTest(unittest.TestCase):
 
 class AppTextTest(unittest.TestCase):
     def test_hints_fit_the_screen(self):
-        src = (ROOT / "apps_market/Colors/src/app.py").read_text()
+        src = (ROOT / "apps_market/Colors/src/app.py").read_text(encoding="utf-8")
         for hint in ("L/R=preset B=mode A=save C=LED",
                      "arrows=pick B=mode A=save C=LED"):
             self.assertIn(hint, src)

@@ -123,8 +123,19 @@ pub enum CacheRetention {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CredentialReference {
-    Environment { name: String },
-    Keyring { service: String, account: String },
+    Environment {
+        name: String,
+    },
+    Keyring {
+        service: String,
+        account: String,
+    },
+    /// A file that holds only the secret, readable by its owner alone. Tools
+    /// such as `polli harness crumb on` write a scoped key there; the config
+    /// stores just the path.
+    File {
+        path: PathBuf,
+    },
 }
 
 /// Header material that is either explicitly public or resolved from an
@@ -941,6 +952,12 @@ fn validate_credential_reference(reference: &CredentialReference) -> Result<()> 
             }
             Ok(())
         }
+        CredentialReference::File { path } => {
+            if !path.is_absolute() {
+                bail!("file credential references require an absolute path");
+            }
+            Ok(())
+        }
     }
 }
 
@@ -1227,6 +1244,31 @@ mod tests {
         let encoded = serde_json::to_string(&config).expect("config serializes");
         assert!(encoded.contains("allow_mcp_tools"));
         assert!(!encoded.contains("allow_process_tools"));
+    }
+
+    #[test]
+    fn file_credential_references_need_an_absolute_path() {
+        let config = |path: &str| {
+            serde_json::from_str::<AgentConfig>(&format!(
+                r#"{{"mcp_servers":[{{
+                    "id":"remote",
+                    "transport":"streamable_http",
+                    "url":"https://mcp.example.test/api",
+                    "credential":{{"source":"file","path":"{path}"}}
+                }}]}}"#
+            ))
+            .expect("file reference parses")
+        };
+        // `/home/...` has no drive, so it is not absolute on Windows.
+        let absolute = if cfg!(windows) {
+            "C:/Users/user/.crumb/pollinations.key"
+        } else {
+            "/home/user/.crumb/pollinations.key"
+        };
+        config(absolute)
+            .validate()
+            .expect("absolute path validates");
+        assert!(config("pollinations.key").validate().is_err());
     }
 
     #[test]

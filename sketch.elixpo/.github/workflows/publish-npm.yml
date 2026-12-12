@@ -19,9 +19,13 @@ on:
 
 # The workflow tags the triggering commit but never pushes commits to protected
 # branches. The npm registry remains the source of truth for released versions.
+# id-token: write lets npm Trusted Publishing exchange this run's OIDC token
+# for a short-lived publish credential (and attach provenance), so no
+# long-lived npm token is needed once the trusted publisher is configured.
 permissions:
   contents: write
   packages: write
+  id-token: write
 
 concurrency:
   group: publish-lixsketch-npm
@@ -43,8 +47,12 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
           registry-url: 'https://registry.npmjs.org'
+
+      # Trusted Publishing needs npm >= 11.5.1; Node 22 ships npm 10.
+      - name: Upgrade npm for Trusted Publishing
+        run: npm install -g npm@^11.5.1
 
       - name: Install dependencies
         run: npm ci
@@ -110,12 +118,12 @@ jobs:
 
       - name: Publish to NPM
         id: npm_publish
-        # `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4` above wires `.npmrc` to use
-        # ${NODE_AUTH_TOKEN}. The previous inline
-        # `--//registry.npmjs.org/:_authToken=...` flag was producing
-        # spurious E404 "Not Found - PUT" (= npm's auth-failed response)
-        # on blogs.elixpo — switching to the env-var pattern fixed it
-        # there, applying the same fix here pre-emptively.
+        # Authentication: npm Trusted Publishing (OIDC) first. npm >= 11.5.1
+        # uses this run's id-token when a trusted publisher is configured for
+        # @elixpo/lixsketch on npmjs.com, and attaches provenance. Until then
+        # it falls back to NODE_AUTH_TOKEN, which setup-node wires into
+        # .npmrc. Once OIDC publishing works, the token line and the
+        # NPM_LIXSKETCH_PUBLISH_TOKEN secret can be removed.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_LIXSKETCH_PUBLISH_TOKEN }}
           BUMP: ${{ github.event.inputs.bump || 'patch' }}
@@ -147,7 +155,7 @@ jobs:
       - name: Reconfigure Node for GitHub Packages
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
           registry-url: 'https://npm.pkg.github.com'
           scope: '@elixpo'
 

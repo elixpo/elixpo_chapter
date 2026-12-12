@@ -68,18 +68,15 @@ impl MergeOutcome {
 }
 
 /// Returns the repository's top-level directory when `workspace` is inside a
-/// git work tree. Unix only for now: Windows' verbatim canonical paths
-/// (`\\?\C:\…`) need separate handling before git accepts them.
+/// git work tree. Like every path compared with it, it is canonicalized
+/// without Windows' verbatim prefix (`\\?\C:\…`), which git may not accept.
 pub(crate) fn repository_top(workspace: &Path) -> Option<PathBuf> {
-    if cfg!(not(unix)) {
-        return None;
-    }
     let output = git(workspace, &["rev-parse", "--show-toplevel"]).ok()?;
     if !output.status.success() {
         return None;
     }
     let top = String::from_utf8(output.stdout).ok()?;
-    std::fs::canonicalize(top.trim()).ok()
+    dunce::canonicalize(top.trim()).ok()
 }
 
 /// Removes worktree records whose directories are gone, such as those left
@@ -99,6 +96,10 @@ impl HelperWorktree {
     ) -> Result<Self> {
         std::fs::create_dir_all(parent_dir)
             .with_context(|| format!("failed to create `{}`", parent_dir.display()))?;
+        // Both sides of `strip_prefix` below must have the same form, or the
+        // helper would silently run at the repository top.
+        let workspace = dunce::canonicalize(workspace)
+            .with_context(|| format!("failed to resolve `{}`", workspace.display()))?;
         let root = parent_dir.join(name);
         run(
             repo_top,
@@ -276,14 +277,16 @@ fn run(dir: &Path, arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn repo() -> (tempfile::TempDir, PathBuf) {
         let root = tempfile::tempdir().expect("tempdir");
-        let top = std::fs::canonicalize(root.path()).expect("canonical");
+        let top = dunce::canonicalize(root.path()).expect("canonical");
         run(&top, &["init", "--quiet"]).expect("init");
+        // Git for Windows converts line endings by default; keep bytes exact.
+        run(&top, &["config", "core.autocrlf", "false"]).expect("config");
         std::fs::write(top.join("a.txt"), "one\ntwo\nthree\n").expect("write");
         std::fs::write(top.join("b.txt"), "bee\n").expect("write");
         run(&top, &["add", "-A"]).expect("add");
@@ -399,6 +402,53 @@ mod tests {
             .expect("merge");
 
         assert!(top.join("pkg/lib.txt").is_file());
+    }
+
+    #[test]
+    fn a_workspace_path_in_another_form_still_maps_to_its_subfolder() {
+        let (root, top) = repo();
+        std::fs::create_dir_all(top.join("pkg")).expect("dir");
+        let dir = helpers_dir();
+        // As given, not canonicalized: symlinked on macOS, and possibly a
+        // short (8.3) name on Windows.
+        let workspace = root.path().join(".").join("pkg");
+        let found = repository_top(&workspace).expect("repository");
+
+        let worktree =
+            HelperWorktree::create(&workspace, &found, dir.path(), "a1").expect("worktree");
+
+        assert!(worktree.workdir.ends_with("a1/pkg"), "{worktree:?}");
+        worktree.remove();
+    }
+
+    #[test]
+    fn crlf_checkouts_receive_helper_changes() {
+        let (_root, top) = repo();
+        run(&top, &["config", "core.autocrlf", "true"]).expect("config");
+        std::fs::write(top.join("a.txt"), "one\r\ntwo\r\nthree\r\n").expect("write");
+        std::fs::write(top.join("b.txt"), "bee edited by user\r\n").expect("write");
+        let dir = helpers_dir();
+        let worktree = HelperWorktree::create(&top, &top, dir.path(), "a1").expect("worktree");
+        std::fs::write(worktree.workdir.join("a.txt"), "one\r\nTWO\r\nthree\r\n").expect("write");
+
+        let outcome = worktree
+            .merge_into_workspace(&dir.path().join("a1.patch"))
+            .expect("merge");
+
+        assert_eq!(
+            outcome,
+            MergeOutcome::Applied {
+                files: vec!["a.txt".to_owned()]
+            }
+        );
+        assert_eq!(
+            std::fs::read_to_string(top.join("a.txt")).expect("read"),
+            "one\r\nTWO\r\nthree\r\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(top.join("b.txt")).expect("read"),
+            "bee edited by user\r\n"
+        );
     }
 
     #[test]

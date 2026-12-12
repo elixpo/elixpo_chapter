@@ -117,9 +117,12 @@ complete -c crumb -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish
 const POWERSHELL: &str = r#"Register-ArgumentCompleter -Native -CommandName crumb -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $words = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
-    $choices = if ($words.Count -le 1) {
+    # The word being typed is already among the elements; count the ones before it.
+    $position = $words.Count
+    if ($wordToComplete) { $position-- }
+    $choices = if ($position -le 1) {
         @('auth', 'mcp', 'review', 'jobs', 'completions', 'exec', 'skill', 'acp', '--help', '--version')
-    } else {
+    } elseif ($position -eq 2) {
         switch ($words[1]) {
             'auth' { @('login', 'status', 'logout') }
             'mcp' { @('serve') }
@@ -153,6 +156,51 @@ mod tests {
             assert!(output.contains(marker));
             assert!(output.contains("completions"));
         }
+    }
+
+    /// Asks PowerShell what Tab would offer at the end of each line.
+    #[cfg(windows)]
+    #[test]
+    fn powershell_completes_half_typed_words() {
+        use std::fmt::Write as _;
+
+        let mut script = Vec::new();
+        write_completion(CompletionShell::PowerShell, &mut script).expect("completion renders");
+        let mut script = String::from_utf8(script).expect("completion is UTF-8");
+        let lines = [
+            "crumb sk",
+            "crumb auth lo",
+            "crumb completions ",
+            "crumb auth login lo",
+        ];
+        for line in lines {
+            writeln!(
+                script,
+                "(TabExpansion2 -inputScript '{line}' -cursorColumn {}).CompletionMatches.CompletionText -join ' '",
+                line.len()
+            )
+            .expect("write to a String");
+        }
+
+        let output = std::process::Command::new("pwsh")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &script,
+            ])
+            .output()
+            .expect("pwsh runs");
+
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .collect::<Vec<_>>(),
+            // Nothing follows a complete action.
+            ["skill", "login logout", "bash zsh fish powershell", ""]
+        );
     }
 
     #[test]

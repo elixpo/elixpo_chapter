@@ -221,9 +221,12 @@ export async function POST(request) {
       const { canEditBlog } = await import('../../../../lib/permissions');
       const perm = await canEditBlog(db, slugid, session.userId);
       if (!perm.ok) return NextResponse.json({ error: 'Not authorized' }, { status: 403 });
+      // Autosave writes the row readers see, so new text on a live post is
+      // queued for the content-moderation workflow (picked up on its schedule).
       await db.prepare(`
         UPDATE blogs SET title = ?, subtitle = ?, content = ?, excerpt = ?, published_as = ?,
-          page_emoji = ?, cover_image_r2_key = ?, cover_pos_x = ?, cover_pos_y = ?, cover_zoom = ?, secret = ?, member_only = ?, language = ?, region = ?, updated_at = ?
+          page_emoji = ?, cover_image_r2_key = ?, cover_pos_x = ?, cover_pos_y = ?, cover_zoom = ?, secret = ?, member_only = ?, language = ?, region = ?, updated_at = ?,
+          moderation_status = CASE WHEN status != 'draft' THEN 'Pending' ELSE moderation_status END
         WHERE id = ?
       `).bind(
         title || '', subtitle || '', compressedContent, excerpt, requestedTarget,

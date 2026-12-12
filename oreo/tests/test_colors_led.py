@@ -8,7 +8,7 @@ SRC = Path(__file__).resolve().parents[1] / "apps_market" / "Colors" / "src" / "
 
 
 def _load(names):
-    tree = ast.parse(SRC.read_text())
+    tree = ast.parse(SRC.read_text(encoding="utf-8"))
     keep = [n for n in tree.body
             if (isinstance(n, ast.FunctionDef) and n.name in names)
             or (isinstance(n, ast.Assign)
@@ -34,7 +34,7 @@ class LedTest(unittest.TestCase):
         self.assertEqual(self.ns["led_level"]((0, 0, 0)), (0, 0, 0))
 
     def test_app_captures_c(self):
-        tree = ast.parse(SRC.read_text())
+        tree = ast.parse(SRC.read_text(encoding="utf-8"))
         app = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "App"][0]
         attrs = {t.id: n.value for n in app.body if isinstance(n, ast.Assign)
                  for t in n.targets if isinstance(t, ast.Name)}

@@ -38,7 +38,11 @@ jobs:
         run: |
           BLOG_ID=$(printf '%s' "$ISSUE_BODY" | grep -oP 'Blog ID:\*\*\s*`\K[^`]+' | head -1)
           if [ -z "$BLOG_ID" ]; then
-            echo "::error::No 'Blog ID' found in issue body — not a report issue?"
+            # Issues filed with the content-moderation form: "### Blog ID" then the value.
+            BLOG_ID=$(printf '%s' "$ISSUE_BODY" | tr -d '\r' | awk '/^### Blog ID/{f=1; next} f && NF {print; exit}' | tr -d '` ')
+          fi
+          if ! printf '%s' "$BLOG_ID" | grep -qE '^[A-Za-z0-9_-]{1,64}$'; then
+            echo "::error::No valid 'Blog ID' found in issue body — not a report issue?"
             exit 1
           fi
           echo "blog_id=$BLOG_ID" >> "$GITHUB_OUTPUT"

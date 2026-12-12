@@ -216,16 +216,16 @@ class ApplyTest(unittest.TestCase):
                 ota.STAGE_DIR = "_ota"
                 os.makedirs("_ota/oreoOS")
                 os.makedirs("oreoOS")
-                Path("oreoOS/a.py").write_text("old")
-                Path("_ota/oreoOS/a.py").write_text("new a")
-                Path("_ota/oreoOS/b.py").write_text("new b")
+                Path("oreoOS/a.py").write_text("old", encoding="utf-8")
+                Path("_ota/oreoOS/a.py").write_text("new a", encoding="utf-8")
+                Path("_ota/oreoOS/b.py").write_text("new b", encoding="utf-8")
                 files = [{"path": "oreoOS/a.py"}, {"path": "oreoOS/b.py"},
                          {"path": "oreoOS/unchanged.py"}]
                 Path("_ota/manifest.json").write_text(
-                    json.dumps({"version": "v9.9.9", "files": files}))
+                    json.dumps({"version": "v9.9.9", "files": files}), encoding="utf-8")
                 self.assertEqual(ota.apply_pending(), "v9.9.9")
-                self.assertEqual(Path("oreoOS/a.py").read_text(), "new a")
-                self.assertEqual(Path("oreoOS/b.py").read_text(), "new b")
+                self.assertEqual(Path("oreoOS/a.py").read_text(encoding="utf-8"), "new a")
+                self.assertEqual(Path("oreoOS/b.py").read_text(encoding="utf-8"), "new b")
                 self.assertFalse(os.path.exists("_ota"))
                 self.assertIsNone(ota.apply_pending())
                 self.assertEqual(ota._sha256_file("oreoOS/a.py"),

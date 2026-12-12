@@ -438,7 +438,7 @@ class NetsvcBackgroundOkTest(unittest.TestCase):
             env.close()
 
     def test_launcher_gates_ota_probe(self):
-        src = (ROOT / "oreoOS/launcher.py").read_text()
+        src = (ROOT / "oreoOS/launcher.py").read_text(encoding="utf-8")
         i = src.index("_ota.background_check(os_obj, foreground=app_name)")
         head = src[:i]
         self.assertIn("_net.background_ok()", head[-600:])
@@ -724,7 +724,7 @@ class SafeBootTest(unittest.TestCase):
 
     def test_crash_hint_fits_and_is_true(self):
         import ast
-        src = (ROOT / "oreoOS/entry.py").read_text()
+        src = (ROOT / "oreoOS/entry.py").read_text(encoding="utf-8")
         tree = ast.parse(src)
         hint = None
         for node in tree.body:

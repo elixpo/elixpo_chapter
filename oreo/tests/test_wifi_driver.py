@@ -452,7 +452,7 @@ class ScanTest(Base):
         w.scan_start()
         self.assertEqual(w.scan_poll(), "done")
         self.assertEqual(w.nearby(), [])
-        seen = json.loads(Path(w._SEEN_PATH).read_text())
+        seen = json.loads(Path(w._SEEN_PATH).read_text(encoding="utf-8"))
         self.assertEqual([s["ssid"] for s in seen], ["Cafe"])
 
 

@@ -82,7 +82,7 @@
     {
       "slug": "crumb",
       "name": "Crumb",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "status": "maintained",
       "category": "Autonomous agent harness and natural-language terminal",
       "summary": "An open-source Rust terminal with a built-in AI agent: commands run in your own shell, plain-English requests go to the agent, which asks before risky actions. Models via Pollinations.",
@@ -92,7 +92,7 @@
       "windowsInstall": "irm https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.ps1 | iex",
       "page": "https://crumb.elixpo.com",
       "source": "https://github.com/elixpo/crumb.elixpo",
-      "releases": "https://github.com/elixpo/crumb.elixpo/releases/tag/v1.6.0",
+      "releases": "https://github.com/elixpo/crumb.elixpo/releases/tag/v1.7.0",
       "icon": "https://crumb.elixpo.com/favicon.png",
       "license": "MIT code · CC BY 4.0 assets · reserved Elixpo marks",
       "maintainer": "Elixpo",
@@ -103,7 +103,7 @@
       "images": [
         {
           "src": "https://crumb.elixpo.com/og-image.png",
-          "alt": "Crumb self-hosted autonomous agent harness and natural-language terminal"
+          "alt": "Crumb autonomous agent harness and natural-language terminal"
         }
       ],
       "capabilities": [

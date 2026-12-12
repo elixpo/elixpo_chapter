@@ -81,7 +81,7 @@ class SelectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             fake = Path(t, "mpy-cross")
             fake.write_text("#!/bin/sh\necho 'MicroPython v1.27.0; mpy-cross "
-                            "emitting mpy v6.3'\n")
+                            "emitting mpy v6.3'\n", encoding="utf-8")
             fake.chmod(0o755)
             with self.assertRaises(mpy_build.MpyError):
                 mpy_build.check(str(fake))
@@ -101,8 +101,8 @@ class BuildReleaseTest(unittest.TestCase):
                 capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
             out = Path(t, "v9.9.9")
-            plain = json.loads((out / "manifest.json").read_text())
-            mpy = json.loads((out / "manifest-mpy.json").read_text())
+            plain = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+            mpy = json.loads((out / "manifest-mpy.json").read_text(encoding="utf-8"))
             plain_paths = {f["path"] for f in plain["files"]}
             mpy_paths = {f["path"] for f in mpy["files"]}
             self.assertFalse(any(p.endswith(".mpy") and p[:-4] + ".py" in plain_paths
@@ -151,12 +151,12 @@ class ApplyRemovalsTest(unittest.TestCase):
 
     def put(self, path, data="x"):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text(data)
+        Path(path).write_text(data, encoding="utf-8")
 
     def stage(self, manifest, staged):
         for p in staged:
             self.put("_ota/" + p, "new " + p)
-        Path("_ota/manifest.json").write_text(json.dumps(manifest))
+        Path("_ota/manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     def test_mpy_install_removes_the_py_it_replaces(self):
         self.put("oreoOS/launcher.py", "old")
@@ -177,7 +177,7 @@ class ApplyRemovalsTest(unittest.TestCase):
         self.assertEqual(self.ota.apply_pending(), "v3.0.0")
         self.assertFalse(Path("oreoOS/launcher.py").exists())
         self.assertFalse(Path("apps/badge/src/app.py").exists())
-        self.assertEqual(Path("oreoOS/launcher.mpy").read_text(),
+        self.assertEqual(Path("oreoOS/launcher.mpy").read_text(encoding="utf-8"),
                          "new oreoOS/launcher.mpy")
         # Shipped files and anything outside the OS stay.
         self.assertTrue(Path("oreoOS/config.py").exists())
@@ -381,9 +381,14 @@ class MpyCrossVersionCheckTest(unittest.TestCase):
 
     def fake(self, line):
         d = tempfile.mkdtemp()
-        p = os.path.join(d, "mpy-cross")
-        with open(p, "w") as f:
-            f.write("#!/bin/sh\necho '%s'\n" % line)
+        # Windows cannot run a shell script, so it gets a batch file.
+        if os.name == "nt":
+            name, script = "mpy-cross.cmd", "@echo off\necho %s\n"
+        else:
+            name, script = "mpy-cross", "#!/bin/sh\necho '%s'\n"
+        p = os.path.join(d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(script % line)
         os.chmod(p, 0o755)
         return p
 

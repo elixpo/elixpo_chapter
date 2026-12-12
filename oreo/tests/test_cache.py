@@ -7,6 +7,7 @@ Covers:
 - Error handling for malformed headers, clock skew, and file invalidation.
 """
 
+import functools
 import importlib.util
 import os
 import shutil
@@ -27,6 +28,8 @@ def load(relative_path, name):
 class CacheRoundTripTest(unittest.TestCase):
     def setUp(self):
         self.cache = load("oreoOS/cache.py", "oreo_cache_roundtrip_test")
+        # The badge's files are UTF-8; a Windows host would default to cp1252.
+        self.cache.open = functools.partial(open, encoding="utf-8")
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.path = os.path.join(self.tmp, "cache.txt")
@@ -178,14 +181,14 @@ class CacheRoundTripTest(unittest.TestCase):
         self.assertIsNone(age)
 
         # Missing __ts header
-        with open(self.path, "w") as f:
+        with open(self.path, "w", encoding="utf-8") as f:
             f.write("key=val\nwithout=header\n")
         data, age = self.cache.load(self.path)
         self.assertIsNone(data)
         self.assertIsNone(age)
 
         # Corrupt non-numeric timestamp
-        with open(self.path, "w") as f:
+        with open(self.path, "w", encoding="utf-8") as f:
             f.write("__ts=invalid_timestamp\nkey=val\n")
         data, age = self.cache.load(self.path)
         self.assertIsNone(data)

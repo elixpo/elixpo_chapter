@@ -30,6 +30,7 @@ itself, see the root [`CONTRIBUTING.md`](../CONTRIBUTING.md) and
 | File | What it covers | Audience |
 |---|---|---|
 | [`USB.md`](USB.md) | Using the badge from a computer: which USB-C port, ports and permissions, the falera CLI, raw `mpremote`, deploying, flashing, troubleshooting | Everyone with a badge |
+| [`FIRMWARE.md`](FIRMWARE.md) | Building and flashing the MicroPython firmware: native modules, partition table, esptool | Anyone changing `firmware/` or recovering a badge |
 | [`HARDWARE.md`](HARDWARE.md) | Narrative build guide — BOM, pinout, power, wake-from-sleep, soldering tips | Anyone building or repairing the badge |
 | [`DATASHEET.md`](DATASHEET.md) | Formal specs — electrical, mechanical, communication interfaces, component reference | Someone designing a PCB or porting FaleraOS |
 | [`BADGE_LAYOUT.md`](BADGE_LAYOUT.md) | Mechanical layout drawings + dimensions | PCB designers, case-makers |

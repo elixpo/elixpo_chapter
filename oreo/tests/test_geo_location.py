@@ -174,14 +174,14 @@ class DesignationAliasTest(_Env):
     def test_either_name_reads_the_same_value(self):
         self.secrets.DESIGNATION = "from secrets.py"
         self.assertEqual(self.profile.get("DISPLAY_DESIGNATION"), "from secrets.py")
-        Path(self.profile.PATH).write_text(json.dumps({"DISPLAY_DESIGNATION": "from json"}))
+        Path(self.profile.PATH).write_text(json.dumps({"DISPLAY_DESIGNATION": "from json"}), encoding="utf-8")
         self.profile.reload()
         # profile.json wins over secrets.py even under the other name.
         self.assertEqual(self.profile.get("DESIGNATION"), "from json")
         self.assertEqual(self.profile.get("DISPLAY_DESIGNATION"), "from json")
 
     def test_set_with_the_old_name_stores_the_new_one(self):
-        Path(self.profile.PATH).write_text(json.dumps({"DESIGNATION": "old"}))
+        Path(self.profile.PATH).write_text(json.dumps({"DESIGNATION": "old"}), encoding="utf-8")
         self.profile.reload()
         data = self.profile.save({"DESIGNATION": "new"})
         self.assertEqual(data, {"DISPLAY_DESIGNATION": "new"})

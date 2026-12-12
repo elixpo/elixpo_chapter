@@ -193,7 +193,9 @@ fn resolve_credential(reference: &CredentialReference) -> Result<(String, Secret
     let secret = resolve_credential_secret(reference)?;
     let name = match reference {
         CredentialReference::Environment { name } => name.clone(),
-        CredentialReference::Keyring { .. } => KEYRING_CREDENTIAL_ENV.to_owned(),
+        CredentialReference::Keyring { .. } | CredentialReference::File { .. } => {
+            KEYRING_CREDENTIAL_ENV.to_owned()
+        }
     };
     Ok((name, secret))
 }
@@ -206,13 +208,62 @@ pub(crate) fn resolve_credential_secret(reference: &CredentialReference) -> Resu
                 .get()?
                 .with_context(|| format!("keyring reference `{service}/{account}` is empty"))
         }
+        CredentialReference::File { path } => file_secret(path),
     }
+}
+
+/// Reads a key file written for Crumb. On Unix the file must not be readable
+/// by group or others, like an SSH key, so a stray chmod can't leak it.
+fn file_secret(path: &std::path::Path) -> Result<SecretString> {
+    let shown = path.display();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .with_context(|| format!("credential file `{shown}` is missing"))?
+            .permissions()
+            .mode();
+        if mode & 0o077 != 0 {
+            anyhow::bail!(
+                "credential file `{shown}` must be readable by its owner only (chmod 600)"
+            );
+        }
+    }
+    let value = std::fs::read_to_string(path)
+        .with_context(|| format!("credential file `{shown}` could not be read"))?;
+    let value = value.trim();
+    if value.is_empty() {
+        anyhow::bail!("credential file `{shown}` is empty");
+    }
+    Ok(SecretString::new(value.to_owned()))
 }
 
 fn resolve_environment_credential(name: &str) -> Result<SecretString> {
     prefer_environment_or_pollinations_oauth(name, environment_secret(name, "credential"), || {
+        if let Some(secret) = harness_key()? {
+            return Ok(Some(secret));
+        }
         Ok(OsCredentialStore::new()?.get()?)
     })
+}
+
+/// File a setup tool such as `polli harness crumb on` writes with a scoped
+/// Pollinations key. It ranks after the environment variable and before the
+/// `/auth login` connection, and must be readable by its owner only.
+const HARNESS_KEY_FILE: &str = ".crumb/pollinations.key";
+
+fn harness_key() -> Result<Option<SecretString>> {
+    match directories::BaseDirs::new() {
+        Some(dirs) => harness_key_at(&dirs.home_dir().join(HARNESS_KEY_FILE)),
+        None => Ok(None),
+    }
+}
+
+fn harness_key_at(path: &std::path::Path) -> Result<Option<SecretString>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    file_secret(path).map(Some)
 }
 
 fn prefer_environment_or_pollinations_oauth(
@@ -357,7 +408,61 @@ mod tests {
     use anyhow::anyhow;
     use crumb_auth::SecretString;
 
-    use super::{prefer_environment_or_pollinations_oauth, project_provider};
+    use super::{
+        file_secret, harness_key_at, prefer_environment_or_pollinations_oauth, project_provider,
+    };
+
+    #[test]
+    fn harness_key_file_is_optional_and_owner_only() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("pollinations.key");
+        assert!(harness_key_at(&path).expect("absent file").is_none());
+
+        std::fs::write(&path, "sk_harness\n").expect("write key");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+                .expect("loosen permissions");
+            assert!(
+                harness_key_at(&path).is_err(),
+                "a readable key fails closed"
+            );
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .expect("restrict permissions");
+        }
+        let key = harness_key_at(&path)
+            .expect("key reads")
+            .expect("key present");
+        assert_eq!(key.expose(), "sk_harness");
+    }
+
+    #[test]
+    fn file_credentials_read_a_trimmed_owner_only_key() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("pollinations.key");
+        std::fs::write(&path, "sk_test_value\n").expect("write key");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644))
+                .expect("loosen permissions");
+            assert!(
+                file_secret(&path).is_err(),
+                "a group-readable key is refused"
+            );
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+                .expect("restrict permissions");
+        }
+        assert_eq!(
+            file_secret(&path).expect("key reads").expose(),
+            "sk_test_value"
+        );
+
+        std::fs::write(&path, "  \n").expect("write empty key");
+        assert!(file_secret(&path).is_err(), "an empty key file is refused");
+        assert!(file_secret(&directory.path().join("missing.key")).is_err());
+    }
 
     #[test]
     fn projection_uses_exact_provider_model_and_contains_no_secret_field() {

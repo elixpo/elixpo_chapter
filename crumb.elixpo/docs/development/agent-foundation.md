@@ -188,7 +188,7 @@ mentions a PR, comment, reply, label or post.
 ## Write helpers in worktrees
 
 `spawn_agents` with `access: "write"` runs each helper in its own git
-worktree when the workspace is inside a git repository (Unix for now). The
+worktree when the workspace is inside a git repository. The
 worktree starts from what the user sees: the current commit plus uncommitted
 and untracked changes (`.crumb/` excluded), committed in the worktree as the
 helper's starting point. As soon as a helper finishes, its diff against that

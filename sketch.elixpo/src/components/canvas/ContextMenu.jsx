@@ -378,6 +378,21 @@ export default function ContextMenu() {
     selectionShapes.every(s => s.groupId) &&
     groupIdsInSelection.size === 1
 
+  // Ctrl+D is duplicate-only now, so detaching lives on the context menu.
+  const detachableArrows = selectionShapes.filter(
+    (shape) => shape.shapeName === 'arrow' && (shape.attachedToStart || shape.attachedToEnd)
+  )
+
+  const handleDetachArrows = () => {
+    if (detachableArrows.length > 0 && typeof window.detachArrows === 'function') {
+      const detached = window.detachArrows(detachableArrows)
+      if (detached > 0) {
+        showToast(`Detached ${detached} arrow${detached === 1 ? '' : 's'}`, { tone: 'success' })
+      }
+    }
+    close()
+  }
+
   const handleCanvasProperties = () => {
     // Toggle shape sidebar / properties via Alt+/
     close()
@@ -424,6 +439,12 @@ export default function ContextMenu() {
           )}
           {canUngroup && (
             <MenuItem label="Ungroup" shortcut="Ctrl+Shift+G" onClick={handleUngroup} />
+          )}
+          {detachableArrows.length > 0 && (
+            <MenuItem
+              label={detachableArrows.length > 1 ? 'Detach arrows' : 'Detach arrow'}
+              onClick={handleDetachArrows}
+            />
           )}
 
           <Separator />

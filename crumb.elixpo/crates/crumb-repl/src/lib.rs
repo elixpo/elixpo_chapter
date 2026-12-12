@@ -44,6 +44,14 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
         description: "show connected services",
     },
     SlashCommand {
+        usage: "/connectors on",
+        description: "use Gmail, Slack, Notion and more through Pollinations",
+    },
+    SlashCommand {
+        usage: "/connectors off",
+        description: "stop using Pollinations connectors",
+    },
+    SlashCommand {
         usage: "/skills",
         description: "select or unload agent skills",
     },
@@ -651,6 +659,8 @@ pub fn classify_input(input: &str) -> InputEvent {
         "/auth status" => InputEvent::BuiltIn(BuiltInCommand::Auth(AuthAction::Status)),
         "/auth logout" => InputEvent::BuiltIn(BuiltInCommand::Auth(AuthAction::Logout)),
         "/connectors" => InputEvent::BuiltIn(BuiltInCommand::Connectors),
+        "/connectors on" => InputEvent::BuiltIn(BuiltInCommand::PollinationsConnectors(true)),
+        "/connectors off" => InputEvent::BuiltIn(BuiltInCommand::PollinationsConnectors(false)),
         "/context" => InputEvent::BuiltIn(BuiltInCommand::Context),
         "/exit" | "exit" => InputEvent::BuiltIn(BuiltInCommand::Exit),
         "/help" | "?" => InputEvent::BuiltIn(BuiltInCommand::Help),
@@ -756,7 +766,9 @@ pub fn run<R: BufRead, W: Write>(
                     "authentication is available in the crumb executable"
                 )?;
             }
-            InputEvent::BuiltIn(BuiltInCommand::Connectors) => {
+            InputEvent::BuiltIn(
+                BuiltInCommand::Connectors | BuiltInCommand::PollinationsConnectors(_),
+            ) => {
                 writeln!(writer, "connectors are available in the crumb executable")?;
             }
             InputEvent::BuiltIn(BuiltInCommand::Context) => {

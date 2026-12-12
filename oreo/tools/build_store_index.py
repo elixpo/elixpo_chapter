@@ -64,7 +64,7 @@ def build(current):
                      if p.is_dir() and (p / "manifest.json").exists())
     for folder in folders:
         path = "apps_market/" + folder.name
-        manifest = json.loads((folder / "manifest.json").read_text())
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         e = entries.get(path) or {
             "name": manifest.get("name", folder.name),
             "tagline": manifest.get("description", "")[:28],
@@ -123,14 +123,14 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true",
                     help="exit 1 if index.json is out of date")
     args = ap.parse_args(argv)
-    current = json.loads(INDEX.read_text()) if INDEX.exists() else {}
+    current = json.loads(INDEX.read_text(encoding="utf-8")) if INDEX.exists() else {}
     text = render(build(current))
     if args.check:
-        if not INDEX.exists() or INDEX.read_text() != text:
+        if not INDEX.exists() or INDEX.read_text(encoding="utf-8") != text:
             print("apps_market/index.json is stale: run python3 tools/build_store_index.py")
             return 1
         return 0
-    INDEX.write_text(text)
+    INDEX.write_text(text, encoding="utf-8")
     print("wrote %s (%d apps)" % (INDEX.relative_to(REPO), len(json.loads(text)["apps"])))
     return 0
 

@@ -6,11 +6,11 @@ Source code: https://github.com/elixpo/crumb.elixpo
 
 ## What Crumb is
 
-Crumb is Elixpo's self-hosted autonomous Rust agent harness and Natural Language Terminal. It preserves a real Bash, Zsh, or PowerShell session for ordinary commands and uses its own isolated planning, memory, permission, and tool path for autonomous requests. Pollinations supplies the default model intelligence.
+Crumb is Elixpo's autonomous Rust agent harness and Natural Language Terminal, running on the user's machine. It preserves a real Bash, Zsh, or PowerShell session for ordinary commands and uses its own isolated planning, memory, permission, and tool path for autonomous requests. Pollinations supplies the default model intelligence.
 
 Never describe Crumb as a shell emulator or as a terminal where every command is sent to AI. Native commands do not require AI, a connected provider, or network access.
 
-Self-hosted describes Crumb's local execution and control plane. Do not claim that Pollinations model inference runs locally. Crumb owns the harness; Pollinations remains a connected provider unless the user configures a compatible alternative.
+Do not call Crumb self-hosted: only its execution and control plane run locally. Do not claim that Pollinations model inference runs locally. Crumb owns the harness; Pollinations remains a connected provider unless the user configures a compatible alternative.
 
 ## Product routes
 

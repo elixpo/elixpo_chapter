@@ -469,7 +469,7 @@ python3 tools/validate_app.py apps_market/my_app        # or no argument for eve
 Errors mean the app will not load (bad manifest, `main.py` without
 `App`, an id that cannot be imported, a syntax error, a committed
 secret). Warnings are worth fixing: no icon, no README, direct
-`oreoWare` / `machine` imports (prefer the `os` object, #67), calling
+`oreoWare` / `machine` imports (prefer the `os` object, #67; see [docs/hardware-imports.md](hardware-imports.md)), calling
 `present()`. CI runs it on every pull request.
 
 Host tests for pure logic go in `tests/` and run with

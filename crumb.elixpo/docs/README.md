@@ -5,7 +5,7 @@ Start here if you are new: [Newcomer guide](NEWCOMERS.md).
 ## Product
 
 - [AI-Native Cross-Platform Shell](product/master-plan.md): architecture, milestones, and acceptance criteria.
-- [Crumb product direction](product/direction.md): the settled autonomous, self-hosted harness boundary.
+- [Crumb product direction](product/direction.md): the settled autonomous harness boundary.
 - [Input namespaces and connector catalog](product/input-namespaces-and-connectors.md): `/` commands, `@` references, and connector rollout.
 
 ## Guides
@@ -32,6 +32,7 @@ Start here if you are new: [Newcomer guide](NEWCOMERS.md).
 
 ## Reference
 
+- [Command-line reference](reference/cli.md): every `crumb` command and its arguments.
 - [Authentication](reference/authentication.md): connecting an Elixpo account to Pollinations.
 - [Custom agents](reference/custom-agents.md): Markdown-defined helper types for `spawn_agents`.
 - [Environment variables](reference/environment.md): every `CRUMB` environment variable Crumb reads.

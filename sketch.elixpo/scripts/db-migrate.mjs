@@ -30,6 +30,10 @@ function wranglerDatabaseArgs(...extra) {
   return [...common, ...extra]
 }
 
+// cmd.exe (used when shell: true on Windows) splits unquoted arguments on
+// spaces, so quote values that can contain them (SQL text, file paths).
+const quoteArg = (value) => (process.platform === 'win32' ? `"${value}"` : value)
+
 function run(cmd, cmdArgs, opts = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, cmdArgs, { stdio: opts.capture ? ['inherit', 'pipe', 'inherit'] : 'inherit', shell: process.platform === 'win32' })
@@ -44,7 +48,7 @@ async function execSQL(sql) {
   const tmp = path.join(tmpdir(), `lixsketch-migration-${Date.now()}.sql`)
   writeFileSync(tmp, sql, 'utf8')
   try {
-    return await run('npx', wranglerDatabaseArgs(`--file=${tmp}`), { capture: true })
+    return await run('npx', wranglerDatabaseArgs(`--file=${quoteArg(tmp)}`), { capture: true })
   } finally {
     try { unlinkSync(tmp) } catch {}
   }
@@ -54,11 +58,11 @@ async function execSQL(sql) {
 // through --file. Use --command for reads so migration history and schema
 // probes receive their actual rows instead of only execution totals.
 function querySQL(sql) {
-  return run('npx', wranglerDatabaseArgs(`--command=${sql}`), { capture: true })
+  return run('npx', wranglerDatabaseArgs(`--command=${quoteArg(sql)}`), { capture: true })
 }
 
 async function execFile(filePath) {
-  await run('npx', wranglerDatabaseArgs(`--file=${filePath}`))
+  await run('npx', wranglerDatabaseArgs(`--file=${quoteArg(filePath)}`))
 }
 
 // 1. Ensure history table exists.

@@ -1,7 +1,7 @@
 /* eslint-disable */
 import { getThemeForeground as getThemeStroke } from '../utils/themeColors.js';
 // Arrow tool event handlers - extracted from drawArrow.js
-import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction } from '../core/UndoRedo.js';
+import { pushCreateAction, pushDeleteAction, pushOptionsChangeAction, pushTransformAction, pushFrameAttachmentAction, beginUndoBatch, endUndoBatch } from '../core/UndoRedo.js';
 import { calculateSnap, clearSnapGuides } from '../core/SnapGuides.js';
 import { snapToAngle } from '../core/DrawConstraints.js';
 import { normalizeArrowhead } from '../core/ArrowHeads.js';
@@ -503,23 +503,43 @@ arrowHeadStyleValue.forEach((span) => {
     });
 });
 
-function detachSelectedArrow() {
-    if (currentShape instanceof Arrow && currentShape.isSelected) {
-        if (currentShape.attachedToStart || currentShape.attachedToEnd) {
-            const oldState = {
-                attachedToStart: currentShape.attachedToStart,
-                attachedToEnd: currentShape.attachedToEnd,
-                startPoint: { ...currentShape.startPoint },
-                endPoint: { ...currentShape.endPoint }
-            };
+function captureArrowPosition(arrow) {
+    return {
+        startPoint: { ...arrow.startPoint },
+        endPoint: { ...arrow.endPoint },
+        controlPoint1: arrow.controlPoint1 ? { ...arrow.controlPoint1 } : null,
+        controlPoint2: arrow.controlPoint2 ? { ...arrow.controlPoint2 } : null,
+        attachments: arrow.getAttachmentState()
+    };
+}
 
-            currentShape.detachFromShape(true);
-            currentShape.detachFromShape(false);
-            currentShape.draw();
+/** Detach one arrow from whatever it points at, with a single undo step. */
+function detachArrow(arrow) {
+    if (!(arrow instanceof Arrow)) return false;
+    if (!arrow.attachedToStart && !arrow.attachedToEnd) return false;
 
-            // Add to undo/redo if needed
-        }
-    }
+    const oldPos = captureArrowPosition(arrow);
+    arrow.detachFromShape(true);
+    arrow.detachFromShape(false);
+    arrow.draw();
+    pushTransformAction(arrow, oldPos, captureArrowPosition(arrow));
+    return true;
+}
+
+/**
+ * Detach every bound arrow in `arrows`. The whole batch is one undo step,
+ * so a multi-selection detach comes back together.
+ */
+function detachArrows(arrows) {
+    const targets = (arrows || []).filter(
+        (arrow) => arrow instanceof Arrow && (arrow.attachedToStart || arrow.attachedToEnd)
+    );
+    if (targets.length === 0) return 0;
+
+    const batch = beginUndoBatch();
+    targets.forEach(detachArrow);
+    endUndoBatch(batch, 'detach arrows');
+    return targets.length;
 }
 
 function updateAttachedArrows(shape) {
@@ -575,14 +595,6 @@ function cleanupAttachments(deletedShape) {
     });
 }
 
-// Add keyboard shortcut to detach arrows
-document.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'd' && e.ctrlKey) {
-        e.preventDefault();
-        detachSelectedArrow();
-    }
-});
-
 // Expose arrow tool settings on window for React sidebar bridge
 window.arrowToolSettings = {
     get strokeColor() { return arrowStrokeColor; },
@@ -608,11 +620,14 @@ window.updateSelectedArrowStyle = updateSelectedArrowStyle;
 // Expose cleanupAttachments globally for centralized delete
 window.cleanupAttachments = cleanupAttachments;
 window.updateAttachedArrows = window.updateAttachedArrows || updateAttachedArrows;
+// Detach entry point for the canvas context menu (Ctrl+D is duplicate-only).
+window.detachArrows = detachArrows;
 
 export {
     handleMouseDown as handleMouseDownArrow,
     handleMouseMove as handleMouseMoveArrow,
     handleMouseUp as handleMouseUpArrow,
     cleanupAttachments,
-    updateAttachedArrows
+    updateAttachedArrows,
+    detachArrows
 };

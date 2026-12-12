@@ -151,7 +151,7 @@ class VerifiedContextTest(_Case):
         self.assertIs(self.http._roots, first)
 
     def test_http_module_does_not_import_the_roots_at_import_time(self):
-        src = (ROOT / "oreoOS" / "_http.py").read_text()
+        src = (ROOT / "oreoOS" / "_http.py").read_text(encoding="utf-8")
         top = [ln for ln in src.splitlines()
                if ln.startswith(("import ", "from "))]
         self.assertFalse([ln for ln in top if "tls_roots" in ln])
@@ -287,13 +287,13 @@ class EscapeHatchTest(_Case):
         self.assertEqual(self.ssl.contexts[-1].wraps[0][0], FakeSSL.CERT_NONE)
 
     def test_no_other_cert_none_path(self):
-        src = (ROOT / "oreoOS" / "_http.py").read_text()
+        src = (ROOT / "oreoOS" / "_http.py").read_text(encoding="utf-8")
         self.assertEqual(src.count("CERT_NONE"), 1)
         for rel in ("oreoOS", "oreoWare", "apps", "apps_market"):
             for p in (ROOT / rel).rglob("*.py"):
                 if p.name == "_http.py":
                     continue
-                text = p.read_text(errors="replace")
+                text = p.read_text(errors="replace", encoding="utf-8")
                 self.assertNotIn("CERT_NONE", text, p)
                 self.assertNotIn("wrap_socket", text, p)
 
@@ -352,7 +352,7 @@ class RealSSLTest(unittest.TestCase):
 
 
 class BundleTest(unittest.TestCase):
-    SRC = (ROOT / "oreoOS" / "tls_roots.py").read_text()
+    SRC = (ROOT / "oreoOS" / "tls_roots.py").read_text(encoding="utf-8")
 
     def test_comments_match_the_der(self):
         fps = re.findall(r"#    sha256: ([0-9A-F:]+)", self.SRC)
@@ -362,7 +362,7 @@ class BundleTest(unittest.TestCase):
                              hashlib.sha256(der).hexdigest())
 
     def test_docs_list_every_root(self):
-        doc = (ROOT / "docs" / "TLS.md").read_text()
+        doc = (ROOT / "docs" / "TLS.md").read_text(encoding="utf-8")
         for der in roots_mod.ROOTS:
             self.assertIn(hashlib.sha256(der).hexdigest().upper(), doc)
 
@@ -384,10 +384,10 @@ class BundleTest(unittest.TestCase):
         pat = re.compile(r"https://([a-z0-9.-]+\.[a-z]{2,})[/\"'?]")
         for rel in ("oreoOS", "oreoWare", "apps", "apps_market"):
             for p in (ROOT / rel).rglob("*.py"):
-                for m in pat.finditer(p.read_text(errors="replace")):
+                for m in pat.finditer(p.read_text(errors="replace", encoding="utf-8")):
                     hosts.add(m.group(1))
         # Hosts written without a scheme.
-        wifi = (ROOT / "oreoWare" / "wifi.py").read_text()
+        wifi = (ROOT / "oreoWare" / "wifi.py").read_text(encoding="utf-8")
         hosts.update(re.findall(r'host = "([a-z0-9.-]+)"', wifi))
         missing = sorted(h for h in hosts if h not in gen.HOSTS)
         self.assertEqual(missing, [], "add to tools/gen_ca_bundle.py HOSTS "
@@ -395,9 +395,9 @@ class BundleTest(unittest.TestCase):
 
     def test_shipped_by_deploy_and_ota(self):
         self.assertIn("oreoOS/tls_roots.py",
-                      (ROOT / "tools" / "deploy.py").read_text())
+                      (ROOT / "tools" / "deploy.py").read_text(encoding="utf-8"))
         self.assertIn('"oreoOS/tls_roots.py"',
-                      (ROOT / "tools" / "build_release.py").read_text())
+                      (ROOT / "tools" / "build_release.py").read_text(encoding="utf-8"))
 
 
 class ScreensTest(unittest.TestCase):
@@ -441,15 +441,15 @@ class ScreensTest(unittest.TestCase):
         for rel in ("apps/updates/src/app.py", "apps/store/src/app.py",
                     "apps/commits/src/app.py",
                     "apps_market/weather/src/app.py"):
-            text = (ROOT / rel).read_text()
+            text = (ROOT / rel).read_text(encoding="utf-8")
             if "updates/src" in rel:
                 # Updates shows oreoOS.ota.error_text(), which carries the
                 # TLS reason ("TLS: untrusted certificate") from _http.
                 self.assertIn("error_text", text, rel)
-                self.assertIn("TLS: ", (ROOT / "oreoOS" / "_http.py").read_text())
+                self.assertIn("TLS: ", (ROOT / "oreoOS" / "_http.py").read_text(encoding="utf-8"))
                 continue
             self.assertIn("tls_error_since", text if "store/src" not in rel
-                          else (ROOT / "oreoOS" / "store.py").read_text(), rel)
+                          else (ROOT / "oreoOS" / "store.py").read_text(encoding="utf-8"), rel)
 
 
 if __name__ == "__main__":

@@ -375,50 +375,50 @@ class FirmwareContractTest(unittest.TestCase):
     C = ROOT / "firmware" / "usermods" / "oreo_rv565"
 
     def test_module_exports_the_player(self):
-        text = (self.C / "modoreo_rv565.c").read_text()
+        text = (self.C / "modoreo_rv565.c").read_text(encoding="utf-8")
         for name in ("inflate_frame", "splash_load", "splash_start",
                      "splash_progress", "splash_stop", "splash_state"):
             self.assertIn("MP_QSTR_%s)" % name, text)
 
     def test_start_keywords_exist_in_c(self):
-        src = (ROOT / "oreoOS" / "splash.py").read_text()
+        src = (ROOT / "oreoOS" / "splash.py").read_text(encoding="utf-8")
         call = src[src.index("m.splash_start("):]
         call = call[:call.index("**kw)")]
         kws = set(re.findall(r"(\w+)=", call))
         kws |= {"cs", "dc", "baud"}                 # from oreoWare.pins
-        c = (self.C / "oreo_splash.c").read_text()
+        c = (self.C / "oreo_splash.c").read_text(encoding="utf-8")
         allowed = set(re.findall(r"MP_QSTR_(\w+),\s+MP_ARG_KW_ONLY", c))
         self.assertTrue(kws, call)
         self.assertLessEqual(kws, allowed)
 
     def test_c_defaults_are_the_badge_pins(self):
-        pins = (ROOT / "oreoWare" / "pins.py").read_text()
-        c = (self.C / "oreo_splash.c").read_text()
+        pins = (ROOT / "oreoWare" / "pins.py").read_text(encoding="utf-8")
+        c = (self.C / "oreo_splash.c").read_text(encoding="utf-8")
         for key, name in (("cs", "DISPLAY_CS"), ("dc", "DISPLAY_DC")):
             v = re.search(r"^%s\s*=\s*(\d+)" % name, pins, re.M).group(1)
             self.assertRegex(c, r"MP_QSTR_%s,.*\{\.u_int = %s\}" % (key, v))
 
     def test_vendored_core_is_pinned(self):
-        note = (self.C / "rv565" / "VENDORED.md").read_text()
+        note = (self.C / "rv565" / "VENDORED.md").read_text(encoding="utf-8")
         self.assertIn("2.0.0", note)
-        header = (self.C / "rv565" / "rv565.h").read_text()
+        header = (self.C / "rv565" / "rv565.h").read_text(encoding="utf-8")
         self.assertIn("#define RV565_VERSION_MAJOR 2", header)
-        cmake = (self.C / "micropython.cmake").read_text()
+        cmake = (self.C / "micropython.cmake").read_text(encoding="utf-8")
         self.assertIn("oreo_splash.c", cmake)
         self.assertIn("rv565_core.c", cmake)
 
     def test_display_and_hostui_stop_a_leftover_player(self):
-        disp = (ROOT / "oreoWare" / "display.py").read_text()
+        disp = (ROOT / "oreoWare" / "display.py").read_text(encoding="utf-8")
         init = disp[disp.index("    def __init__(self):"):]
         self.assertTrue(init.split("\n")[1].strip() == "_stop_native_splash()")
-        hostui = (ROOT / "oreoOS" / "hostui.py").read_text()
+        hostui = (ROOT / "oreoOS" / "hostui.py").read_text(encoding="utf-8")
         panel = hostui[hostui.index("def _panel():"):hostui.index("def _strip():")]
         self.assertLess(panel.index("splash_stop()"), panel.index("SPI("))
 
 
 class ShippedClipTest(unittest.TestCase):
     def test_deploy_and_release_ship_the_clip(self):
-        text = (ROOT / "tools" / "deploy.py").read_text()
+        text = (ROOT / "tools" / "deploy.py").read_text(encoding="utf-8")
         self.assertIn('("oreoOS/splash.rv565",', text)
         spec = importlib.util.spec_from_file_location(
             "oreo_release_clip", ROOT / "tools" / "build_release.py")

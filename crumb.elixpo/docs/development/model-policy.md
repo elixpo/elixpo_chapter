@@ -6,7 +6,7 @@ in `crumb.elixpo/lib/model-policy.ts`.
 
 | Modality | Initial model |
 | --- | --- |
-| Harness text | `nova-fast`, `nova`, `qwen-coder`, `Circuit-Overtime/OreoLook` |
+| Harness text | `openai/gpt-5.4-nano`, `openai/gpt-5.3-codex`, `openai/gpt-6-luna`, `openai/gpt-6.1-sol` |
 | Web search | `perplexity` |
 | Image | `flux`, `klein` |
 | Video | `wan-fast` |
@@ -15,11 +15,13 @@ in `crumb.elixpo/lib/model-policy.ts`.
 | Transcription | `whisper` |
 | Embeddings | `openai-3-small` |
 
-The harness keeps these text models behind one replaceable policy. Quick uses
-`nova-fast`; Balanced defaults to the stronger cache-capable `nova` route;
-and coding requests can route to `qwen-coder`. OreoLook is
-an optional Elixpo-owned reasoning and vision route with a low per-user request
-ceiling, so it is not the default. `perplexity` is the dedicated web-grounded
-route and must only run through an explicitly approved network tool. Every
-other modality begins with one default except image, where both Flux and Klein
-are intentional user-facing choices.
+The harness keeps these text models behind one replaceable policy. All four
+are free for Pollinations users without paid credit, so a new account can use
+every pack before topping up; ids are canonical rather than aliases, because an
+alias can be repointed to a paid model. Quick uses `openai/gpt-5.4-nano`;
+Balanced uses `openai/gpt-6-luna`; Deep and vision use `openai/gpt-6.1-sol`;
+coding requests route to `openai/gpt-5.3-codex`. `perplexity` is the dedicated
+web-grounded route and must only run through an explicitly approved network
+tool; it needs paid credit, as do the video, audio and 3D defaults. Every other
+modality begins with one default except image, where both Flux and Klein are
+intentional user-facing choices.

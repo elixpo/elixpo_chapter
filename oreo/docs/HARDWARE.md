@@ -1,6 +1,6 @@
 # Falera Badge — Hardware
 
-<!-- TODO: pinout / breadboard / final PCB photos -->
+<!-- TODO: breadboard / final PCB photos -->
 <div align="center">
 <img src="images/breadboard.png" alt="Breadboard prototype" width="640">
 </div>
@@ -58,26 +58,76 @@ solderer can finish in an evening) is in
 When the PCB swaps a pin, that file is the only one to edit. Drivers
 import the constants by name, never the literal GPIO number.
 
-Current assignments:
+Current assignments for the breadboard, one pin per row. Signal names are
+the constants in `pins.py`, and `tests/test_pinout_docs.py` fails if the
+two disagree.
 
-| Function | GPIO | Notes |
-|---|:-:|---|
-| Display CS | 14 | |
-| Display RESET | 16 | |
-| Display DC | 15 | |
-| Display MOSI | 11 | display silkscreen: SDA |
-| Display SCK | 12 | display silkscreen: SCL |
-| Display BL (PWM backlight) | 17 | active-high; PWM-able |
-| BTN_HOME / A / B / C | 9 / 10 / 13 / 8 | active-low, pull-up |
-| BTN_UP / DOWN / LEFT / RIGHT | 4 / 5 / 6 / 7 | active-low, pull-up |
-| microSD CLK / CMD / D0 | 38 / 39 / 40 | SDMMC host, 1-bit, own DMA; 3.3 V breakout without level shifter; 10 kΩ pull-ups on CMD and D0 |
-| I²S BCLK / LRCLK / DOUT (MAX98357A) | 41 / 21 / 46 | amp VIN from 5 V; GPIO46 is a strap pin, no pull-up on it |
-| LED_STATUS (onboard NeoPixel) | 48 | WS2812 |
-| IR_TX (→ 2N2222 base via 4.7 kΩ) | 2 | RMT carrier @ 38 kHz |
-| IR_RX (TSOP38238 OUT) | 18 | active-low data |
-| ADC_VBAT (100 k/100 k divider) | 1 | ADC1_CH0 |
-| I²C SDA / SCL | 42 / 47 | 100 kHz default; shared bus |
-| IMU_INT (MPU-6050 → wake) | 3 | RTC GPIO |
+### Display
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 14 | `DISPLAY_CS` | LCD CS | |
+| 16 | `DISPLAY_RESET` | LCD RST | |
+| 15 | `DISPLAY_DC` | LCD DC | |
+| 11 | `DISPLAY_MOSI` | LCD SDA | SPI data |
+| 12 | `DISPLAY_SCK` | LCD SCL | SPI clock |
+| 17 | `DISPLAY_BL` | LCD EN | backlight; active-high, PWM |
+
+### Buttons
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 9 | `BTN_HOME` | HOME tactile switch | active-low, internal pull-up |
+| 10 | `BTN_A` | A tactile switch | active-low, internal pull-up |
+| 13 | `BTN_B` | B tactile switch | active-low, internal pull-up |
+| 8 | `BTN_C` | C tactile switch | active-low, internal pull-up |
+| 4 | `BTN_UP` | UP tactile switch | active-low, internal pull-up |
+| 5 | `BTN_DOWN` | DOWN tactile switch | active-low, internal pull-up |
+| 6 | `BTN_LEFT` | LEFT tactile switch | active-low, internal pull-up |
+| 7 | `BTN_RIGHT` | RIGHT tactile switch | active-low, internal pull-up |
+
+### IMU
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 42 | `I2C_SDA` | MPU-6050 SDA | shared I²C bus, 100 kHz default |
+| 47 | `I2C_SCL` | MPU-6050 SCL | shared I²C bus |
+| 3 | `IMU_INT` | MPU-6050 INT | RTC GPIO, wakes from sleep |
+
+### IR
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 2 | `IR_TX` | 2N2222 base via 4.7 kΩ | 38 kHz carrier from RMT |
+| 18 | `IR_RX` | TSOP38238 OUT | active-low data |
+
+### microSD
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 38 | `SD_CLK` | breakout CLK | SDMMC 1-bit; 3.3 V breakout, no level shifter |
+| 39 | `SD_CMD` | breakout CMD | 10 kΩ pull-up |
+| 40 | `SD_D0` | breakout D0 | 10 kΩ pull-up |
+
+### Sound
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 41 | `I2S_BCLK` | MAX98357A BCLK | amp VIN from 5 V |
+| 21 | `I2S_LRCLK` | MAX98357A LRC | |
+| 46 | `I2S_DOUT` | MAX98357A DIN | strap pin, no pull-up |
+
+### Battery
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 1 | `ADC_VBAT` | 100 kΩ / 100 kΩ divider | ADC1_CH0 |
+
+### Status LED
+
+| GPIO | Signal | Goes to | Notes |
+|:-:|---|---|---|
+| 48 | `LED_STATUS` | onboard NeoPixel | WS2812 |
 
 Corner LEDs and touch pads are not fitted on the breadboard: their pins now carry the microSD card and the speaker amp. They move to an I²C expander or the PCB (#102). Still free: GPIO48 (onboard NeoPixel, nothing drives it), GPIO0 and GPIO45 (strapping; avoid), GPIO19/20 (native USB, kept for the USB identity).
 
@@ -162,7 +212,7 @@ previous version.
 
 To update the underlying MicroPython firmware (rare), flash via
 `esptool` over USB. The procedure is in
-[docs/FIRMWARE.md](FIRMWARE.md) (TODO).
+[FIRMWARE.md](FIRMWARE.md).
 
 ---
 

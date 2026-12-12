@@ -503,9 +503,285 @@ mod tests {
     use tempfile::tempdir;
 
     use super::{
-        MAX_PROFILE_BYTES, PROFILE_VERSION, ProfileDocument, ProfileReference,
-        ProfileSelectionStore, ProfileStore,
+        MAX_ID_BYTES, MAX_INSTRUCTIONS_BYTES, MAX_LABEL_BYTES, MAX_PROFILE_BYTES, MAX_REFERENCES,
+        PROFILE_VERSION, ProfileDocument, ProfileReference, ProfileSelectionStore, ProfileStore,
+        validate_id, validate_profile,
     };
+
+    fn valid_profile() -> ProfileDocument {
+        ProfileDocument::new("valid-profile", "Valid profile").expect("profile")
+    }
+
+    fn profile_with(mutate: impl Fn(&mut ProfileDocument)) -> ProfileDocument {
+        let mut profile = valid_profile();
+        mutate(&mut profile);
+        profile
+    }
+
+    fn assert_profiles(cases: &[(&str, ProfileDocument, bool)]) {
+        for (name, profile, valid) in cases {
+            assert_eq!(
+                validate_profile(profile).is_ok(),
+                *valid,
+                "profile case `{name}`"
+            );
+        }
+    }
+
+    fn references(count: usize) -> Vec<ProfileReference> {
+        (0..count)
+            .map(|index| ProfileReference {
+                id: format!("skill-{index}"),
+                enabled: false,
+            })
+            .collect()
+    }
+
+    fn duplicate_references() -> Vec<ProfileReference> {
+        vec![
+            ProfileReference {
+                id: "code-review".to_owned(),
+                enabled: true,
+            },
+            ProfileReference {
+                id: "code-review".to_owned(),
+                enabled: false,
+            },
+        ]
+    }
+
+    #[test]
+    fn ids_accept_boundaries_and_reject_unsafe_bytes() {
+        let cases = [
+            ("empty", String::new(), false),
+            ("single character", "a".to_owned(), true),
+            ("dashes and digits", "code-review_2".to_owned(), true),
+            ("64 bytes", "a".repeat(MAX_ID_BYTES), true),
+            ("65 bytes", "a".repeat(MAX_ID_BYTES + 1), false),
+            ("uppercase", "Reviewer".to_owned(), false),
+            ("space", "code reviewer".to_owned(), false),
+            ("slash", "code/reviewer".to_owned(), false),
+            ("dot", "code.reviewer".to_owned(), false),
+            ("non-ASCII letter", "café".to_owned(), false),
+        ];
+        for (name, id, valid) in cases {
+            assert_eq!(validate_id(&id).is_ok(), valid, "id case `{name}`");
+        }
+    }
+
+    #[test]
+    fn label_and_response_style_accept_boundaries_and_reject_unsafe_text() {
+        let max = "x".repeat(MAX_LABEL_BYTES);
+        let oversized = "x".repeat(MAX_LABEL_BYTES + 1);
+        assert_profiles(&[
+            (
+                "empty label",
+                profile_with(|profile| profile.label.clear()),
+                false,
+            ),
+            (
+                "label with control character",
+                profile_with(|profile| profile.label = "bad\u{7}label".to_owned()),
+                false,
+            ),
+            (
+                "128-byte label",
+                profile_with(|profile| profile.label.clone_from(&max)),
+                true,
+            ),
+            (
+                "129-byte label",
+                profile_with(|profile| profile.label.clone_from(&oversized)),
+                false,
+            ),
+            (
+                "empty response style",
+                profile_with(|profile| profile.response_style = Some(String::new())),
+                false,
+            ),
+            (
+                "response style with control character",
+                profile_with(|profile| profile.response_style = Some("bad\nstyle".to_owned())),
+                false,
+            ),
+            (
+                "128-byte response style",
+                profile_with(|profile| profile.response_style = Some(max.clone())),
+                true,
+            ),
+            (
+                "129-byte response style",
+                profile_with(|profile| profile.response_style = Some(oversized.clone())),
+                false,
+            ),
+        ]);
+    }
+
+    #[test]
+    fn effort_accepts_supported_levels_only() {
+        for (effort, valid) in [
+            ("light", true),
+            ("medium", true),
+            ("high", true),
+            ("extra high", true),
+            ("ultra", true),
+            ("extreme", false),
+            ("High", false),
+        ] {
+            let profile = profile_with(|profile| profile.effort = Some(effort.to_owned()));
+            assert_eq!(
+                validate_profile(&profile).is_ok(),
+                valid,
+                "effort `{effort}`"
+            );
+        }
+    }
+
+    #[test]
+    fn references_reject_duplicates_and_excess_entries() {
+        assert_profiles(&[
+            (
+                "64 skills",
+                profile_with(|profile| profile.skills = references(MAX_REFERENCES)),
+                true,
+            ),
+            (
+                "65 skills",
+                profile_with(|profile| profile.skills = references(MAX_REFERENCES + 1)),
+                false,
+            ),
+            (
+                "duplicate skills",
+                profile_with(|profile| profile.skills = duplicate_references()),
+                false,
+            ),
+            (
+                "64 connectors",
+                profile_with(|profile| profile.connectors = references(MAX_REFERENCES)),
+                true,
+            ),
+            (
+                "65 connectors",
+                profile_with(|profile| profile.connectors = references(MAX_REFERENCES + 1)),
+                false,
+            ),
+            (
+                "duplicate connectors",
+                profile_with(|profile| profile.connectors = duplicate_references()),
+                false,
+            ),
+        ]);
+    }
+
+    #[test]
+    fn instructions_reject_nul_and_oversized_content() {
+        assert_profiles(&[
+            (
+                "NUL byte",
+                profile_with(|profile| profile.instructions = "safe\0unsafe".to_owned()),
+                false,
+            ),
+            (
+                "16 KiB",
+                profile_with(|profile| {
+                    profile.instructions = "x".repeat(MAX_INSTRUCTIONS_BYTES);
+                }),
+                true,
+            ),
+            (
+                "16 KiB + 1",
+                profile_with(|profile| {
+                    profile.instructions = "x".repeat(MAX_INSTRUCTIONS_BYTES + 1);
+                }),
+                false,
+            ),
+        ]);
+    }
+
+    #[test]
+    fn credential_keys_are_rejected_in_extensions() {
+        for key in [
+            "password",
+            "secret",
+            "token",
+            "api_key",
+            "apikey",
+            "credential",
+        ] {
+            let profile = profile_with(|profile| {
+                profile.extra.insert(key.to_owned(), json!("value"));
+            });
+            assert!(validate_profile(&profile).is_err(), "extra key `{key}`");
+        }
+        let nested = profile_with(|profile| {
+            profile
+                .extra
+                .insert("settings".to_owned(), json!({"api_key": "value"}));
+        });
+        assert!(validate_profile(&nested).is_err(), "nested credential key");
+        let uppercase = profile_with(|profile| {
+            profile.extra.insert("TOKEN".to_owned(), json!("value"));
+        });
+        assert!(
+            validate_profile(&uppercase).is_err(),
+            "uppercase credential key"
+        );
+        let safe = profile_with(|profile| {
+            profile.extra.insert("theme".to_owned(), json!("violet"));
+            profile.extra.insert("retries".to_owned(), json!(3));
+        });
+        assert!(validate_profile(&safe).is_ok(), "safe extension fields");
+    }
+
+    #[test]
+    fn credential_key_substring_matching_rejects_max_tokens() {
+        // Known behaviour flagged in review of #401: key matching is a
+        // substring check, so `max_tokens` is rejected as a credential
+        // even though it is not itself a credential. Pin the current
+        // behaviour here; changing it is tracked separately.
+        let profile = profile_with(|profile| {
+            profile.extra.insert("max_tokens".to_owned(), json!(42));
+        });
+        assert!(validate_profile(&profile).is_err());
+    }
+
+    #[test]
+    fn credential_markers_are_rejected_in_string_values_ignoring_case() {
+        for marker in [
+            "-----BEGIN PRIVATE KEY",
+            "Authorization: Bearer",
+            "api_key=",
+            "access_token=",
+            "client_secret=",
+            "password=",
+        ] {
+            for value in [
+                marker.to_owned(),
+                marker.to_ascii_lowercase(),
+                marker.to_ascii_uppercase(),
+            ] {
+                let profile = profile_with(|profile| {
+                    profile
+                        .extra
+                        .insert("note".to_owned(), json!(value.clone()));
+                });
+                assert!(
+                    validate_profile(&profile).is_err(),
+                    "marker `{marker}` in value `{value}`"
+                );
+            }
+        }
+        let safe = profile_with(|profile| {
+            profile.extra.insert(
+                "note".to_owned(),
+                json!("the password policy is documented"),
+            );
+        });
+        assert!(
+            validate_profile(&safe).is_ok(),
+            "value without a credential marker"
+        );
+    }
 
     #[test]
     fn profile_crud_is_atomic_and_deterministic() {

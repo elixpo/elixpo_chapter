@@ -669,11 +669,14 @@ function selectElement(groupElement) {
     updateSelectedElement(selectedElement);
     updateCodeToggleForShape('text');
 
-    // Update global currentShape so EventDispatcher can route to other tools later
+    // Update global currentShape so EventDispatcher can route to other tools later.
+    // Text selection lives in this tool, so the shared isSelected flag has to be
+    // set here too — CopyPaste only copies the currentShape when it is selected.
     if (typeof shapes !== 'undefined' && Array.isArray(shapes)) {
         const wrapper = shapes.find(s => s.element === groupElement || s.group === groupElement);
         if (wrapper) {
             currentShape = wrapper;
+            wrapper.isSelected = true;
         }
     }
 
@@ -701,6 +704,7 @@ function deselectElement() {
 
         // Clear global currentShape if it was a text shape
         if (currentShape && (currentShape.shapeName === 'text' || currentShape.shapeName === 'code')) {
+            currentShape.isSelected = false;
             currentShape = null;
         }
 

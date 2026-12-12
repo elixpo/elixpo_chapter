@@ -405,7 +405,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.p._quick_states()[0], (True, "no link"))
 
     def test_panel_no_longer_calls_ntp_inline(self):
-        src = (ROOT / "oreoOS/notif_panel.py").read_text()
+        src = (ROOT / "oreoOS/notif_panel.py").read_text(encoding="utf-8")
         self.assertNotIn("sync_from_ntp", src)
 
 
@@ -480,7 +480,7 @@ class SettingsTest(unittest.TestCase):
             sys.modules["time"] = saved
 
     def test_settings_no_longer_calls_ntp_inline(self):
-        src = (ROOT / "apps/settings/src/app.py").read_text()
+        src = (ROOT / "apps/settings/src/app.py").read_text(encoding="utf-8")
         self.assertNotIn("sync_from_ntp", src)
 
 
@@ -671,7 +671,7 @@ class AutoFetchTest(unittest.TestCase):
         store._prune_icons = store._migrate_legacy = lambda: None
         store._exists = lambda p: False
         store._apps, store._featured = [], []
-        index = json.loads((ROOT / "apps_market/index.json").read_text())
+        index = json.loads((ROOT / "apps_market/index.json").read_text(encoding="utf-8"))
         body = json.dumps(index).encode()
         store.wifi_up = lambda: False
         self.assertEqual(store.fetch_index(), (None, "offline"))
@@ -835,7 +835,7 @@ class WeatherTest(unittest.TestCase):
         self._until(lambda: self.fetches == 1)
 
     def test_no_urequests(self):
-        src = (ROOT / "apps_market/weather/src/app.py").read_text()
+        src = (ROOT / "apps_market/weather/src/app.py").read_text(encoding="utf-8")
         self.assertNotIn("urequests", src)
 
 

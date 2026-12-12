@@ -2,7 +2,7 @@ export const runtime = 'edge'
 
 import { NextResponse } from 'next/server'
 
-const ELIXPO_AUTH_URL = 'https://accounts.elixpo.com'
+import { ELIXPO_AUTH_URL } from '@/lib/serverAuth'
 
 // Deduplicate: track codes already exchanged to prevent double-spend
 // Stores the resulting redirect URL so duplicate requests get the same outcome

@@ -65,7 +65,7 @@ export default function ConfigurationPage() {
   "context_tokens": 12800,
   "context_budget_tokens": 256000,
   "git_branch": "main",
-  "version": "1.6.0"
+  "version": "1.7.1"
 }`}</Code>
     <p><code>session_id</code> and <code>git_branch</code> are <code>null</code> when not known. The first line of stdout is shown. Colour codes (SGR) are kept; every other control character or escape sequence is removed, and the line is cut to the terminal width.</p>
     <p>The command never holds up the terminal. It runs in the background and is stopped after 500 ms. Crumb keeps the last output and runs the command again when a request ends, when you change folder, and otherwise at most every 3 seconds. If the command fails, times out or prints nothing, the default footer comes back without an error. The status line shows in the full-screen view only.</p>

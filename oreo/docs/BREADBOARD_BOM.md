@@ -1,6 +1,6 @@
 # Falera Badge — Breadboard Phase BOM
 
-Goal: validate the full feature set (display, touch, buttons, IR TX/RX, corner LEDs, battery monitor stub) on solderless breadboard before committing to PCB.
+Goal: validate the full feature set (display, buttons, IMU, IR TX/RX, microSD, sound, battery monitor stub) on solderless breadboard before committing to PCB. GPIO numbers follow [`oreoWare/pins.py`](../oreoWare/pins.py); the full table is in [`HARDWARE.md`](HARDWARE.md#pinout).
 
 **Scope:** breadboard prototype only. USB power comes from the ESP32-S3 DevKit's USB-C — no charger, no buck regulator, no LiPo on this phase. Those move to PCB.
 
@@ -36,7 +36,7 @@ Day-to-day use of both ports (REPL, copying files, deploying, flashing) is in [`
 
 | # | Part | Qty | Notes |
 |---|---|---:|---|
-| 2.1 | [**SmartElex 2.0" IPS TFT LCD (LHS200KP-IF05)**](https://robu.in/product/smartelex-2-inch-ips-tft-lcd-module) — ST7789P3, 240×320, 4-wire SPI, no touch | 1 | Same controller family as the Tufty. Sharper than 2.4" (denser pixels), slimmer form factor, simpler wiring (no shared touch bus). Backlight: 3× white LEDs onboard, single PWM pin. **Power: VCC to DevKit 5V** (onboard AMS1117 LDO drops to 3.3V for the panel) — see [docs/lcd.md](docs/lcd.md) for the full pin map. [Module datasheet (Robu)](https://robu-prod-media.s3.ap-south-1.amazonaws.com/uploads/2026/03/SmartElex-2-inch-IPS-TFT-LCD-module.pdf) |
+| 2.1 | [**SmartElex 2.0" IPS TFT LCD (LHS200KP-IF05)**](https://robu.in/product/smartelex-2-inch-ips-tft-lcd-module) — ST7789P3, 240×320, 4-wire SPI, no touch | 1 | Same controller family as the Tufty. Sharper than 2.4" (denser pixels), slimmer form factor, simpler wiring (no shared touch bus). Backlight: 3× white LEDs onboard, single PWM pin. **Power: VCC to DevKit 5V** (onboard AMS1117 LDO drops to 3.3V for the panel) — see [lcd.md](lcd.md) for the full pin map. [Module datasheet (Robu)](https://robu-prod-media.s3.ap-south-1.amazonaws.com/uploads/2026/03/SmartElex-2-inch-IPS-TFT-LCD-module.pdf) |
 | 2.2 | Female-to-male Dupont jumpers, 20cm | 1 bundle (10pc) | Connecting display module to breadboard. |
 
 **Display pinout reference (SmartElex 2.0" ST7789P3 — module silkscreen names):**
@@ -46,9 +46,9 @@ VCC  GND  EN   DC   SCL  SDA  CS   RST  TE
 5V   GND  G17  G15  G12  G11  G14  G16  —
 ```
 
-7 wires from the display connected, 2 skipped (TE = optional vsync, MISO = panel is write-only). Authoritative reference: [docs/lcd.md](docs/lcd.md).
+7 wires from the display connected, 2 skipped (TE = optional vsync, MISO = panel is write-only). Authoritative reference: [lcd.md](lcd.md).
 
-**GPIO freed by dropping touch:** GPIO18 and GPIO21 are now unassigned — reserved for future expansion or exposed on the dev breakout header for hackability.
+**No touch on the breadboard:** touch pads are not fitted. GPIO18 is now the IR receiver and GPIO21 the I²S word clock.
 
 ---
 
@@ -61,6 +61,10 @@ VCC  GND  EN   DC   SCL  SDA  CS   RST  TE
 
 Wiring: each button connects GPIO ↔ GND, with internal pull-up enabled in software. Pressed = LOW.
 
+| HOME | A | B | C | UP | DOWN | LEFT | RIGHT |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| GPIO9 | GPIO10 | GPIO13 | GPIO8 | GPIO4 | GPIO5 | GPIO6 | GPIO7 |
+
 ---
 
 ## 4. IR Subsystem
@@ -69,7 +73,7 @@ Wiring: each button connects GPIO ↔ GND, with internal pull-up enabled in soft
 
 | # | Part | Qty | Notes |
 |---|---|---:|---|
-| 4.1.1 | TSOP38238 (or TSOP4838) | 1 | 38 kHz demodulating IR receiver. 3-pin: OUT, GND, VS. Output idles HIGH, pulses LOW on burst — directly readable on a GPIO. |
+| 4.1.1 | TSOP38238 (or TSOP4838) | 1 | 38 kHz demodulating IR receiver. 3-pin: OUT, GND, VS. Output idles HIGH, pulses LOW on burst — directly readable on a GPIO. OUT → GPIO18. |
 | 4.1.2 | 100µF electrolytic cap | 1 | Across VS–GND of the TSOP, datasheet-recommended decoupling to suppress supply noise that causes false detections. **This is the small part everyone forgets.** |
 | 4.1.3 | 100Ω resistor | 1 | Series on TSOP VS pin (datasheet RC filter with the 100µF). |
 
@@ -80,20 +84,27 @@ Wiring: each button connects GPIO ↔ GND, with internal pull-up enabled in soft
 | 4.2.1 | TSAL6400 IR LED, 940nm | 2 | Buy spares — they're the same body as visible LEDs and easy to mix up. |
 | 4.2.2 | 2N2222 NPN transistor (TO-92) | 1 | Or 2N3904 / BC547 — any small-signal NPN. |
 | 4.2.3 | 100Ω ¼W resistor | 1 | IR LED current limit (~30mA peak through 2N2222 from 3V3). |
-| 4.2.4 | 4.7kΩ ¼W resistor | 1 | Base resistor for 2N2222 from GPIO48. |
+| 4.2.4 | 4.7kΩ ¼W resistor | 1 | Base resistor for 2N2222 from GPIO2. |
 
-Wiring: GPIO48 → 4.7k → base; emitter → GND; collector → IR LED cathode; LED anode → 100Ω → 3V3.
+Wiring: GPIO2 → 4.7k → base; emitter → GND; collector → IR LED cathode; LED anode → 100Ω → 3V3.
 
 ---
 
-## 5. Corner Backlight LEDs
+## 5. IMU, microSD and Sound
 
 | # | Part | Qty | Notes |
 |---|---|---:|---|
-| 5.1 | 5mm white LEDs | 4 | Through-hole for breadboard. Replace with 0603 SMD on PCB. |
-| 5.2 | 470Ω ¼W resistors | 4 | One per LED, sized for ~5mA from 3V3 PWM. |
+| 5.1 | MPU-6050 breakout (GY-521) | 1 | Tilt input, I²C address 0x68. |
+| 5.2 | 3.3 V microSD breakout | 1 | **No level shifter**: the blue 5 V SPI modules cannot do SDMMC. |
+| 5.3 | 10kΩ ¼W resistors | 2 | Pull-ups on CMD and D0 to 3V3. Skip if the breakout has them. |
+| 5.4 | MAX98357A I²S amplifier breakout | 1 | |
+| 5.5 | Small speaker, 4 Ω or 8 Ω | 1 | Connects to the amplifier's output. |
 
-Driven by GPIO38–41 via LEDC PWM. One resistor + LED per GPIO, cathode → GND.
+Wiring:
+
+- **IMU:** VCC → 3V3; SDA → GPIO42; SCL → GPIO47; INT → GPIO3. Mount it flat, with its +Y axis pointing to the top of the screen.
+- **microSD:** VCC → 3V3; CLK → GPIO38; CMD → GPIO39; D0 → GPIO40.
+- **Amplifier:** VIN → 5V; SD → VIN; GAIN left floating; BCLK → GPIO41; LRC → GPIO21; DIN → GPIO46. GPIO46 is a boot-strapping pin, so add no pull-up on DIN.
 
 ---
 
@@ -101,9 +112,9 @@ Driven by GPIO38–41 via LEDC PWM. One resistor + LED per GPIO, cathode → GND
 
 | # | Part | Qty | Notes |
 |---|---|---:|---|
-| 6.1 | 100kΩ 1% resistors | 2 | Voltage divider — simulates VBAT input. |
+| 6.1 | 100kΩ 1% resistors | 2 | Voltage divider — simulates VBAT input. Midpoint → GPIO1. |
 | 6.2 | 100nF ceramic cap | 1 | ADC filter. |
-| 6.3 | 10kΩ trimmer pot (optional) | 1 | Lets you sweep "fake VBAT" 0–3.3V into ADC1_CH0 to test the battery indicator code without a real LiPo. |
+| 6.3 | 10kΩ trimmer pot (optional) | 1 | Lets you sweep "fake VBAT" 0–3.3V into ADC1_CH0 (GPIO1) to test the battery indicator code without a real LiPo. |
 
 ---
 
@@ -111,8 +122,8 @@ Driven by GPIO38–41 via LEDC PWM. One resistor + LED per GPIO, cathode → GND
 
 | # | Part | Qty | Notes |
 |---|---|---:|---|
-| 7.1 | Full-size 830-tie breadboard | 1 | A half-size will not fit DevKit + display + 8 buttons + IR + 4 LEDs. Get the full one. |
-| 7.2 | (Optional) Second half-size breadboard | 1 | Useful for offloading IR + LEDs to a side rail. |
+| 7.1 | Full-size 830-tie breadboard | 1 | A half-size will not fit DevKit + display + 8 buttons + IR + the breakout boards. Get the full one. |
+| 7.2 | (Optional) Second half-size breadboard | 1 | Useful for offloading IR and the breakout boards to a side rail. |
 | 7.3 | Male-to-male jumper wire kit, assorted lengths | 1 kit (~140pc) | The cheap rainbow ribbon kit. |
 | 7.4 | Male-to-female jumper wires, 20cm | 20 | For connecting display module pins. |
 | 7.5 | Female-to-female jumper wires | 10 | Backup for awkward connections. |
@@ -139,8 +150,8 @@ For ordering — easy to miss when scattered across sections:
 | Value | Qty | Use |
 |---|---:|---|
 | 100Ω ¼W | 2 | TSOP filter (4.1.3), IR LED current limit (4.2.3) |
-| 470Ω ¼W | 4 | Corner LED current limit (5.2) |
 | 4.7kΩ ¼W | 1 | IR TX base resistor (4.2.4) |
+| 10kΩ ¼W | 2 | microSD pull-ups (5.3), if the breakout has none |
 | 10kΩ ¼W | 8 (optional) | Button pull-ups (3.2) — only if internal pull-ups fail |
 | 100kΩ 1% | 2 | VBAT divider stub (6.1) |
 | 100nF ceramic | 1 | ADC filter (6.2) |
@@ -169,11 +180,11 @@ The DevKit's onboard 3V3 LDO + USB-C is enough to validate every other subsystem
 ## 11. Pre-Flight Checklist Before Powering On
 
 - [ ] All 8 buttons one-leg-to-GND, other-leg-to-GPIO (verify with multimeter continuity)
-- [ ] Display VCC to **3V3, NOT 5V** (some modules are 5V-tolerant, ours is 3V3 native — don't gamble)
+- [ ] Display VCC to **5V** (see [lcd.md](lcd.md)); the signal pins stay at 3.3 V
 - [ ] Display GND tied to DevKit GND (common ground is the #1 cause of "screen is black")
 - [ ] IR LED orientation correct (long lead = anode = toward 3V3 side)
 - [ ] TSOP38238 orientation correct (check datasheet — pin 1 is OUT, easy to flip)
-- [ ] Corner LED polarity correct
+- [ ] microSD breakout on **3V3**, amplifier VIN on **5V**
 - [ ] No 3V3↔GND shorts (multimeter resistance check before plugging in USB)
 - [ ] DevKit BOOT/EN buttons accessible (don't bury the DevKit under wires)
 

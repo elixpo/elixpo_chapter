@@ -25,7 +25,7 @@ def load(relative_path, name):
 store = load("oreoOS/store.py", "oreo_store_under_test")
 store_io = load("oreoOS/store_io.py", "oreo_store_io_under_test")
 indexer = load("tools/build_store_index.py", "oreo_store_index_under_test")
-INDEX = json.loads((ROOT / "apps_market" / "index.json").read_text())
+INDEX = json.loads((ROOT / "apps_market" / "index.json").read_text(encoding="utf-8"))
 
 
 class CatalogueTest(unittest.TestCase):
@@ -171,11 +171,11 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(store.app_state(entry), store.OPEN)
 
         # The app's own saves survive an update.
-        with open("apps/racer/hi.txt", "w") as f:
+        with open("apps/racer/hi.txt", "w", encoding="utf-8") as f:
             f.write("42")
         ok, msg = store.install("racer")
         self.assertTrue(ok, msg)
-        with open("apps/racer/hi.txt") as f:
+        with open("apps/racer/hi.txt", encoding="utf-8") as f:
             self.assertEqual(f.read(), "42")
 
         entry["version"] = "0.3"

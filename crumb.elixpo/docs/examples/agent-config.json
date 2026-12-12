@@ -35,10 +35,10 @@
       "base_url": "https://gen.pollinations.ai/v1",
       "credential": { "source": "keyring", "service": "crumb.elixpo", "account": "pollinations-api-key" },
       "models": [
-        { "id": "nova-fast", "input": ["text"], "tool_calling": true, "context_window": 128000, "max_output_tokens": 8192 },
-        { "id": "nova", "input": ["text", "image"], "tool_calling": true, "context_window": 1048576, "max_output_tokens": 8192 },
-        { "id": "qwen-coder", "input": ["text"], "tool_calling": true, "context_window": 262144, "max_output_tokens": 8192 },
-        { "id": "Circuit-Overtime/OreoLook", "input": ["text", "image"], "tool_calling": true, "context_window": 256000, "max_output_tokens": 8192, "reasoning_efforts": { "low": "low", "medium": "medium", "high": "high" }, "compatibility": { "flags": { "reasoning_effort": true } } },
+        { "id": "openai/gpt-5.4-nano", "input": ["text", "image"], "tool_calling": true, "context_window": 400000, "max_output_tokens": 8192 },
+        { "id": "openai/gpt-5.3-codex", "input": ["text", "image"], "tool_calling": true, "context_window": 400000, "max_output_tokens": 8192 },
+        { "id": "openai/gpt-6-luna", "input": ["text", "image"], "tool_calling": true, "context_window": 1050000, "max_output_tokens": 8192 },
+        { "id": "openai/gpt-6.1-sol", "input": ["text", "image"], "tool_calling": true, "context_window": 1050000, "max_output_tokens": 8192 },
         { "id": "perplexity", "input": ["text"], "context_window": 200000, "max_output_tokens": 8192 },
         { "id": "flux", "input": ["image"] },
         { "id": "klein", "input": ["image"] },
@@ -52,10 +52,10 @@
   },
   "models": {
     "text": [
-      { "provider": "pollinations", "model": "nova-fast", "effort": null },
-      { "provider": "pollinations", "model": "nova", "effort": null },
-      { "provider": "pollinations", "model": "qwen-coder", "effort": null },
-      { "provider": "pollinations", "model": "Circuit-Overtime/OreoLook", "effort": null }
+      { "provider": "pollinations", "model": "openai/gpt-5.4-nano", "effort": null },
+      { "provider": "pollinations", "model": "openai/gpt-6-luna", "effort": null },
+      { "provider": "pollinations", "model": "openai/gpt-5.3-codex", "effort": null },
+      { "provider": "pollinations", "model": "openai/gpt-6.1-sol", "effort": null }
     ],
     "web_search": [
       { "provider": "pollinations", "model": "perplexity", "effort": null }

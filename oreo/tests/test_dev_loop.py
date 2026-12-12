@@ -133,15 +133,15 @@ class FakeButtons:
 def _app_tree(root, name, body="X = 1\n", app_name=None):
     d = Path(root) / name
     (d / "src").mkdir(parents=True)
-    (d / "__init__.py").write_text("")
-    (d / "src" / "__init__.py").write_text("")
+    (d / "__init__.py").write_text("", encoding="utf-8")
+    (d / "src" / "__init__.py").write_text("", encoding="utf-8")
     (d / "src" / "app.py").write_text(
         "class App:\n    name = %r\n%s" % (app_name or name,
                                          "".join("    " + l + "\n"
-                                                 for l in body.splitlines())))
-    (d / "main.py").write_text("from .src.app import App\n")
+                                                 for l in body.splitlines())), encoding="utf-8")
+    (d / "main.py").write_text("from .src.app import App\n", encoding="utf-8")
     (d / "manifest.json").write_text(
-        '{"name": "%s", "type": "app", "author": "me"}' % (app_name or name))
+        '{"name": "%s", "type": "app", "author": "me"}' % (app_name or name), encoding="utf-8")
     return d
 
 
@@ -152,7 +152,7 @@ class LauncherTest(_Stubbed):
         self.apps = self.tmp + "/apps"
         self.remote = self.tmp + "/remote/apps"
         os.makedirs(self.apps)
-        Path(self.apps, "__init__.py").write_text("")
+        Path(self.apps, "__init__.py").write_text("", encoding="utf-8")
         self.l.APPS_DIR = self.apps
         self.l.REMOTE_APPS = self.remote
         # A private `apps` package pointing at the temp folder; the patch
@@ -225,7 +225,7 @@ class LauncherTest(_Stubbed):
         # this.)
         (d / "src" / "app.py").write_text(
             "class App:\n    name = 'demo'\n\n    def v(self):\n"
-            "        return 2   # pushed\n")
+            "        return 2   # pushed\n", encoding="utf-8")
         # Still loaded: the old code (what the badge did before).
         self.assertEqual(self.l.load_app("demo").v(), 1)
         self.l.release_app("demo", app)
@@ -254,7 +254,7 @@ class LauncherTest(_Stubbed):
         _app_tree(self.remote, "fresh")
         half = Path(self.remote, "half")          # no main.py: ignored
         half.mkdir()
-        (half / "manifest.json").write_text('{"name": "Half"}')
+        (half / "manifest.json").write_text('{"name": "Half"}', encoding="utf-8")
         apps = {a["dir"]: a for a in self.l.list_apps()}
         self.assertEqual(sorted(apps), ["demo", "fresh", "other"])
         self.assertEqual(apps["demo"]["name"], "Dev Demo")
@@ -274,7 +274,7 @@ class LauncherTest(_Stubbed):
     def test_failed_remote_import_restores_the_package_path(self):
         os.makedirs(self.remote)
         d = _app_tree(self.remote, "bad")
-        (d / "src" / "app.py").write_text("def broken(:\n")
+        (d / "src" / "app.py").write_text("def broken(:\n", encoding="utf-8")
         with self.assertRaises(SyntaxError):
             self.l.load_app("bad")
         self.assertEqual(self.apps_pkg.__path__, [self.apps])
@@ -288,7 +288,7 @@ class LauncherTest(_Stubbed):
         os.makedirs(self.remote)
         _app_tree(self.remote, "demo", app_name="Dev Demo")
         bad = _app_tree(self.remote, "bad")
-        (bad / "src" / "app.py").write_text("def broken(:\n")
+        (bad / "src" / "app.py").write_text("def broken(:\n", encoding="utf-8")
         seen = []
         real = __import__
 

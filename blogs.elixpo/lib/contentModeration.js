@@ -1,6 +1,9 @@
 const MODERATION_ENDPOINT = 'https://gen.pollinations.ai/v1/chat/completions';
 const MODERATION_MODEL = 'qwen-safety';
 const MODERATION_TIMEOUT_MS = 12000;
+// Caps keep one post's cost bounded: long posts are judged on their opening.
+export const MODERATION_MAX_TEXT_CHARS = 12000;
+export const MODERATION_MAX_IMAGES = 4;
 
 const SYSTEM_PROMPT = `Assess the submitted blog content and images for safety on a scale from 0 to 10.
 Score 8-10 for safe content, 5-7.9 for sensitive or borderline content, 3-4.9 for mature or high-risk content, and 0-2.9 for content that must not be published.
@@ -123,8 +126,8 @@ export async function moderateBlogContent({
     `Subtitle: ${subtitle}`,
     'Article:',
     extractModerationText(content),
-  ].join('\n');
-  const images = extractModerationImages(content, coverUrl);
+  ].join('\n').slice(0, MODERATION_MAX_TEXT_CHARS);
+  const images = extractModerationImages(content, coverUrl).slice(0, MODERATION_MAX_IMAGES);
   const userContent = [{ type: 'text', text }];
   for (const url of images) {
     userContent.push({ type: 'image_url', image_url: { url } });

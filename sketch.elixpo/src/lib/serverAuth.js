@@ -1,4 +1,4 @@
-const ELIXPO_AUTH_URL = process.env.ELIXPO_AUTH_URL || 'https://accounts.elixpo.com'
+export const ELIXPO_AUTH_URL = process.env.ELIXPO_AUTH_URL || 'https://accounts.elixpo.com'
 
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60
 const REFRESH_MAX_AGE = 30 * 24 * 60 * 60
