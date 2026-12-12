@@ -1,0 +1,9 @@
+{
+  "sourceRepository": "https://github.com/elixpo/elixpo",
+  "sourcePaths": [
+    "content/packages.json",
+    "content/schemas/packages.schema.json"
+  ],
+  "sourceCommit": "8bd1266f54c5490fe981828ed3d3e10bb207618a",
+  "sourceCommittedAt": "2026-12-11T18:06:02Z"
+}
