@@ -8,12 +8,14 @@
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use crumb_agent::{CancellationToken, HookCommand, HookSettings, TurnStatus};
 use crumb_harness::ToolHooks;
 use serde_json::{Value, json};
+
+use crate::shell_command::shell_command;
 
 /// Text taken from a hook's stderr is capped at this many bytes.
 const MAX_HOOK_TEXT: usize = 2 * 1024;
@@ -146,13 +148,7 @@ fn run_hook(
     payload: &Value,
     cancellation: &CancellationToken,
 ) -> HookOutcome {
-    let (shell, flag) = if cfg!(windows) {
-        ("cmd", "/C")
-    } else {
-        ("sh", "-c")
-    };
-    let Ok(mut child) = Command::new(shell)
-        .args([flag, &hook.command])
+    let Ok(mut child) = shell_command(&hook.command)
         .current_dir(workspace)
         .env("CRUMB_HOOK_EVENT", event)
         .env("CRUMB_WORKSPACE", workspace)
@@ -317,6 +313,127 @@ mod tests {
             &std::fs::read(root.path().join("stop.json")).expect("event written"),
         )
         .expect("json");
+        assert_eq!(event["event"], "on_stop");
+        assert_eq!(event["status"], "complete");
+    }
+}
+
+// Fixtures avoid double quotes: `Command` escapes them in a way `cmd` does not
+// understand.
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    /// Runs for about five seconds, like `sleep 5`.
+    const SLOW: &str = "ping -n 6 127.0.0.1 >nul";
+    /// Copies stdin to a file, like `cat`: every line matches `x*`.
+    const SAVE_STDIN: &str = "findstr x*";
+
+    fn hook(command: &str, tools: &[&str]) -> HookCommand {
+        HookCommand {
+            command: command.to_owned(),
+            tools: tools.iter().map(|tool| (*tool).to_owned()).collect(),
+            timeout_secs: 5,
+        }
+    }
+
+    fn hooks(settings: HookSettings) -> (tempfile::TempDir, CommandHooks) {
+        let root = tempfile::tempdir().expect("tempdir");
+        let hooks = CommandHooks::new(settings, root.path().to_path_buf());
+        (root, hooks)
+    }
+
+    fn saved_event(root: &tempfile::TempDir, name: &str) -> Value {
+        serde_json::from_slice(&std::fs::read(root.path().join(name)).expect("event written"))
+            .expect("json")
+    }
+
+    #[test]
+    fn exit_two_blocks_with_stderr_as_the_reason() {
+        let (_root, hooks) = hooks(HookSettings {
+            pre_tool: vec![hook("echo no rm -rf>&2 & exit 2", &["run_shell"])],
+            ..HookSettings::default()
+        });
+        let token = CancellationToken::default();
+
+        assert_eq!(
+            hooks.before_tool("run_shell", &json!({"command":"rm -rf /"}), &token),
+            Some("no rm -rf".to_owned())
+        );
+        assert_eq!(hooks.before_tool("read_file", &json!({}), &token), None);
+    }
+
+    #[test]
+    fn the_hook_receives_the_event_on_stdin() {
+        let (root, hooks) = hooks(HookSettings {
+            pre_tool: vec![hook(&format!("{SAVE_STDIN} > event.json"), &[])],
+            ..HookSettings::default()
+        });
+
+        let blocked = hooks.before_tool(
+            "edit_file",
+            &json!({"path":"src/lib.rs"}),
+            &CancellationToken::default(),
+        );
+
+        assert_eq!(blocked, None);
+        let event = saved_event(&root, "event.json");
+        assert_eq!(event["event"], "pre_tool");
+        assert_eq!(event["tool"], "edit_file");
+        assert_eq!(event["arguments"]["path"], "src/lib.rs");
+    }
+
+    #[test]
+    fn other_failures_and_timeouts_do_not_block() {
+        let (_root, hooks) = hooks(HookSettings {
+            pre_tool: vec![
+                hook("exit 1", &[]),
+                HookCommand {
+                    timeout_secs: 1,
+                    ..hook(&format!("{SLOW} & exit 2"), &[])
+                },
+            ],
+            ..HookSettings::default()
+        });
+        let started = Instant::now();
+
+        assert_eq!(
+            hooks.before_tool("edit_file", &json!({}), &CancellationToken::default()),
+            None
+        );
+        assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn post_tool_notes_are_collected_from_every_signalling_hook() {
+        let (_root, hooks) = hooks(HookSettings {
+            post_tool: vec![
+                hook("echo formatted 1 file>&2 & exit 2", &["edit_file"]),
+                hook("exit 0", &[]),
+                hook("echo lint: ok>&2 & exit 2", &["*"]),
+            ],
+            ..HookSettings::default()
+        });
+
+        assert_eq!(
+            hooks.after_tool("edit_file", &json!({}), &CancellationToken::default()),
+            Some("formatted 1 file\nlint: ok".to_owned())
+        );
+    }
+
+    #[test]
+    fn stop_hooks_get_the_turn_status() {
+        let (root, hooks) = hooks(HookSettings {
+            on_stop: vec![hook(
+                &format!("{SAVE_STDIN} > stop.json"),
+                &["ignored_for_stop"],
+            )],
+            ..HookSettings::default()
+        });
+
+        hooks.turn_finished(TurnStatus::Complete);
+
+        let event = saved_event(&root, "stop.json");
         assert_eq!(event["event"], "on_stop");
         assert_eq!(event["status"], "complete");
     }

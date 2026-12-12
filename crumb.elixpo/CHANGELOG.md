@@ -3,6 +3,80 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.6.0 - 2026-12-11
+
+### Agent
+
+- `/init` asks the agent to write or improve a starter `AGENTS.md`: build,
+  test and lint commands, layout, conventions and gotchas. It merges an
+  existing `CLAUDE.md`, `.cursorrules` or Copilot instructions file, takes an
+  optional focus (`/init focus on the Rust crates`), and writes through the
+  normal approvals.
+- Custom slash commands: Markdown prompt templates in `.crumb/commands/`
+  (project) or `~/.crumb/commands/` (user) become `/name` and `/folder:name`
+  commands, with `description` and `argument-hint` frontmatter and
+  `$ARGUMENTS` / `$1`–`$9` substitution. Built-in commands always win, and
+  nothing in a command file is ever executed.
+- Custom sub-agent types: define helpers in `.crumb/agents/*.md` or
+  `~/.crumb/agents/*.md` with a description, an optional tool allowlist and an
+  optional model. The agent can pick them when it starts helpers, and
+  `/agents defined` lists them. The allowlist can only remove tools, never add
+  them.
+- Shift+Tab cycles the session's permission mode: `default`, `accept-edits`
+  (workspace file edits run without asking) and `plan` (read-only research;
+  writes and commands are refused). The footer shows the active mode, and
+  `/permissions session <mode>` sets it directly. Only you can change it, never
+  the model.
+- `/rewind`, or Esc twice on an empty input box, picks an earlier message and
+  restores the conversation, the files Crumb's write tools changed since then,
+  or both. Checkpoints are kept per turn in the session folder (owner-only).
+  Secrets, binaries and files over 1 MB are not copied, and a file you changed
+  after the agent edited it is never overwritten. Changes made by shell
+  commands are not tracked.
+- New `github_write` tool: the agent can open pull requests, comment on issues
+  and PRs, reply to review comments and add labels with your existing GitHub
+  sign-in. Every call asks for your approval, even in full-access mode, and
+  shows the exact repository, target and text first.
+
+### Composer
+
+- The empty input box now suggests a likely next reply: why a failed command
+  failed, the project's test command after the agent edits files, `yes, go
+  ahead` when the agent asks to continue, or the command you usually run next.
+  Tab fills it in and Enter sends it. It uses local rules only, with no model
+  call; `CRUMB_SUGGESTIONS=off` turns it off.
+- `CRUMB_SUGGESTIONS=model` adds a model-written suggestion when the local
+  rules have none: one small background request after a turn (redacted,
+  about 24 output tokens, 4 s timeout). `/cost` lists its tokens.
+- Tab now also accepts grey history suggestions while typing, before falling
+  back to the completion menu.
+- Optional Vim editing: `/vim` toggles it (`/vim on` and `/vim off` also
+  work). It is saved in `~/.crumb/settings.json`, and the input box shows
+  INSERT, NORMAL or VISUAL. Crumb's own shortcuts keep working in insert mode.
+  Emacs stays the default.
+- A footer status line of your own: set `status_line.command` in
+  `.crumb/agent.json` and Crumb shows the first line of its output, colours
+  included, in place of the context meter. The command gets a JSON
+  description of the session on stdin and runs in the background with a
+  500 ms timeout; on any failure the default footer comes back. Fullscreen
+  mode only.
+
+### Editors
+
+- File edits now show as diffs in the editor over ACP, both before approval
+  and once done. Files over 256 KB, binaries and secret files send only their
+  location. Permission requests offer "Always allow" where Crumb's own
+  terminal would.
+
+### Fixes
+
+- MCP servers over HTTP: cancelling a turn now stops in-flight requests, and a
+  request that times out closes its connection.
+- On Windows, hook commands, `checks.command` and the status line command now
+  keep their quotes, so quoted program paths and arguments work.
+- Shell completions now offer `exec`, `skill`, `acp`, `--help` and
+  `--version`.
+
 ## 1.5.5 - 2026-12-01
 
 1.5.4 was prepared but never published; its changes ship here.

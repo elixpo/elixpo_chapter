@@ -593,10 +593,17 @@ impl Renderer {
     ) -> String {
         let text = items
             .iter()
-            .map(|(_, text)| text.as_str())
+            .map(|(item, text)| match item {
+                // The user's own colours show undimmed; the rest stays dim.
+                FooterItem::StatusLine if self.settings.color => {
+                    format!("\x1b[0m{text}\x1b[0;2m")
+                }
+                FooterItem::StatusLine => strip_sgr(text),
+                _ => text.clone(),
+            })
             .collect::<Vec<_>>()
             .join(FOOTER_SEPARATOR);
-        let text = fit_terminal_text(&text, usize::from(terminal_width.saturating_sub(2)));
+        let text = fit_styled_text(&text, usize::from(terminal_width.saturating_sub(2)));
         self.paint(&format!("  {text}"), "2")
     }
 
@@ -605,7 +612,10 @@ impl Renderer {
     #[must_use]
     pub fn footer_tip(&self, item: FooterItem, value: &str, terminal_width: u16) -> String {
         let (title, body) = item.help();
-        let value = value.strip_prefix(title).map_or(value, str::trim_start);
+        let value = strip_sgr(value);
+        let value = value
+            .strip_prefix(title)
+            .map_or(value.as_str(), str::trim_start);
         let width = usize::from(terminal_width.saturating_sub(4).clamp(24, 76));
         let inner = width.saturating_sub(4);
         let row = |text: &str| format!("│ {:<inner$} │", fit_terminal_text(text, inner));
@@ -1320,6 +1330,36 @@ impl Renderer {
         )
     }
 
+    /// Renders a one-shot approval for an action other people will see. The
+    /// preview (what will be posted, and where) is shown in full, and no
+    /// persistent tool or permission-mode elevation is offered.
+    #[must_use]
+    pub fn outward_approval_prompt(&self, name: &str, digest: &str, preview: &str) -> String {
+        let short_digest = digest.get(..12).unwrap_or(digest);
+        if self.settings.output == OutputMode::ScreenReader {
+            return format!(
+                "Approval required for {name}, which posts publicly as you, request {short_digest}. {preview}. Enter or y allows this once; n or escape denies."
+            );
+        }
+        let mut prompt = format!(
+            "  {}  {}\n  {} {}",
+            self.paint("[ CRUMB ]", "38;2;255;255;204;48;5;53;1"),
+            self.paint("Post this as you?", "33;1"),
+            self.paint("╰──▶", "33;1"),
+            self.paint(name, "1"),
+        );
+        for line in preview.lines() {
+            let _ = write!(prompt, "\n     {}", self.paint(line, "36;1"));
+        }
+        let _ = write!(
+            prompt,
+            "\n     {}\n     {}",
+            self.paint(&format!("always asks · request {short_digest}"), "2"),
+            self.paint("Enter/y once · n/Esc deny", "2"),
+        );
+        prompt
+    }
+
     /// Renders a one-shot peer-exchange approval without offering persistent
     /// tool or permission-mode elevation.
     #[must_use]
@@ -1552,6 +1592,9 @@ pub enum FooterItem {
     Pack,
     Mode,
     Effort,
+    /// Output of the user's `status_line.command`, shown in place of the
+    /// context meter.
+    StatusLine,
 }
 
 impl FooterItem {
@@ -1578,6 +1621,10 @@ impl FooterItem {
             Self::Effort => (
                 "Reasoning effort",
                 "How hard the model thinks before answering. Change it with /effort use light, medium, high, extra high, or default.",
+            ),
+            Self::StatusLine => (
+                "Status line",
+                "The first line printed by your status_line.command in .crumb/agent.json. It replaces the context meter; remove the setting to bring the meter back.",
             ),
         }
     }
@@ -1631,13 +1678,177 @@ pub fn footer_item_at(items: &[(FooterItem, String)], column: u16) -> Option<(Fo
     // The rendered footer starts with a two-column gutter.
     let mut start = 2;
     for (item, text) in items {
-        let end = start + text.chars().count();
+        let end = start + visible_width(text);
         if (start..end).contains(&column) {
             return Some((*item, text.as_str()));
         }
         start = end + FOOTER_SEPARATOR.chars().count();
     }
     None
+}
+
+/// Shows a sanitised status line in place of the context meter, or leaves
+/// the default footer untouched when there is none.
+pub fn apply_status_line(items: &mut [(FooterItem, String)], status: Option<&str>) {
+    let Some(status) = status.filter(|status| !strip_sgr(status).trim().is_empty()) else {
+        return;
+    };
+    if let Some(slot) = items
+        .iter_mut()
+        .find(|(item, _)| *item == FooterItem::Context)
+    {
+        *slot = (FooterItem::StatusLine, status.to_owned());
+    }
+}
+
+/// One piece of terminal text: a visible character or a colour (SGR) code.
+enum StyledPiece {
+    Char(char),
+    Sgr(String),
+}
+
+/// Splits `text` into visible characters and SGR colour codes, dropping every
+/// other escape sequence, control character, and bidirectional override.
+fn styled_pieces(text: &str) -> Vec<StyledPiece> {
+    let mut pieces = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(character) = chars.next() {
+        match character {
+            '\u{1b}' => match chars.next() {
+                Some('[') => {
+                    let mut params = String::new();
+                    let mut last = None;
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            last = Some(next);
+                            break;
+                        }
+                        params.push(next);
+                    }
+                    let colour = last == Some('m')
+                        && params
+                            .chars()
+                            .all(|c| c.is_ascii_digit() || matches!(c, ';' | ':'));
+                    if colour {
+                        pieces.push(StyledPiece::Sgr(format!("\x1b[{params}m")));
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => skip_escape_string(&mut chars),
+                _ => {}
+            },
+            '\u{90}' | '\u{98}' | '\u{9d}'..='\u{9f}' => skip_escape_string(&mut chars),
+            '\u{9b}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\t' => pieces.push(StyledPiece::Char(' ')),
+            _ if is_peer_control(character) || is_bidi_control(character) => {}
+            _ => pieces.push(StyledPiece::Char(character)),
+        }
+    }
+    pieces
+}
+
+/// Skips an OSC, DCS, or similar string up to its BEL or ST terminator.
+fn skip_escape_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    while let Some(next) = chars.next() {
+        match next {
+            '\u{7}' | '\u{9c}' => return,
+            '\u{1b}' if chars.peek() == Some(&'\\') => {
+                chars.next();
+                return;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Makes a status-line command's output safe for the footer: the first line
+/// only, colour (SGR) codes kept, every other control or escape sequence
+/// removed, and at most `width` visible characters. Returns `None` when
+/// nothing visible is left.
+#[must_use]
+pub fn sanitize_status_line(output: &str, width: usize) -> Option<String> {
+    let line = output.lines().next().unwrap_or_default();
+    let mut pieces = styled_pieces(line);
+    while let Some(index) = pieces
+        .iter()
+        .rposition(|piece| matches!(piece, StyledPiece::Char(_)))
+        && matches!(pieces[index], StyledPiece::Char(character) if character.is_whitespace())
+    {
+        pieces.remove(index);
+    }
+    let visible = pieces
+        .iter()
+        .any(|piece| matches!(piece, StyledPiece::Char(c) if !c.is_whitespace()));
+    visible.then(|| render_pieces(&pieces, width))
+}
+
+fn render_pieces(pieces: &[StyledPiece], width: usize) -> String {
+    let visible = pieces
+        .iter()
+        .filter(|piece| matches!(piece, StyledPiece::Char(_)))
+        .count();
+    let keep = if visible > width {
+        width.saturating_sub(1)
+    } else {
+        visible
+    };
+    let mut text = String::new();
+    let mut shown = 0;
+    let mut styled = false;
+    for piece in pieces {
+        match piece {
+            StyledPiece::Sgr(code) => {
+                styled = true;
+                text.push_str(code);
+            }
+            StyledPiece::Char(_) if shown >= keep => {}
+            StyledPiece::Char(character) => {
+                shown += 1;
+                text.push(*character);
+            }
+        }
+    }
+    if visible > width && width > 0 {
+        text.push('…');
+    }
+    if styled {
+        text.push_str("\x1b[0m");
+    }
+    text
+}
+
+/// Truncates text that may hold SGR colour codes to `width` visible
+/// characters, keeping the codes and ending with a reset when there are any.
+fn fit_styled_text(text: &str, width: usize) -> String {
+    if !text.contains('\u{1b}') {
+        return fit_terminal_text(text, width);
+    }
+    render_pieces(&styled_pieces(text), width)
+}
+
+/// Removes SGR colour codes (and any other escape sequence) from `text`.
+#[must_use]
+pub fn strip_sgr(text: &str) -> String {
+    styled_pieces(text)
+        .into_iter()
+        .filter_map(|piece| match piece {
+            StyledPiece::Char(character) => Some(character),
+            StyledPiece::Sgr(_) => None,
+        })
+        .collect()
+}
+
+fn visible_width(text: &str) -> usize {
+    if text.contains('\u{1b}') {
+        strip_sgr(text).chars().count()
+    } else {
+        text.chars().count()
+    }
 }
 
 /// Splits `text` at the last space that keeps the first part within `width`.
@@ -2483,7 +2694,8 @@ mod tests {
     use super::{
         BrandingMode, COOKIE_SPINNER, FooterItem, GitSegment, MotionMode, OutputMode, PUNCHLINES,
         PeerActivity, PeerActivityState, PromptContext, Renderer, StartupContext, StatusTone,
-        UiSettings, footer_item_at, footer_items,
+        UiSettings, apply_status_line, footer_item_at, footer_items, sanitize_status_line,
+        strip_sgr,
     };
 
     #[test]
@@ -2948,6 +3160,69 @@ mod tests {
     }
 
     #[test]
+    fn status_line_output_keeps_colour_and_drops_other_controls() {
+        let raw = "\x1b[32mmain\x1b[0m \x1b]0;title\x07ok\x1b[2J\u{202e}\r\tdone\nsecond line";
+        let clean = sanitize_status_line(raw, 80).expect("visible text");
+        assert_eq!(clean, "\x1b[32mmain\x1b[0m ok done\x1b[0m");
+        assert_eq!(strip_sgr(&clean), "main ok done");
+
+        let long = sanitize_status_line("\x1b[1mabcdefghij", 5).expect("visible text");
+        assert_eq!(long, "\x1b[1mabcd…\x1b[0m");
+        assert_eq!(
+            sanitize_status_line("plain text that is long", 10).as_deref(),
+            Some("plain tex…")
+        );
+
+        assert_eq!(sanitize_status_line("", 80), None);
+        assert_eq!(sanitize_status_line("\x1b[31m  \x1b[0m\nhidden", 80), None);
+        assert_eq!(sanitize_status_line("\x07\x1b[H", 80), None);
+    }
+
+    #[test]
+    fn status_line_replaces_the_context_meter() {
+        let context = StartupContext {
+            version: "0.1.0",
+            platform: Platform::Linux,
+            instance_name: None,
+            model: Some("Balanced Crumb"),
+            mode: "auto",
+            effort: None,
+            session_budget_tokens: 64_000,
+            context_tokens: 0,
+            auto_compaction: false,
+            agent_configured: true,
+            cached_percent: None,
+        };
+        let mut items = footer_items(&context, None, 120);
+        apply_status_line(&mut items, None);
+        assert_eq!(items[0].0, FooterItem::Context);
+        apply_status_line(&mut items, Some("\x1b[32mon main\x1b[0m"));
+        assert_eq!(items[0].0, FooterItem::StatusLine);
+
+        let settings = |color| UiSettings {
+            color,
+            output: OutputMode::Rich,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        };
+        let plain = Renderer::new(settings(false)).render_footer_items(&items, 120);
+        assert_eq!(plain, "  on main · Balanced Crumb · auto · default");
+        let coloured = Renderer::new(settings(true)).render_footer_items(&items, 120);
+        assert!(coloured.contains("\x1b[32mon main"), "{coloured:?}");
+        assert_eq!(strip_sgr(&coloured), plain);
+        let narrow = Renderer::new(settings(true)).render_footer_items(&items, 14);
+        assert_eq!(strip_sgr(&narrow), "  on main · B…");
+
+        assert_eq!(
+            footer_item_at(&items, 13).map(|(item, _)| item),
+            Some(FooterItem::Pack)
+        );
+        let tip =
+            Renderer::new(settings(false)).footer_tip(FooterItem::StatusLine, &items[0].1, 80);
+        assert!(tip.contains("Status line · on main"), "{tip}");
+    }
+
+    #[test]
     fn footer_clicks_find_the_item_and_explain_it() {
         let context = StartupContext {
             version: "0.1.0",
@@ -3072,6 +3347,14 @@ mod tests {
         assert_eq!(
             renderer.peer_approval_prompt("send_peer_message", "0123456789abcdef", Some("Miso")),
             "  [ CRUMB ]  Allow this peer exchange once?\n  ╰──▶ send_peer_message\n     peer Miso\n     risk peer communication · request 0123456789ab\n     Enter/y once · n/Esc deny"
+        );
+        assert_eq!(
+            renderer.outward_approval_prompt(
+                "github_write",
+                "0123456789abcdef",
+                "GitHub comment as you\nrepo   o/r\nbody:\n  │ Thanks"
+            ),
+            "  [ CRUMB ]  Post this as you?\n  ╰──▶ github_write\n     GitHub comment as you\n     repo   o/r\n     body:\n       │ Thanks\n     always asks · request 0123456789ab\n     Enter/y once · n/Esc deny"
         );
     }
 

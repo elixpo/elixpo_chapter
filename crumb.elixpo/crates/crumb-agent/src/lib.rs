@@ -9,6 +9,7 @@ pub mod backend;
 pub mod config;
 pub mod harness;
 pub mod jobs;
+pub mod permission_mode;
 pub mod questions;
 pub mod routing;
 pub mod session;
@@ -23,12 +24,14 @@ pub use config::{
     CompatibilityFlag, CredentialReference, HarnessConfig, HookCommand, HookSettings, LiveConfig,
     MistakePolicy, Modality, ModelPack, ModelRoute, OptimizerConfig, ProviderCompatibility,
     ProviderConfig, ProviderHeader, ProviderModel, ProviderProtocol, ProviderRetryPolicy,
-    ProviderTransport, SessionSettings, SkillConfig, StructuredEncoding, ToolPermissions,
+    ProviderTransport, SessionSettings, SkillConfig, StatusLineSettings, StructuredEncoding,
+    ToolPermissions,
 };
 pub use harness::{HarnessTurnRequest, ModelCapabilities};
 pub use jobs::{
     JobDefinition, JobId, JobSchedule, JobState, JobStore, JobSummary, NewJob, ScheduledRun,
 };
+pub use permission_mode::{ModeApprovals, PermissionMode, PermissionModeCell};
 pub use questions::{
     PendingQuestion, QuestionAnswer, QuestionAsker, QuestionInbox, QuestionKind, QuestionOption,
     UserQuestion, question_channel, register_ask_user_tool,

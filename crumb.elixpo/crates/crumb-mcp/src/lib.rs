@@ -269,7 +269,7 @@ fn annotations(risk: RiskClass) -> Value {
         "readOnlyHint": matches!(risk, RiskClass::ReadOnly),
         "destructiveHint": matches!(risk, RiskClass::Destructive),
         "idempotentHint": matches!(risk, RiskClass::ReadOnly),
-        "openWorldHint": matches!(risk, RiskClass::NetworkAccess | RiskClass::CredentialSensitive)
+        "openWorldHint": matches!(risk, RiskClass::NetworkAccess | RiskClass::CredentialSensitive | RiskClass::OutwardWrite)
     })
 }
 

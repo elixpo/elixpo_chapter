@@ -90,7 +90,7 @@ use crumb_ui::{
 use directories::BaseDirs;
 use nu_ansi_term::{Color, Style};
 use reedline::{
-    Completer, DefaultHinter, EditCommand, EditMode, Editor, Emacs, FileBackedHistory, Highlighter,
+    Completer, DefaultHinter, EditCommand, EditMode, Editor, FileBackedHistory, Highlighter,
     Hinter, History, HistoryItem, IdeMenu, KeyCode, KeyModifiers, Menu, MenuBuilder, MenuEvent,
     MenuSettings, Painter, Prompt, PromptEditMode, PromptHistorySearch, PromptHistorySearchStatus,
     Reedline, ReedlineEvent, ReedlineMenu, ReedlineRawEvent, Signal, StyledText, Suggestion,
@@ -106,17 +106,27 @@ mod choice_dialog;
 mod completion;
 mod composer_artifacts;
 mod context;
+mod custom_agents;
+mod custom_commands;
 mod device_auth;
 mod hooks;
+mod init_command;
+mod next_reply;
+mod next_reply_model;
 mod notify;
+mod permission_mode;
 mod post_edit_check;
 mod project_instructions;
 mod provider_discovery;
 mod provider_projection;
+mod rewind;
 mod session_resume;
 mod sessions_view;
+mod shell_command;
 mod shell_completion;
+mod status_line;
 mod terminal_setup;
+mod vim_mode;
 
 use agent_runtime::{
     AgentRuntime, PeerDeliveryInspection, PeerDiscardedFile, PeerImportedFile, PeerInspectionKind,
@@ -1316,6 +1326,7 @@ fn workspace_read_host(
     };
     register_github_issue_tool(&mut host, github_limits)?;
     register_github_read_tool(&mut host, github_limits)?;
+    crumb_tools::register_github_write_tool(&mut host, github_limits)?;
     let search_route = config
         .models
         .get(&Modality::WebSearch)
@@ -1451,7 +1462,7 @@ fn run_managed_repl(resume_session: Option<&str>) -> Result<ReplOutcome> {
     loop {
         transcript.capture_cursor();
         let cwd = active_cwd(session.as_ref())?;
-        let status = repl_prompt_status(&cwd, fullscreen);
+        let status = permission_mode::decorate_status(repl_prompt_status(&cwd, fullscreen));
         let prompt = render_repl_prompt(renderer, &cwd, platform, last_exit_code, fullscreen);
         transcript.position_composer()?;
         let submission = read_repl_submission(
@@ -1559,48 +1570,48 @@ fn resume_agent_runtime(cwd: &Path, session_id: Option<&str>) -> Result<Option<A
     Ok(Some(runtime))
 }
 
+#[derive(Clone, Copy)]
+enum PeerCommandKind {
+    Task,
+    Read,
+    Action,
+    File,
+}
+
+fn peer_command_kind(command: &str) -> Option<PeerCommandKind> {
+    let is = |name: &str| command == name || command.starts_with(&format!("{name} "));
+    if command == "/peer tasks" || is("/peer task") {
+        Some(PeerCommandKind::Task)
+    } else if command == "/peer inbox" || command == "/peer responses" || is("/peer inspect") {
+        Some(PeerCommandKind::Read)
+    } else if is("/peer accept") || is("/peer reject") || is("/peer ack") {
+        Some(PeerCommandKind::Action)
+    } else if is("/peer file fetch") || is("/peer file import") || is("/peer file discard") {
+        Some(PeerCommandKind::File)
+    } else {
+        None
+    }
+}
+
+fn handle_peer_reserved(command: &str, context: &mut InputContext<'_>) -> Result<()> {
+    match peer_command_kind(command) {
+        Some(PeerCommandKind::Task) => show_peer_task_command(command, context),
+        Some(PeerCommandKind::Read) => show_peer_read_command(command, context),
+        Some(PeerCommandKind::Action) => handle_peer_action(command, context),
+        Some(PeerCommandKind::File) => handle_peer_file_command(command, context),
+        None => Ok(()),
+    }
+}
+
 fn handle_repl_event(
     event: InputEvent,
     context: &mut InputContext<'_>,
 ) -> Result<Option<ReplOutcome>> {
     match event {
         InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
-            if command == "/peer tasks"
-                || command == "/peer task"
-                || command.starts_with("/peer task ") =>
+            if peer_command_kind(&command).is_some() =>
         {
-            show_peer_task_command(&command, context)?;
-            Ok(None)
-        }
-        InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
-            if command == "/peer inbox"
-                || command == "/peer responses"
-                || command == "/peer inspect"
-                || command.starts_with("/peer inspect ") =>
-        {
-            show_peer_read_command(&command, context)?;
-            Ok(None)
-        }
-        InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
-            if command == "/peer accept"
-                || command.starts_with("/peer accept ")
-                || command == "/peer reject"
-                || command.starts_with("/peer reject ")
-                || command == "/peer ack"
-                || command.starts_with("/peer ack ") =>
-        {
-            handle_peer_action(&command, context)?;
-            Ok(None)
-        }
-        InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
-            if command == "/peer file fetch"
-                || command.starts_with("/peer file fetch ")
-                || command == "/peer file import"
-                || command.starts_with("/peer file import ")
-                || command == "/peer file discard"
-                || command.starts_with("/peer file discard ") =>
-        {
-            handle_peer_file_command(&command, context)?;
+            handle_peer_reserved(&command, context)?;
             Ok(None)
         }
         InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
@@ -1609,8 +1620,19 @@ fn handle_repl_event(
             run_interactive_skill(&command, context)?;
             Ok(None)
         }
+        InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
+            if init_command::parse(&command).is_some() =>
+        {
+            init_command::run(&command, context).map(|()| None)
+        }
         InputEvent::BuiltIn(BuiltInCommand::Reserved(command)) if command == "/terminal-setup" => {
             terminal_setup::run(context.writer)?;
+            Ok(None)
+        }
+        InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
+            if command == "/vim" || command.starts_with("/vim ") =>
+        {
+            vim_mode::run_command(&command, context.writer)?;
             Ok(None)
         }
         InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
@@ -1622,6 +1644,10 @@ fn handle_repl_event(
                 let text = agents_command_text(&command, context);
                 writeln!(context.writer, "{text}")?;
             }
+            Ok(None)
+        }
+        InputEvent::BuiltIn(BuiltInCommand::Reserved(command)) if command == "/rewind" => {
+            rewind::handle_rewind_command(context)?;
             Ok(None)
         }
         InputEvent::BuiltIn(BuiltInCommand::Reserved(command))
@@ -1655,8 +1681,22 @@ fn handle_repl_event(
             Ok(outcome)
         }
         InputEvent::NativeInput(command) if command.trim().is_empty() => Ok(None),
-        InputEvent::NativeInput(command) => handle_input(&command, context),
+        InputEvent::NativeInput(command) => handle_native_input(&command, context),
     }
+}
+
+/// Runs a custom slash command as an agent request, or handles the line as
+/// ordinary input when it names none.
+fn handle_native_input(
+    command: &str,
+    context: &mut InputContext<'_>,
+) -> Result<Option<ReplOutcome>> {
+    if let Some(request) = custom_commands::expand_input(command, context.cwd)? {
+        let config = load_effective_agent_config(context.cwd, context.writer)?;
+        dispatch_explicit_agent_request(command, &request, &config, Vec::new(), context)?;
+        return Ok(None);
+    }
+    handle_input(command, context)
 }
 
 /// The main agent's line on the agent map: folder, model pack, context use.
@@ -1674,6 +1714,9 @@ fn agent_map_main_label(workspace: &Path, config: &AgentConfig, context_tokens: 
 
 /// `/agents` draws the agent map; `/agents N` and `/agents job N` show one entry.
 fn agents_command_text(command: &str, context: &InputContext<'_>) -> String {
+    if command.strip_prefix("/agents").map(str::trim) == Some("defined") {
+        return custom_agents::list_text(context.cwd);
+    }
     let Some(runtime) = context.agent_runtime.as_ref() else {
         return "◆ No agents have run in this session yet.".to_owned();
     };
@@ -1689,8 +1732,12 @@ fn agents_command_text(command: &str, context: &InputContext<'_>) -> String {
 /// The agent map as a panel: helpers and jobs as rows; Enter or a click
 /// opens one entry's details, and Esc closes.
 fn show_agent_map_panel(context: &mut InputContext<'_>) -> Result<()> {
+    let hint = custom_agents::hint(context.cwd);
     let Some(runtime) = context.agent_runtime.as_ref() else {
         writeln!(context.writer, "◆ No agents have run in this session yet.")?;
+        if let Some(hint) = hint {
+            writeln!(context.writer, "{hint}")?;
+        }
         return Ok(());
     };
     let config = read_agent_config(context.cwd).unwrap_or_default();
@@ -1705,6 +1752,9 @@ fn show_agent_map_panel(context: &mut InputContext<'_>) -> Result<()> {
             "◆ Agent map · {} · no helpers or background jobs yet",
             map.view().main
         )?;
+        if let Some(hint) = hint {
+            writeln!(context.writer, "{hint}")?;
+        }
     }
     if context.fullscreen {
         // The panel drew over the bottom of the screen.
@@ -1880,28 +1930,47 @@ fn run_interactive_skill(command: &str, context: &mut InputContext<'_>) -> Resul
     let (selector, request) = parse_interactive_skill_run(command)?;
     let config = load_effective_agent_config(context.cwd, context.writer)?;
     let resolved = exact_skill_run_config(context.cwd, &config, selector)?;
+    dispatch_explicit_agent_request(
+        command,
+        request,
+        &resolved.config,
+        vec![resolved.receipt],
+        context,
+    )
+}
+
+/// Sends `request` to the agent exactly like input forced with the `:`
+/// prefix, optionally selecting skills for that turn, and records `command`
+/// in history. Shared by `/skill run` and custom slash commands.
+fn dispatch_explicit_agent_request(
+    command: &str,
+    request: &str,
+    config: &AgentConfig,
+    skills: Vec<SelectedSkill>,
+    context: &mut InputContext<'_>,
+) -> Result<()> {
     let mut decision = RouteDecision {
         route: InputRoute::Agent,
         reason: RouteReason::ExplicitAgentPrefix,
         payload: request.to_owned(),
         suggestion: None,
     };
-    prepare_agent_context(&mut decision, context, &resolved.config)?;
-    let decision = context
-        .command_context
-        .attach_to(decision, &resolved.config);
-    if context.agent_runtime.is_none() {
-        *context.agent_runtime = Some(AgentRuntime::new()?);
+    prepare_agent_context(&mut decision, context, config)?;
+    let decision = context.command_context.attach_to(decision, config);
+    if !skills.is_empty() {
+        if context.agent_runtime.is_none() {
+            *context.agent_runtime = Some(AgentRuntime::new()?);
+        }
+        context
+            .agent_runtime
+            .as_mut()
+            .context("agent runtime is unavailable")?
+            .select_skills_for_next_turn(skills)?;
     }
-    context
-        .agent_runtime
-        .as_mut()
-        .context("agent runtime is unavailable")?
-        .select_skills_for_next_turn(vec![resolved.receipt])?;
     let terminal = AgentTerminal::from_input(context);
     handle_agent_boundary(
         &decision,
-        &resolved.config,
+        config,
         context.cwd,
         context.agent_runtime,
         context.renderer,
@@ -2128,6 +2197,7 @@ impl FullscreenTranscript {
         cwd: &Path,
         runtime: Option<&AgentRuntime>,
     ) -> Result<()> {
+        status_line::refresh_soon(runtime.and_then(AgentRuntime::active_session_id));
         refresh_context_footer(
             self.renderer,
             platform,
@@ -2535,6 +2605,13 @@ fn read_repl_submission(
     editor.workspace.set(cwd);
     set_composer_folder(cwd);
     editor.composer_input_rows.store(1, Ordering::Relaxed);
+    let repaint = editor.editor.repaint_signal();
+    next_reply_model::attach_repaint(Box::new(move || repaint.request_repaint()));
+    if let Some(text) = rewind::take_composer_prefill() {
+        editor
+            .editor
+            .run_edit_commands(&[EditCommand::Clear, EditCommand::InsertString(text)]);
+    }
     let signal = editor.editor.read_line(&CrumbPrompt::new(
         prompt.to_owned(),
         format!("{status}  "),
@@ -2545,6 +2622,7 @@ fn read_repl_submission(
     ))?;
     Ok(match signal {
         Signal::Success(command) => {
+            next_reply::clear();
             let (request, display) = editor.materialize_pastes(&command, cwd)?;
             ReplSubmission::Input(crumb_repl::classify_input(&request), Some(display))
         }
@@ -2556,11 +2634,25 @@ fn read_repl_submission(
             editor.discard_pastes();
             ReplSubmission::Exit
         }
+        Signal::HostCommand(command) if command == rewind::ESCAPE_HOST_COMMAND => {
+            if rewind::register_escape(editor.editor.current_buffer_contents().is_empty()) {
+                ReplSubmission::Input(
+                    crumb_repl::classify_input("/rewind"),
+                    Some("/rewind".to_owned()),
+                )
+            } else {
+                ReplSubmission::Retry
+            }
+        }
         Signal::HostCommand(command) if command == "crumb:transcript-up" => {
             ReplSubmission::Scroll(TranscriptScroll::Up)
         }
         Signal::HostCommand(command) if command == "crumb:transcript-down" => {
             ReplSubmission::Scroll(TranscriptScroll::Down)
+        }
+        Signal::HostCommand(command) if command == permission_mode::CYCLE_HOST_COMMAND => {
+            permission_mode::cycle();
+            ReplSubmission::Retry
         }
         Signal::HostCommand(command) if command.starts_with("crumb:toggle-tool-output:") => command
             .rsplit(':')
@@ -2685,6 +2777,9 @@ fn initialize_transcript(
     context_tokens: u64,
     writer: &mut dyn Write,
 ) -> Result<(u16, Arc<Mutex<TranscriptState>>)> {
+    if fullscreen {
+        status_line::enable();
+    }
     let (header_rows, startup_transcript) = if fullscreen {
         let mut startup = Vec::new();
         let header_rows = render_startup(
@@ -2728,7 +2823,11 @@ fn initialize_transcript(
         state.append(startup.trim_end_matches('\n'));
         render_transcript_view(&state, renderer, header_rows)?;
     }
-    Ok((header_rows, Arc::new(Mutex::new(state))))
+    let state = Arc::new(Mutex::new(state));
+    if fullscreen {
+        attach_status_line_redraw(renderer, &state, header_rows);
+    }
+    Ok((header_rows, state))
 }
 
 fn refresh_context_footer(
@@ -2785,8 +2884,57 @@ fn context_footer_status(
         cached_percent: usage.cached_percent,
     };
     let width = size().map_or(100, |(columns, _)| columns);
-    let items = footer_items(&startup, GitSegment::discover(cwd).as_ref(), width);
+    let git = GitSegment::discover(cwd);
+    let items = footer_items(&startup, git.as_ref(), width);
+    let items = status_line::footer_items(
+        items,
+        config.status_line.command.as_deref(),
+        || status_line::Payload {
+            cwd: cwd.to_path_buf(),
+            workspace: agent_config_location(cwd).1,
+            model: status_line::ModelInfo {
+                id: text_route.map(|route| route.model.clone()),
+                display_name: startup.model.map(str::to_owned),
+            },
+            mode: startup.mode.to_owned(),
+            effort: startup.effort.unwrap_or("default").to_owned(),
+            session_id: status_line::session_id(),
+            context_tokens: startup.context_tokens,
+            context_budget_tokens: startup.session_budget_tokens,
+            git_branch: git.map(|git| git.branch),
+            version: startup.version.to_owned(),
+        },
+        width,
+    );
     (renderer.render_footer_items(&items, width), items)
+}
+
+/// Lets a finished status-line run redraw the fullscreen footer.
+fn attach_status_line_redraw(
+    renderer: Renderer,
+    transcript: &Arc<Mutex<TranscriptState>>,
+    header_rows: u16,
+) {
+    let transcript = Arc::downgrade(transcript);
+    status_line::attach(Box::new(move |items| {
+        let Some(transcript) = transcript.upgrade() else {
+            return;
+        };
+        let mut state = transcript
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let width = size().map_or(100, |(columns, _)| columns);
+        state.footer_context = renderer.render_footer_items(&items, width);
+        state.footer_items = items;
+        let mut frame = b"\x1b7".to_vec();
+        if render_transcript_footer_with_writer(&mut frame, &state, renderer, header_rows).is_ok() {
+            frame.extend_from_slice(b"\x1b8");
+            let _frame = crumb_ui::lock_terminal_output();
+            let mut stdout = io::stdout();
+            let _ = stdout.write_all(&frame);
+            let _ = stdout.flush();
+        }
+    }));
 }
 
 fn runtime_context_tokens(runtime: Option<&AgentRuntime>) -> u64 {
@@ -3250,6 +3398,7 @@ fn handle_input(command: &str, context: &mut InputContext<'_>) -> Result<Option<
     match outcome {
         CommandOutcome::Completed(completion) => {
             *context.last_exit_code = Some(completion.exit_code);
+            next_reply::after_shell_command(command, completion.exit_code);
             context
                 .command_context
                 .record(command, completion.exit_code, &captured_output);
@@ -3846,6 +3995,8 @@ fn execute_agent_sequence(
         active_runtime = returned_runtime;
         live_context_tokens = active_runtime.token_usage().0;
         notify::turn_finished(turn_started, result.is_ok());
+        let quiet = terminal.interactive && steering.is_empty();
+        suggest_next_reply(&result, interruption, quiet, &persisted_request, config);
         match finish_agent_turn(
             &result,
             interruption,
@@ -3881,6 +4032,19 @@ fn execute_agent_sequence(
     }
     *runtime = Some(active_runtime);
     Ok(())
+}
+
+/// Offers the opt-in model suggestion after a clean turn with nothing queued.
+fn suggest_next_reply(
+    result: &Result<crumb_harness_dsh::RunResult>,
+    interruption: TurnInterruption,
+    quiet: bool,
+    request: &str,
+    config: &AgentConfig,
+) {
+    let settled = quiet && interruption == TurnInterruption::None;
+    let answer = result.as_ref().ok().filter(|_| settled);
+    next_reply_model::after_turn(request, answer, config);
 }
 
 enum AgentSequenceStep {
@@ -4161,12 +4325,34 @@ fn observe_agent_turn(
     }
     render_coding_summary(&render_state.file_edits, renderer, writer, terminal)?;
     let (runtime, result) = task.finish()?;
+    record_turn_prediction(
+        result.as_ref().ok(),
+        interruption,
+        &render_state,
+        context.workspace,
+    );
     Ok(TurnObservation::Finished(
         Box::new(runtime),
         result,
         interruption,
         render_state.streamed_response,
     ))
+}
+
+/// Predicts the next reply from a finished turn; interrupted turns suggest nothing.
+fn record_turn_prediction(
+    result: Option<&crumb_harness_dsh::RunResult>,
+    interruption: TurnInterruption,
+    render_state: &HarnessRenderState,
+    workspace: &Path,
+) {
+    next_reply::after_agent_turn(
+        result
+            .filter(|_| interruption == TurnInterruption::None)
+            .map(|result| result.final_response.as_str()),
+        !render_state.file_edits.is_empty(),
+        workspace,
+    );
 }
 
 /// Renders agent events already queued, for up to one frame, then repaints
@@ -4935,7 +5121,7 @@ fn resolve_tool_approval(
                 )?;
                 return Ok(());
             }
-            TerminalKeyCode::Char('a') if request.risk != RiskClass::PeerCommunication => {
+            TerminalKeyCode::Char('a') if !one_shot_approval(request.risk) => {
                 persist_tool_permission(workspace, &request)?;
                 let accepted = pending.allow_once();
                 writeln!(
@@ -4950,7 +5136,7 @@ fn resolve_tool_approval(
                 )?;
                 return Ok(());
             }
-            TerminalKeyCode::Char('s') if request.risk != RiskClass::PeerCommunication => {
+            TerminalKeyCode::Char('s') if !one_shot_approval(request.risk) => {
                 persist_permission_mode(workspace, ApprovalMode::SensitiveOnly)?;
                 let accepted = pending.allow_once();
                 writeln!(
@@ -4960,7 +5146,7 @@ fn resolve_tool_approval(
                 )?;
                 return Ok(());
             }
-            TerminalKeyCode::Char('f') if request.risk != RiskClass::PeerCommunication => {
+            TerminalKeyCode::Char('f') if !one_shot_approval(request.risk) => {
                 persist_permission_mode(workspace, ApprovalMode::FullAccess)?;
                 let accepted = pending.allow_once();
                 writeln!(
@@ -4989,8 +5175,25 @@ fn resolve_tool_approval(
     }
 }
 
+/// Risks that may only be allowed once: no "always allow" key and no
+/// switching to a broader approval mode from their prompt.
+fn one_shot_approval(risk: RiskClass) -> bool {
+    risk == RiskClass::PeerCommunication || risk.always_asks()
+}
+
 fn approval_prompt_for_request(renderer: Renderer, pending: &PendingApproval) -> String {
     let request = pending.request();
+    if request.risk.always_asks() {
+        let preview = (request.tool == crumb_tools::GITHUB_WRITE)
+            .then(|| crumb_tools::github_write_preview(pending.arguments()))
+            .flatten()
+            .unwrap_or_else(|| "The request is invalid and will fail without posting.".to_owned());
+        return renderer.outward_approval_prompt(
+            &request.tool,
+            &request.arguments_digest,
+            &preview,
+        );
+    }
     if request.risk == RiskClass::PeerCommunication {
         return renderer.peer_approval_prompt(
             &request.tool,
@@ -5155,6 +5358,7 @@ const fn approval_risk_label(risk: RiskClass) -> &'static str {
         RiskClass::SystemMutation => "system mutation",
         RiskClass::Destructive => "destructive",
         RiskClass::CredentialSensitive => "credential sensitive",
+        RiskClass::OutwardWrite => "posts as you",
     }
 }
 
@@ -6018,6 +6222,8 @@ fn finished_tool_activity(
         ("github_issue", false) => "GitHub fetch failed",
         ("github", true) => "Read GitHub",
         ("github", false) => "GitHub read failed",
+        ("github_write", true) => "Posted to GitHub",
+        ("github_write", false) => "GitHub post failed",
         ("write_file", true) => "Edited file",
         ("write_file", false) => "Edit failed",
         ("list_peer_agents", true) => "Listed peer agents",
@@ -6270,7 +6476,10 @@ fn handle_builtin(
             shutdown_session(session.take())?;
             return Ok(Some(ReplOutcome::Exit));
         }
-        BuiltInCommand::Help => show_slash_help(writer)?,
+        BuiltInCommand::Help => {
+            show_slash_help(writer)?;
+            custom_commands::write_help(cwd, writer)?;
+        }
         BuiltInCommand::History(action) => show_history(history, &action, writer)?,
         BuiltInCommand::Platform => {
             writeln!(writer, "{platform}")?;
@@ -6341,6 +6550,7 @@ fn show_slash_help(writer: &mut dyn Write) -> Result<()> {
         (
             "AGENT",
             &[
+                "/init",
                 "/mode",
                 "/model",
                 "/pack",
@@ -6349,6 +6559,7 @@ fn show_slash_help(writer: &mut dyn Write) -> Result<()> {
                 "/peers",
                 "/peer",
                 "/session",
+                "/rewind",
                 "/review",
                 "/jobs",
                 "/background",
@@ -7049,6 +7260,12 @@ fn show_reserved(
             configure_session_attachment(command, cwd, runtime, false, writer)?;
         }
         "/tools" => show_agent_tools(cwd, writer)?,
+        command
+            if command.split_whitespace().nth(1) == Some("session")
+                && command.starts_with("/permissions ") =>
+        {
+            permission_mode::handle_command(command, writer)?;
+        }
         command if command == "/permissions" || command.starts_with("/permissions ") => {
             configure_permissions(command, cwd, writer)?;
         }
@@ -7928,6 +8145,15 @@ fn show_provider_usage(
         "  estimated {} session tokens (used only when provider usage is absent)",
         compact_token_count(estimated)
     )?;
+    let (suggest_input, suggest_output) = next_reply_model::usage();
+    if suggest_input > 0 || suggest_output > 0 {
+        writeln!(
+            writer,
+            "  suggest   {} input · {} output tokens for next-reply suggestions (not counted above)",
+            compact_token_count(suggest_input),
+            compact_token_count(suggest_output)
+        )?;
+    }
     Ok(())
 }
 
@@ -7963,6 +8189,7 @@ fn show_agent_tools(cwd: &Path, writer: &mut dyn Write) -> Result<()> {
         ("web_fetch", "network", true),
         ("github_issue", "network", true),
         ("github", "network", true),
+        ("github_write", "posts as you · always asks", true),
         (
             "web_search",
             "network",
@@ -7991,14 +8218,15 @@ fn show_agent_tools(cwd: &Path, writer: &mut dyn Write) -> Result<()> {
         ) || config.permissions.allow_network_tools.contains(name)
             || config.permissions.allow_workspace_tools.contains(name)
             || config.permissions.allow_execution_tools.contains(name);
-        let (marker, policy) =
-            if explicitly_granted || config.permissions.mode == ApprovalMode::FullAccess {
-                ("●", "")
-            } else if config.permissions.mode == ApprovalMode::SensitiveOnly {
-                ("◐", " · asks if sensitive")
-            } else {
-                ("○", "")
-            };
+        let (marker, policy) = if name == crumb_tools::GITHUB_WRITE {
+            ("○", "")
+        } else if explicitly_granted || config.permissions.mode == ApprovalMode::FullAccess {
+            ("●", "")
+        } else if config.permissions.mode == ApprovalMode::SensitiveOnly {
+            ("◐", " · asks if sensitive")
+        } else {
+            ("○", "")
+        };
         writeln!(
             writer,
             "  {marker} {name:<18} {risk}{policy}{}",
@@ -13275,6 +13503,7 @@ fn create_line_editor(
             interactive_history.save(HistoryItem::from_command_line(entry.command))?;
         }
     }
+    vim_mode::load_saved();
     let keybindings = crumb_keybindings();
     let (paste_artifacts, composer_dock) =
         composer_artifact_state(fullscreen, renderer, Arc::clone(&transcript), header_rows);
@@ -13353,7 +13582,11 @@ fn crumb_keybindings() -> reedline::Keybindings {
     keybindings.add_binding(
         KeyModifiers::NONE,
         KeyCode::Tab,
+        // A visible ghost suggestion (the predicted next reply on an empty
+        // line, or history while typing) is accepted first; otherwise Tab
+        // opens or advances the completion menu as before.
         ReedlineEvent::UntilFound(vec![
+            ReedlineEvent::HistoryHintComplete,
             ReedlineEvent::Menu("completion_menu".to_owned()),
             ReedlineEvent::MenuNext,
         ]),
@@ -13377,6 +13610,16 @@ fn crumb_keybindings() -> reedline::Keybindings {
         KeyCode::Char('o'),
         ReedlineEvent::OpenEditor,
     );
+    // Esc still closes menus and clears a selection; it then tells the host,
+    // which opens /rewind on a second press within 500 ms on an empty composer.
+    keybindings.add_binding(
+        KeyModifiers::NONE,
+        KeyCode::Esc,
+        ReedlineEvent::Multiple(vec![
+            ReedlineEvent::Esc,
+            ReedlineEvent::ExecuteHostCommand(rewind::ESCAPE_HOST_COMMAND.to_owned()),
+        ]),
+    );
     keybindings.add_binding(
         KeyModifiers::NONE,
         KeyCode::PageUp,
@@ -13387,6 +13630,13 @@ fn crumb_keybindings() -> reedline::Keybindings {
         KeyCode::PageDown,
         ReedlineEvent::ExecuteHostCommand("crumb:transcript-down".to_owned()),
     );
+    for modifiers in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+        keybindings.add_binding(
+            modifiers,
+            KeyCode::BackTab,
+            ReedlineEvent::ExecuteHostCommand(permission_mode::CYCLE_HOST_COMMAND.to_owned()),
+        );
+    }
     keybindings
 }
 
@@ -13406,7 +13656,7 @@ fn composer_artifact_state(
 }
 
 struct CrumbEditMode {
-    emacs: Emacs,
+    keymap: vim_mode::ComposerKeymap,
     dock: Option<ComposerDock>,
     paste_artifacts: Arc<Mutex<PendingComposerArtifacts>>,
     preview_modal: Option<ArtifactPreviewModal>,
@@ -13450,7 +13700,7 @@ impl CrumbEditMode {
         paste_artifacts: Arc<Mutex<PendingComposerArtifacts>>,
     ) -> Self {
         Self {
-            emacs: Emacs::new(keybindings),
+            keymap: vim_mode::ComposerKeymap::new(keybindings),
             dock,
             paste_artifacts,
             preview_modal: None,
@@ -13583,12 +13833,12 @@ impl EditMode for CrumbEditMode {
                 ReedlineEvent::ExecuteHostCommand(format!("crumb:toggle-tool-output:{}", mouse.row))
             }
             event => ReedlineRawEvent::try_from(event)
-                .map_or(ReedlineEvent::None, |event| self.emacs.parse_event(event)),
+                .map_or(ReedlineEvent::None, |event| self.keymap.parse_event(event)),
         }
     }
 
     fn edit_mode(&self) -> PromptEditMode {
-        self.emacs.edit_mode()
+        self.keymap.edit_mode()
     }
 }
 
@@ -14130,6 +14380,8 @@ struct CrumbPrompt {
 struct CrumbHinter {
     history: DefaultHinter,
     placeholder_visible: bool,
+    /// The predicted next reply shown in the empty composer, if any.
+    prediction: Option<String>,
     paste_artifacts: Arc<Mutex<PendingComposerArtifacts>>,
     composer_input_rows: Arc<AtomicU16>,
 }
@@ -14149,10 +14401,30 @@ impl CrumbHinter {
         Self {
             history: DefaultHinter::default().with_style(Style::new().fg(Color::DarkGray)),
             placeholder_visible: false,
+            prediction: None,
             paste_artifacts,
             composer_input_rows,
         }
     }
+}
+
+/// The predicted next reply, resolving history-based rules against the
+/// composer history (newest entries last).
+fn predicted_reply(history: &dyn History) -> Option<String> {
+    next_reply::current(|command| {
+        let query = reedline::SearchQuery::everything(reedline::SearchDirection::Backward, None);
+        let mut entries = history
+            .search(reedline::SearchQuery {
+                limit: Some(500),
+                ..query
+            })
+            .ok()?;
+        entries.reverse();
+        next_reply::successor_in(
+            entries.iter().map(|item| item.command_line.as_str()),
+            command,
+        )
+    })
 }
 
 impl Hinter for CrumbHinter {
@@ -14171,12 +14443,32 @@ impl Hinter for CrumbHinter {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             (artifacts.has_artifacts(), artifacts.composer_prefix_width())
         };
+        if !line.is_empty() {
+            // Typing supersedes a model suggestion still on its way.
+            next_reply_model::invalidate();
+        }
         let columns = size().map_or(80, |(columns, _)| columns);
         let input_rows = composer_visual_rows(line, artifact_width, columns);
         self.composer_input_rows.store(
             input_rows.min(FULLSCREEN_COMPOSER_ROWS.saturating_sub(5).max(1)),
             Ordering::Relaxed,
         );
+        self.prediction = None;
+        if line.is_empty()
+            && !has_artifacts
+            && let Some(prediction) = predicted_reply(history)
+        {
+            let available = usize::from(columns.saturating_sub(6))
+                .saturating_sub(artifact_width + usize::from(artifact_width > 0));
+            let shown = truncate_chars(&format!("{prediction}  ⇥ Tab"), available);
+            self.placeholder_visible = true;
+            self.prediction = Some(prediction);
+            return if use_ansi_coloring {
+                Style::new().fg(Color::DarkGray).paint(shown).to_string()
+            } else {
+                shown
+            };
+        }
         if let Some(placeholder) =
             composer_placeholder_hint(line, has_artifacts, artifact_width, columns)
         {
@@ -14198,7 +14490,9 @@ impl Hinter for CrumbHinter {
     }
 
     fn complete_hint(&self) -> String {
-        if self.placeholder_visible {
+        if let Some(prediction) = &self.prediction {
+            prediction.clone()
+        } else if self.placeholder_visible {
             String::new()
         } else {
             self.history.complete_hint()
@@ -14243,7 +14537,7 @@ impl Prompt for CrumbPrompt {
         let input_rows = self.composer_input_rows.load(Ordering::Relaxed);
         let mut prompt = aligned_composer_prompt(
             &self.rendered,
-            &self.right,
+            &vim_mode::decorate_status(&self.right),
             columns,
             rows,
             input_rows,
@@ -14275,7 +14569,7 @@ impl Prompt for CrumbPrompt {
         if self.anchor_to_composer {
             Cow::Borrowed("")
         } else {
-            Cow::Borrowed(&self.right)
+            vim_mode::decorate_status(&self.right)
         }
     }
 

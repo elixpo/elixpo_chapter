@@ -452,6 +452,7 @@ pub struct AgentConfig {
     pub optimizers: Vec<OptimizerConfig>,
     pub permissions: ToolPermissions,
     pub sessions: SessionSettings,
+    pub status_line: StatusLineSettings,
     pub checks: CheckSettings,
     pub hooks: HookSettings,
 }
@@ -537,6 +538,18 @@ impl Default for SessionSettings {
             save_conversation: true,
         }
     }
+}
+
+/// A user command whose output replaces the footer's context segment.
+///
+/// It runs in the user's own terminal context (not the agent sandbox) with a
+/// JSON description of the session on stdin; the first line of stdout is
+/// shown. Being user-configured, it needs no approval.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StatusLineSettings {
+    /// Shell command to run; unset keeps the default footer.
+    pub command: Option<String>,
 }
 
 impl AgentConfig {
@@ -1138,6 +1151,20 @@ mod tests {
     fn secrets_are_not_part_of_the_config_schema() {
         let result = serde_json::from_str::<AgentConfig>(r#"{"api_key":"secret"}"#);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_status_line_command_is_optional() {
+        assert_eq!(AgentConfig::default().status_line.command, None);
+        let config = serde_json::from_str::<AgentConfig>(
+            r#"{"status_line":{"command":"~/.crumb/status.sh"}}"#,
+        )
+        .expect("status line parses");
+        assert_eq!(
+            config.status_line.command.as_deref(),
+            Some("~/.crumb/status.sh")
+        );
+        assert!(serde_json::from_str::<AgentConfig>(r#"{"status_line":{"cmd":"x"}}"#).is_err());
     }
 
     #[test]

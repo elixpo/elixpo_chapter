@@ -192,7 +192,7 @@ fn plan(arguments: &Value) -> Result<Request> {
     })
 }
 
-fn text<'a>(arguments: &'a Value, name: &str) -> Result<Option<&'a str>> {
+pub(crate) fn text<'a>(arguments: &'a Value, name: &str) -> Result<Option<&'a str>> {
     match arguments.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => {
@@ -205,7 +205,7 @@ fn text<'a>(arguments: &'a Value, name: &str) -> Result<Option<&'a str>> {
     }
 }
 
-fn repository(arguments: &Value) -> Result<(&str, &str)> {
+pub(crate) fn repository(arguments: &Value) -> Result<(&str, &str)> {
     let repo = text(arguments, "repo")?.context("this operation needs repo as owner/name")?;
     let repo = repo
         .strip_prefix("https://github.com/")
@@ -234,7 +234,7 @@ fn file_path(path: &str) -> Result<Vec<&str>> {
     Ok(segments)
 }
 
-fn git_ref(reference: &str) -> Result<&str> {
+pub(crate) fn git_ref(reference: &str) -> Result<&str> {
     let valid = reference.len() <= 200
         && !reference.contains("..")
         && reference

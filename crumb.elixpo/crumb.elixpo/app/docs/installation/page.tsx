@@ -24,10 +24,10 @@ export default function InstallationPage() {
     <Code title="Windows PowerShell">{'irm https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.ps1 | iex'}</Code>
     <p>The script downloads the latest release for your system, checks its SHA-256 checksum, and installs it for your user only. On Windows it also adds the install folder to your user <code>PATH</code>.</p>
     <OptionTable head={['Variable', 'What it changes', 'Default']} rows={[
-      [<code key="v">CRUMB_VERSION</code>, 'Install a specific release, such as v1.5.5.', 'latest'],
+      [<code key="v">CRUMB_VERSION</code>, 'Install a specific release, such as v1.6.0.', 'latest'],
       [<code key="d">CRUMB_INSTALL_DIR</code>, 'Where to put the crumb program.', <span key="dd"><code>~/.local/bin</code>; Windows: <code>%LOCALAPPDATA%\Programs\Crumb\bin</code></span>],
     ]} />
-    <Code title="Pin a version">{"curl --proto '=https' --tlsv1.2 -LsSf https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.sh | CRUMB_VERSION=v1.5.5 sh"}</Code>
+    <Code title="Pin a version">{"curl --proto '=https' --tlsv1.2 -LsSf https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.sh | CRUMB_VERSION=v1.6.0 sh"}</Code>
 
     <h2 id="package-managers">Package managers</h2>
     <h3 id="homebrew">Homebrew (macOS and Linux)</h3>

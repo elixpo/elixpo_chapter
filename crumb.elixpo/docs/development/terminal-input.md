@@ -21,9 +21,26 @@ pick a helper or background job and press Enter for its details, Esc to close.
 - `Tab` opens the width-bounded `/` or `@` suggestion menu.
 - `Ctrl+R` searches command history.
 - `Ctrl+C` cancels the current input or active agent turn.
+- `Esc` twice within half a second on an empty composer opens `/rewind`
+  (see [rewind.md](rewind.md)). A single `Esc` still closes menus.
 
 Multiline input is passed unchanged to deterministic routing. Native shell
 syntax remains owned by Bash, Zsh, or PowerShell.
+
+## Vim editing
+
+The composer uses Emacs-style keys by default. `/vim` toggles Vim editing
+(`/vim on` and `/vim off` set it explicitly). The change applies from the next
+prompt without a restart and is saved as `"editing_mode": "vi"` in
+`~/.crumb/settings.json`, shared by every workspace.
+
+In Vim editing the composer starts each session in insert mode; `Esc` enters
+normal mode and `i` or `a` returns to insert mode. The composer status shows
+`INSERT`, `NORMAL` or `VISUAL`. Every Crumb shortcut above (the `/`, `@` and
+`?` menus, `Tab`, the new-line chords, `Ctrl+O`, `PageUp` and `PageDown`)
+works in insert mode. Normal mode keeps the ones that do not type text, such
+as `Tab`, `Ctrl+O` and transcript scrolling, and leaves the rest of the keys
+to Vim's own commands.
 
 ## Accessibility environment
 

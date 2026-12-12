@@ -4,11 +4,15 @@
 //! JSON-RPC 2.0 on its stdin and stdout. Each prompt runs one Crumb turn; its
 //! text, reasoning and tool calls stream back as `session/update`
 //! notifications, approvals become `session/request_permission` requests to
-//! the editor, and `session/cancel` cancels the turn. stdout carries protocol
+//! the editor, and `session/cancel` cancels the turn. Crumb's file edits
+//! carry a `diff` so the editor can show them, before approval when one is
+//! needed and once they are done. stdout carries protocol
 //! messages only; diagnostics go to stderr.
 //!
 //! The protocol loop is written against [`AcpBackend`] so that it can be
 //! tested without a model; [`RuntimeBackend`] runs real Crumb turns.
+
+mod diff;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, Write};
@@ -17,9 +21,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use crumb_agent::{AgentConfig, ApprovalMode, PendingApproval, QuestionAnswer};
+use crumb_agent::{
+    AgentConfig, ApprovalMode, ApprovalRequest, PendingApproval, QuestionAnswer, RiskClass,
+};
 use crumb_harness_dsh::HarnessActivity;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::agent_runtime::{AgentRuntime, AgentTurnTask};
 
@@ -36,6 +42,7 @@ const INTERNAL_ERROR: i64 = -32603;
 const TURN_POLL: Duration = Duration::from_millis(25);
 
 const ALLOW_ONCE: &str = "allow-once";
+const ALLOW_ALWAYS: &str = "allow-always";
 const REJECT_ONCE: &str = "reject-once";
 
 /// One JSON-RPC message read from the editor.
@@ -91,29 +98,50 @@ fn error_response(id: &Value, code: i64, message: &str) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
 }
 
+/// The editor's answer to a permission request, as one of Crumb's own
+/// approval decisions.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PermissionChoice {
+    /// Run this one call.
+    AllowOnce,
+    /// Run it and stop asking for this tool, as the terminal's `a` key does.
+    AllowAlways,
+    Reject,
+}
+
 /// A tool approval waiting for the editor's answer. Dropping it denies.
 pub(crate) struct ApprovalPrompt {
     pub tool: String,
     pub arguments: Value,
-    decide: Option<Box<dyn FnOnce(bool) + Send>>,
+    /// Whether Crumb can remember an "always allow" for this tool; only then
+    /// is the editor offered that option.
+    pub always: bool,
+    decide: Option<Box<dyn FnOnce(PermissionChoice) + Send>>,
 }
 
 impl ApprovalPrompt {
     pub(crate) fn new(
         tool: impl Into<String>,
         arguments: Value,
-        decide: impl FnOnce(bool) + Send + 'static,
+        decide: impl FnOnce(PermissionChoice) + Send + 'static,
     ) -> Self {
         Self {
             tool: tool.into(),
             arguments,
+            always: false,
             decide: Some(Box::new(decide)),
         }
     }
 
-    fn resolve(mut self, allow: bool) {
+    /// Offers "always allow" too.
+    pub(crate) fn allowing_always(mut self) -> Self {
+        self.always = true;
+        self
+    }
+
+    fn resolve(mut self, choice: PermissionChoice) {
         if let Some(decide) = self.decide.take() {
-            decide(allow);
+            decide(choice);
         }
     }
 }
@@ -121,7 +149,7 @@ impl ApprovalPrompt {
 impl Drop for ApprovalPrompt {
     fn drop(&mut self) {
         if let Some(decide) = self.decide.take() {
-            decide(false);
+            decide(PermissionChoice::Reject);
         }
     }
 }
@@ -160,6 +188,8 @@ pub(crate) trait AcpBackend {
     fn resume_session(&mut self, session: &str, cwd: &Path) -> Result<()>;
     fn close_session(&mut self, session: &str) -> Result<()>;
     fn list_sessions(&self, cwd: Option<&Path>) -> Result<Vec<ListedSession>>;
+    /// The workspace a session's tools run in, for edit paths and diffs.
+    fn session_cwd(&self, session: &str) -> Option<PathBuf>;
     fn start_turn(&mut self, session: &str, prompt: String) -> Result<Self::Turn>;
     fn finish_turn(&mut self, session: &str, turn: Self::Turn, cancelled: bool) -> TurnEnd;
 }
@@ -267,7 +297,7 @@ impl<B: AcpBackend, W: Write> AcpServer<B, W> {
             Ok(started) => started,
             Err(error) => return self.reply(id, Err(error)),
         };
-        let mut tools = ToolCalls::default();
+        let mut tools = ToolCalls::new(self.backend.session_cwd(&session));
         let mut approvals: BTreeMap<u64, ApprovalPrompt> = BTreeMap::new();
         let mut cancelled = false;
         loop {
@@ -297,7 +327,8 @@ impl<B: AcpBackend, W: Write> AcpServer<B, W> {
                     }
                     Incoming::Response { id, result } => {
                         if let Some(prompt) = id.as_u64().and_then(|id| approvals.remove(&id)) {
-                            prompt.resolve(permission_allowed(result.as_ref()));
+                            let choice = permission_choice(result.as_ref(), prompt.always);
+                            prompt.resolve(choice);
                         }
                     }
                     Incoming::Request { id, method, .. } if method == "session/prompt" => {
@@ -325,25 +356,10 @@ impl<B: AcpBackend, W: Write> AcpServer<B, W> {
                 }
                 TurnSignal::Approval(prompt) => {
                     if cancelled {
-                        prompt.resolve(false);
+                        prompt.resolve(PermissionChoice::Reject);
                         continue;
                     }
-                    let tool_call = tools.permission_call(&prompt.tool, &prompt.arguments);
-                    let request = self.next_request;
-                    self.next_request += 1;
-                    self.send(&json!({
-                        "jsonrpc": "2.0",
-                        "id": request,
-                        "method": "session/request_permission",
-                        "params": {
-                            "sessionId": session,
-                            "toolCall": tool_call,
-                            "options": [
-                                {"optionId": ALLOW_ONCE, "name": "Allow", "kind": "allow_once"},
-                                {"optionId": REJECT_ONCE, "name": "Reject", "kind": "reject_once"},
-                            ],
-                        },
-                    }))?;
+                    let request = self.ask_permission(&session, &mut tools, &prompt)?;
                     approvals.insert(request, prompt);
                 }
                 TurnSignal::Idle => {}
@@ -356,6 +372,33 @@ impl<B: AcpBackend, W: Write> AcpServer<B, W> {
             TurnEnd::Error(message) => Err((INTERNAL_ERROR, message)),
         };
         self.reply(id, reply)
+    }
+
+    /// Asks the editor about one tool call and returns the request's id. An
+    /// edit is first shown as a pending tool call with its diff.
+    fn ask_permission(
+        &mut self,
+        session: &str,
+        tools: &mut ToolCalls,
+        prompt: &ApprovalPrompt,
+    ) -> Result<u64> {
+        let (tool_call, announce) = tools.permission_call(&prompt.tool, &prompt.arguments);
+        if let Some(update) = announce {
+            self.update(session, &update)?;
+        }
+        let request = self.next_request;
+        self.next_request += 1;
+        self.send(&json!({
+            "jsonrpc": "2.0",
+            "id": request,
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": session,
+                "toolCall": tool_call,
+                "options": permission_options(prompt.always),
+            },
+        }))?;
+        Ok(request)
     }
 
     fn update(&mut self, session: &str, update: &Value) -> Result<()> {
@@ -420,13 +463,36 @@ fn warn_unused_mcp_servers(params: &Value) {
     }
 }
 
-fn permission_allowed(result: Option<&Value>) -> bool {
-    result
-        .and_then(|result| result.get("outcome"))
-        .is_some_and(|outcome| {
-            outcome.get("outcome").and_then(Value::as_str) == Some("selected")
-                && outcome.get("optionId").and_then(Value::as_str) == Some(ALLOW_ONCE)
-        })
+/// The options of a permission request. "Always allow" is offered only when
+/// Crumb can remember it for the tool.
+fn permission_options(always: bool) -> Value {
+    let mut options = vec![json!({"optionId": ALLOW_ONCE, "name": "Allow", "kind": "allow_once"})];
+    if always {
+        options.push(json!({
+            "optionId": ALLOW_ALWAYS,
+            "name": "Always allow",
+            "kind": "allow_always",
+        }));
+    }
+    options.push(json!({"optionId": REJECT_ONCE, "name": "Reject", "kind": "reject_once"}));
+    Value::Array(options)
+}
+
+/// The editor's answer. Anything but an option that was offered for this
+/// request (a cancelled prompt, an unknown id, "always" when it was not
+/// offered) rejects, so the editor cannot grant more than the user chose.
+fn permission_choice(result: Option<&Value>, always: bool) -> PermissionChoice {
+    let Some(outcome) = result.and_then(|result| result.get("outcome")) else {
+        return PermissionChoice::Reject;
+    };
+    if outcome.get("outcome").and_then(Value::as_str) != Some("selected") {
+        return PermissionChoice::Reject;
+    }
+    match outcome.get("optionId").and_then(Value::as_str) {
+        Some(ALLOW_ONCE) => PermissionChoice::AllowOnce,
+        Some(ALLOW_ALWAYS) if always => PermissionChoice::AllowAlways,
+        _ => PermissionChoice::Reject,
+    }
 }
 
 /// Whether the editor can run an agent's sign-in in a terminal: the stable
@@ -552,6 +618,8 @@ pub(crate) fn prompt_text(blocks: &Value) -> Result<String, (i64, String)> {
 /// with the earliest open call of the same tool.
 #[derive(Default)]
 pub(crate) struct ToolCalls {
+    /// The session's workspace: edit paths are relative to it.
+    cwd: Option<PathBuf>,
     next: u64,
     open: VecDeque<(String, String)>,
     /// Calls announced by a permission request before the tool started.
@@ -565,6 +633,13 @@ pub(crate) struct ToolCalls {
 const FINISHED_CALLS: usize = 32;
 
 impl ToolCalls {
+    pub(crate) fn new(cwd: Option<PathBuf>) -> Self {
+        Self {
+            cwd,
+            ..Self::default()
+        }
+    }
+
     fn new_id(&mut self) -> String {
         self.next += 1;
         format!("call-{}", self.next)
@@ -594,22 +669,87 @@ impl ToolCalls {
         })
     }
 
-    /// The `toolCall` of a permission request.
-    pub(crate) fn permission_call(&mut self, name: &str, arguments: &Value) -> Value {
-        let id = if let Some(id) = self.open_id(name) {
-            id.to_owned()
+    /// The most recent call of one of Crumb's edit tools, open or finished.
+    fn edit_id(&self) -> Option<&str> {
+        let is_edit = |(tool, _): &&(String, String)| diff::is_edit_tool(tool);
+        self.open
+            .iter()
+            .rev()
+            .find(is_edit)
+            .or_else(|| self.finished.iter().rev().find(is_edit))
+            .map(|(_, id)| id.as_str())
+    }
+
+    /// The `toolCall` of a permission request and, for an edit, the
+    /// `session/update` that shows the pending call with its diff first.
+    pub(crate) fn permission_call(
+        &mut self,
+        name: &str,
+        arguments: &Value,
+    ) -> (Value, Option<Value>) {
+        let (id, known) = if let Some(id) = self.open_id(name) {
+            (id.to_owned(), true)
         } else {
             let id = self.new_id();
             self.announced.push_back((name.to_owned(), id.clone()));
-            id
+            (id, false)
         };
-        json!({
+        let mut call = json!({
             "toolCallId": id,
             "title": name,
             "kind": tool_kind(name),
             "status": "pending",
             "rawInput": arguments,
-        })
+        });
+        if !diff::is_edit_tool(name) {
+            return (call, None);
+        }
+        if let Some(fields) = self
+            .cwd
+            .as_deref()
+            .and_then(|cwd| diff::proposed(cwd, name, arguments))
+        {
+            merge(&mut call, fields);
+        }
+        let mut update = call.clone();
+        update["sessionUpdate"] = Value::from(if known {
+            "tool_call_update"
+        } else {
+            "tool_call"
+        });
+        (call, Some(update))
+    }
+
+    /// Output of a call; a finished edit also shows its diff from the
+    /// checkpoint the output names.
+    fn output(&self, name: &str, content: &str) -> Option<Value> {
+        let id = self.output_id(name)?;
+        let text = json!({"type": "content", "content": {"type": "text", "text": content}});
+        let mut update = json!({"sessionUpdate": "tool_call_update", "toolCallId": id});
+        let edit = diff::is_edit_tool(name)
+            .then(|| diff::completed(self.cwd.as_deref()?, content))
+            .flatten();
+        match edit {
+            Some(mut fields) => {
+                let mut blocks = match fields.remove("content") {
+                    Some(Value::Array(blocks)) => blocks,
+                    _ => Vec::new(),
+                };
+                blocks.push(text);
+                fields.insert("content".to_owned(), Value::Array(blocks));
+                merge(&mut update, fields);
+            }
+            None => update["content"] = json!([text]),
+        }
+        Some(update)
+    }
+
+    /// A changed file's absolute path, for the editor's `locations`.
+    fn location(&self, path: &str) -> String {
+        self.cwd.as_deref().map_or_else(
+            || path.to_owned(),
+            |cwd| cwd.join(path).display().to_string(),
+        )
     }
 
     /// The `session/update` payloads for one Crumb activity.
@@ -645,24 +785,15 @@ impl ToolCalls {
                 name,
                 content: Some(content),
                 ..
-            } => self
-                .output_id(name)
+            } => self.output(name, content).into_iter().collect(),
+            // Crumb reports the change after the edit's finish and output.
+            HarnessActivity::FileChanged { path, .. } => self
+                .edit_id()
                 .map(|id| {
                     vec![json!({
                         "sessionUpdate": "tool_call_update",
                         "toolCallId": id,
-                        "content": [{"type": "content", "content": {"type": "text", "text": content}}],
-                    })]
-                })
-                .unwrap_or_default(),
-            HarnessActivity::FileChanged { path, .. } => self
-                .open
-                .back()
-                .map(|(_, id)| {
-                    vec![json!({
-                        "sessionUpdate": "tool_call_update",
-                        "toolCallId": id,
-                        "locations": [{"path": path}],
+                        "locations": [{"path": self.location(path)}],
                     })]
                 })
                 .unwrap_or_default(),
@@ -681,6 +812,12 @@ impl ToolCalls {
                 .unwrap_or_default(),
             _ => Vec::new(),
         }
+    }
+}
+
+fn merge(target: &mut Value, fields: Map<String, Value>) {
+    if let Value::Object(target) = target {
+        target.extend(fields);
     }
 }
 
@@ -745,6 +882,7 @@ struct Session {
 
 pub(crate) struct RuntimeTurn {
     task: AgentTurnTask,
+    cwd: PathBuf,
 }
 
 impl RuntimeBackend {
@@ -837,11 +975,24 @@ impl AcpBackend for RuntimeBackend {
             .collect())
     }
 
+    fn session_cwd(&self, session: &str) -> Option<PathBuf> {
+        self.sessions.get(session).map(|open| open.cwd.clone())
+    }
+
     fn start_turn(&mut self, session: &str, prompt: String) -> Result<RuntimeTurn> {
+        let approvals = self.approvals;
         let open = self
             .sessions
             .get_mut(session)
             .ok_or_else(|| anyhow!("unknown session `{session}`"))?;
+        // Pick up permissions remembered since the session opened, such as
+        // an "always allow" chosen in the editor.
+        if let Ok(mut config) = crate::read_agent_config(&open.cwd) {
+            if let Some(mode) = approvals {
+                config.permissions.mode = mode;
+            }
+            open.config = config;
+        }
         let mut runtime = open
             .runtime
             .take()
@@ -863,7 +1014,10 @@ impl AcpBackend for RuntimeBackend {
             return Err(error);
         }
         let task = runtime.spawn_turn(prompt, open.config.clone(), open.cwd.clone(), capacity)?;
-        Ok(RuntimeTurn { task })
+        Ok(RuntimeTurn {
+            task,
+            cwd: open.cwd.clone(),
+        })
     }
 
     fn finish_turn(&mut self, session: &str, turn: RuntimeTurn, cancelled: bool) -> TurnEnd {
@@ -898,7 +1052,7 @@ pub(crate) fn turn_end(result: Result<Option<String>>, cancelled: bool) -> TurnE
 impl AcpTurn for RuntimeTurn {
     fn poll(&mut self, timeout: Duration) -> TurnSignal {
         if let Ok(pending) = self.task.recv_approval_timeout(Duration::ZERO) {
-            return TurnSignal::Approval(approval_prompt(pending));
+            return TurnSignal::Approval(approval_prompt(pending, self.cwd.clone()));
         }
         if let Ok(question) = self.task.recv_question_timeout(Duration::ZERO) {
             // ACP v1 has no baseline way to ask the user a question; the
@@ -917,16 +1071,42 @@ impl AcpTurn for RuntimeTurn {
     }
 }
 
-fn approval_prompt(pending: PendingApproval) -> ApprovalPrompt {
-    let tool = pending.request().tool.clone();
+/// Whether Crumb can remember "always allow" for a request, matching the
+/// terminal's approval prompt: never for peer communication, and only for
+/// the risks its permission lists cover.
+fn can_always_allow(request: &ApprovalRequest) -> bool {
+    request.risk != RiskClass::PeerCommunication
+        && (request.tool.starts_with("mcp__")
+            || matches!(
+                request.risk,
+                RiskClass::NetworkAccess | RiskClass::WriteWorkspace | RiskClass::ProcessExecution
+            ))
+}
+
+/// Maps the editor's answer onto Crumb's approval decisions. "Always allow"
+/// is stored in Crumb's own permissions, which stay the authority for
+/// later calls; the editor never decides them itself.
+fn approval_prompt(pending: PendingApproval, cwd: PathBuf) -> ApprovalPrompt {
+    let request = pending.request().clone();
     let arguments = pending.arguments().clone();
-    ApprovalPrompt::new(tool, arguments, move |allow| {
-        let _ = if allow {
-            pending.allow_once()
-        } else {
-            pending.deny()
+    let always = can_always_allow(&request);
+    let prompt = ApprovalPrompt::new(request.tool.clone(), arguments, move |choice| {
+        let _ = match choice {
+            PermissionChoice::AllowAlways => {
+                if let Err(error) = crate::persist_tool_permission(&cwd, &request) {
+                    eprintln!("crumb acp: could not remember the permission: {error:#}");
+                }
+                pending.allow_once()
+            }
+            PermissionChoice::AllowOnce => pending.allow_once(),
+            PermissionChoice::Reject => pending.deny(),
         };
-    })
+    });
+    if always {
+        prompt.allowing_always()
+    } else {
+        prompt
+    }
 }
 
 /// `crumb acp`: serves one editor connection on stdin and stdout.
@@ -975,6 +1155,7 @@ mod tests {
         prompts: Arc<Mutex<Vec<String>>>,
         sessions: usize,
         cancelled: Arc<Mutex<bool>>,
+        cwd: Option<PathBuf>,
     }
 
     impl AcpBackend for FakeBackend {
@@ -1002,6 +1183,10 @@ mod tests {
                 cwd: PathBuf::from("/work"),
                 title: Some("fix tests".to_owned()),
             }])
+        }
+
+        fn session_cwd(&self, _session: &str) -> Option<PathBuf> {
+            self.cwd.clone()
         }
 
         fn start_turn(&mut self, _session: &str, prompt: String) -> Result<ScriptedTurn> {
@@ -1236,14 +1421,14 @@ mod tests {
         assert_eq!(out.last().unwrap()["result"]["stopReason"], "end_turn");
     }
 
-    fn approval_turn(allow: bool) -> (Value, Option<bool>) {
+    fn approval_turn(allow: bool) -> (Value, Option<PermissionChoice>) {
         let decision = Arc::new(Mutex::new(None));
         let recorded = Arc::clone(&decision);
         let backend = script(
             vec![TurnSignal::Approval(ApprovalPrompt::new(
                 "run_command",
                 json!({"command": "cargo test"}),
-                move |allowed| *recorded.lock().unwrap() = Some(allowed),
+                move |choice| *recorded.lock().unwrap() = Some(choice),
             ))],
             true,
         );
@@ -1282,24 +1467,28 @@ mod tests {
             asked["params"]["toolCall"]["rawInput"]["command"],
             "cargo test"
         );
-        assert_eq!(decided, Some(true));
+        // Running a command is not an edit: no diff and no tool call first.
+        assert!(asked["params"]["toolCall"].get("content").is_none());
+        assert_eq!(decided, Some(PermissionChoice::AllowOnce));
         let (_, decided) = approval_turn(false);
-        assert_eq!(decided, Some(false));
+        assert_eq!(decided, Some(PermissionChoice::Reject));
     }
 
     #[test]
     fn unanswered_or_cancelled_approvals_deny() {
-        assert!(!permission_allowed(Some(
-            &json!({"outcome": {"outcome": "cancelled"}})
-        )));
-        assert!(!permission_allowed(None));
+        let cancelled = json!({"outcome": {"outcome": "cancelled"}});
+        assert_eq!(
+            permission_choice(Some(&cancelled), true),
+            PermissionChoice::Reject
+        );
+        assert_eq!(permission_choice(None, true), PermissionChoice::Reject);
         let decision = Arc::new(Mutex::new(None));
         let recorded = Arc::clone(&decision);
         let backend = script(
             vec![TurnSignal::Approval(ApprovalPrompt::new(
                 "run_command",
                 json!({}),
-                move |allowed| *recorded.lock().unwrap() = Some(allowed),
+                move |choice| *recorded.lock().unwrap() = Some(choice),
             ))],
             true,
         );
@@ -1313,7 +1502,7 @@ mod tests {
         let out = editor.until_response(1);
         editor.close();
         assert_eq!(out.last().unwrap()["result"]["stopReason"], "cancelled");
-        assert_eq!(*decision.lock().unwrap(), Some(false));
+        assert_eq!(*decision.lock().unwrap(), Some(PermissionChoice::Reject));
     }
 
     #[test]
@@ -1403,7 +1592,8 @@ mod tests {
     #[test]
     fn approval_before_start_keeps_one_call_id() {
         let mut tools = ToolCalls::default();
-        let asked = tools.permission_call("run_command", &json!({}));
+        let (asked, announce) = tools.permission_call("run_command", &json!({}));
+        assert!(announce.is_none());
         let started = tools.updates(&HarnessActivity::ToolStarted {
             name: "run_command".to_owned(),
             detail: None,
@@ -1459,5 +1649,178 @@ mod tests {
         assert_eq!(tool_kind("run_command"), "execute");
         assert_eq!(tool_kind("write_file"), "edit");
         assert_eq!(tool_kind("read_file"), "read");
+    }
+
+    fn selected(option: &str) -> Value {
+        json!({"outcome": {"outcome": "selected", "optionId": option}})
+    }
+
+    #[test]
+    fn the_editor_cannot_pick_an_option_it_was_not_offered() {
+        let always = selected(ALLOW_ALWAYS);
+        assert_eq!(
+            permission_choice(Some(&always), true),
+            PermissionChoice::AllowAlways
+        );
+        assert_eq!(
+            permission_choice(Some(&always), false),
+            PermissionChoice::Reject
+        );
+        assert_eq!(
+            permission_choice(Some(&selected("allow-everything")), true),
+            PermissionChoice::Reject
+        );
+        assert_eq!(
+            permission_options(false),
+            json!([
+                {"optionId": "allow-once", "name": "Allow", "kind": "allow_once"},
+                {"optionId": "reject-once", "name": "Reject", "kind": "reject_once"},
+            ])
+        );
+        assert_eq!(permission_options(true)[1]["kind"], "allow_always");
+        let request = |tool: &str, risk| ApprovalRequest {
+            tool: tool.to_owned(),
+            risk,
+            arguments_digest: String::new(),
+        };
+        assert!(can_always_allow(&request(
+            "write_file",
+            RiskClass::WriteWorkspace
+        )));
+        assert!(!can_always_allow(&request(
+            "mcp__peer__send",
+            RiskClass::PeerCommunication
+        )));
+        assert!(!can_always_allow(&request("reset", RiskClass::Destructive)));
+    }
+
+    #[test]
+    fn an_edit_waiting_for_approval_shows_its_diff_first() {
+        let workspace = tempfile::tempdir().unwrap();
+        let cwd = std::fs::canonicalize(workspace.path()).unwrap();
+        std::fs::write(cwd.join("lib.rs"), "fn a() {}\n").unwrap();
+        let decision = Arc::new(Mutex::new(None));
+        let recorded = Arc::clone(&decision);
+        let arguments = json!({"path": "lib.rs", "old_text": "a()", "new_text": "b()"});
+        let backend = FakeBackend {
+            cwd: Some(cwd.clone()),
+            ..script(
+                vec![TurnSignal::Approval(
+                    ApprovalPrompt::new("edit_file", arguments.clone(), move |choice| {
+                        *recorded.lock().unwrap() = Some(choice);
+                    })
+                    .allowing_always(),
+                )],
+                true,
+            )
+        };
+        let editor = Editor::start(backend);
+        editor.request(1, "session/prompt", text_prompt("s1", "rename a"));
+        let shown = editor.next();
+        let asked = editor.next();
+        editor.send(Incoming::Response {
+            id: asked["id"].clone(),
+            result: Some(selected(ALLOW_ALWAYS)),
+        });
+        for _ in 0..500 {
+            if decision.lock().unwrap().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        editor.send(Incoming::Notification {
+            method: "session/cancel".to_owned(),
+            params: json!({"sessionId": "s1"}),
+        });
+        editor.until_response(1);
+        editor.close();
+        let path = cwd.join("lib.rs").display().to_string();
+        let diff = json!([{
+            "type": "diff",
+            "path": path,
+            "oldText": "fn a() {}\n",
+            "newText": "fn b() {}\n",
+        }]);
+        assert_eq!(shown["method"], "session/update");
+        assert_eq!(
+            shown["params"]["update"],
+            json!({
+                "sessionUpdate": "tool_call",
+                "toolCallId": "call-1",
+                "title": "edit_file",
+                "kind": "edit",
+                "status": "pending",
+                "rawInput": arguments,
+                "locations": [{"path": path}],
+                "content": diff,
+            })
+        );
+        assert_eq!(asked["method"], "session/request_permission");
+        let call = &asked["params"]["toolCall"];
+        assert_eq!(call["toolCallId"], "call-1");
+        assert_eq!(call["content"], diff);
+        assert_eq!(
+            asked["params"]["options"],
+            json!([
+                {"optionId": "allow-once", "name": "Allow", "kind": "allow_once"},
+                {"optionId": "allow-always", "name": "Always allow", "kind": "allow_always"},
+                {"optionId": "reject-once", "name": "Reject", "kind": "reject_once"},
+            ])
+        );
+        assert_eq!(
+            *decision.lock().unwrap(),
+            Some(PermissionChoice::AllowAlways)
+        );
+    }
+
+    #[test]
+    fn a_finished_edit_shows_its_diff_and_absolute_location() {
+        let workspace = tempfile::tempdir().unwrap();
+        let cwd = std::fs::canonicalize(workspace.path()).unwrap();
+        std::fs::write(cwd.join("notes.txt"), "new\n").unwrap();
+        let checkpoint = crumb_tools::CheckpointStore::new(&cwd, 1024)
+            .unwrap()
+            .record_edit(Path::new("notes.txt"), Some(b"old\n"), b"new\n")
+            .unwrap();
+        let output = format!(
+            "wrote 4 bytes to notes.txt (+1 -1)\ncheckpoint: {}",
+            checkpoint.id
+        );
+        let mut tools = ToolCalls::new(Some(cwd.clone()));
+        let started = tools.updates(&HarnessActivity::ToolStarted {
+            name: "write_file".to_owned(),
+            detail: Some("notes.txt".to_owned()),
+        });
+        assert_eq!(started[0]["sessionUpdate"], "tool_call");
+        assert_eq!(started[0]["kind"], "edit");
+        tools.updates(&HarnessActivity::ToolFinished {
+            name: "write_file".to_owned(),
+            success: true,
+        });
+        let shown = tools.updates(&HarnessActivity::ToolOutput {
+            name: "write_file".to_owned(),
+            bytes: None,
+            content: Some(output.clone()),
+        });
+        let path = cwd.join("notes.txt").display().to_string();
+        assert_eq!(
+            shown,
+            [json!({
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "call-1",
+                "locations": [{"path": path}],
+                "content": [
+                    {"type": "diff", "path": path, "oldText": "old\n", "newText": "new\n"},
+                    {"type": "content", "content": {"type": "text", "text": output}},
+                ],
+            })]
+        );
+        let changed = tools.updates(&HarnessActivity::FileChanged {
+            path: "notes.txt".to_owned(),
+            additions: 1,
+            deletions: 1,
+        });
+        assert_eq!(changed[0]["toolCallId"], "call-1");
+        assert_eq!(changed[0]["locations"], json!([{"path": path}]));
     }
 }

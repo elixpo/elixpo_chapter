@@ -3,7 +3,7 @@ import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
-export const metadata = pageMetadata({ title: 'Configuration', description: 'Project settings for Crumb in .crumb/agent.json: permissions, limits, skills, MCP servers, hooks, checks and sessions.', path: '/docs/configuration', keywords: ['agent.json', '.crumb', 'settings', 'limits', 'config'] })
+export const metadata = pageMetadata({ title: 'Configuration', description: 'Project settings for Crumb in .crumb/agent.json: permissions, limits, skills, MCP servers, hooks, checks, sessions and the status line.', path: '/docs/configuration', keywords: ['agent.json', '.crumb', 'settings', 'limits', 'config'] })
 
 export default function ConfigurationPage() {
   return <article>
@@ -33,6 +33,7 @@ export default function ConfigurationPage() {
       [<code key="8">hooks</code>, 'Your commands before and after tool calls.', <Link key="l" href="/docs/hooks">Hooks</Link>],
       [<code key="9">checks</code>, 'The automatic check after edits.', <Link key="l" href="/docs/hooks#checks">Checks</Link>],
       [<code key="10">sessions</code>, 'Whether conversations are saved.', <Link key="l" href="/docs/sessions">Sessions</Link>],
+      [<code key="11">status_line</code>, 'Your own command for the footer.', <a key="l" href="#status-line">Below</a>],
     ]} />
 
     <h2 id="limits">Limits</h2>
@@ -48,6 +49,28 @@ export default function ConfigurationPage() {
     ]} />
     <p>When a request reaches a limit, the agent stops using tools, summarizes what it finished, and tells you the next step.</p>
 
+    <h2 id="status-line">Status line</h2>
+    <p>Set <code>status_line.command</code> to show your own text in the footer, in place of the context meter. Pack, mode and effort stay on the right.</p>
+    <Code title=".crumb/agent.json">{`{
+  "status_line": { "command": "~/.crumb/status.sh" }
+}`}</Code>
+    <p>Crumb runs the command with <code>sh -c</code> (<code>cmd /C</code> on Windows) in the current folder and writes a JSON object to its stdin:</p>
+    <Code title="stdin">{`{
+  "cwd": "/home/you/app",
+  "workspace": "/home/you/app",
+  "model": { "id": "openai-fast", "display_name": "Balanced Crumb" },
+  "mode": "auto",
+  "effort": "default",
+  "session_id": "…",
+  "context_tokens": 12800,
+  "context_budget_tokens": 256000,
+  "git_branch": "main",
+  "version": "1.6.0"
+}`}</Code>
+    <p><code>session_id</code> and <code>git_branch</code> are <code>null</code> when not known. The first line of stdout is shown. Colour codes (SGR) are kept; every other control character or escape sequence is removed, and the line is cut to the terminal width.</p>
+    <p>The command never holds up the terminal. It runs in the background and is stopped after 500 ms. Crumb keeps the last output and runs the command again when a request ends, when you change folder, and otherwise at most every 3 seconds. If the command fails, times out or prints nothing, the default footer comes back without an error. The status line shows in the full-screen view only.</p>
+    <Callout type="note">The status line is your own command, run in your normal terminal environment like a shell prompt. It is not an agent tool: it does not go through the agent sandbox or ask for approval. A project&apos;s <code>.crumb/agent.json</code> only takes effect in a folder you have trusted.</Callout>
+
     <h2 id="secrets">Secrets in configuration</h2>
     <p>Configuration never contains a secret itself. Credentials are references: <code>env:NAME</code> reads an environment variable, and <code>keyring:SERVICE/ACCOUNT</code> reads your operating system&apos;s keychain.</p>
 
@@ -55,6 +78,6 @@ export default function ConfigurationPage() {
     <p>Things that follow you across projects live under <code>~/.crumb/</code>: user-scope marketplace installs, persona profiles, approved memory and the session index.</p>
 
     <h2 id="instructions">Project instructions</h2>
-    <p>Crumb also follows <code>AGENTS.md</code> files from the repository root down to the current folder, the cross-tool convention for telling coding agents about a project. <code>CLAUDE.md</code> is used when there is no <code>AGENTS.md</code>.</p>
+    <p>Crumb also follows <code>AGENTS.md</code> files from the repository root down to the current folder, the cross-tool convention for telling coding agents about a project. <code>CLAUDE.md</code> is used when there is no <code>AGENTS.md</code>. Run <code>/init</code> to have the agent write a starter <code>AGENTS.md</code> from your build files, README and CI config, or merge in an existing <code>CLAUDE.md</code>, <code>.cursorrules</code> or Copilot instructions file. The file is read again on every turn, so the agent follows it right away.</p>
   </article>
 }

@@ -37,6 +37,13 @@ export default function PermissionsPage() {
     ]} />
     <p>Each <code>allow-…</code> has a matching <code>deny-…</code>. Grants are stored in <code>permissions</code> as <code>allow_network_tools</code>, <code>allow_workspace_tools</code>, <code>allow_execution_tools</code> and <code>allow_mcp_tools</code>.</p>
 
+    <h2 id="always-ask">Actions that always ask</h2>
+    <p>Some actions post as you where other people see them, so no mode or grant can allow them in advance. Crumb asks every time, even in <code>full-access</code>, and the prompt offers only <kbd>y</kbd> once or <kbd>n</kbd> deny.</p>
+    <OptionTable head={['Tool', 'What it does']} rows={[
+      [<code key="1">github_write</code>, 'Opens a pull request, comments on an issue or pull request, replies to a review comment, or adds labels, using your existing GitHub sign-in (GH_TOKEN, GITHUB_TOKEN or gh auth login). The prompt shows the repository, the target and the exact text to be posted.'],
+    ]} />
+    <p>Without someone to answer, as in <code>crumb exec</code>, these actions are denied.</p>
+
     <h2 id="agent-modes">Agent modes</h2>
     <p>Separate from approvals, <code>/mode</code> sets how the agent works:</p>
     <OptionTable head={['Mode', 'Behaviour']} rows={[

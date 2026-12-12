@@ -24,6 +24,18 @@ pub enum RiskClass {
     SystemMutation,
     CredentialSensitive,
     Destructive,
+    /// Acts on the user's behalf where other people see it (a pull request,
+    /// a comment). No mode or grant allows it: the user approves every call.
+    OutwardWrite,
+}
+
+impl RiskClass {
+    /// Whether every call needs the user's own answer, whatever the approval
+    /// mode or per-tool grants say. Such approvals are never remembered.
+    #[must_use]
+    pub const fn always_asks(self) -> bool {
+        matches!(self, Self::OutwardWrite)
+    }
 }
 
 /// Transport used to reach an external MCP server.
@@ -248,6 +260,9 @@ impl ApprovalBroker for ConfiguredApprovals {
         arguments: &serde_json::Value,
         _cancellation: &CancellationToken,
     ) -> ApprovalDecision {
+        if request.risk.always_asks() {
+            return ApprovalDecision::Deny;
+        }
         if request.risk == RiskClass::PeerCommunication {
             return if self.peers.contains(&request.tool) {
                 ApprovalDecision::AllowOnce
@@ -296,7 +311,8 @@ fn sensitive_request(request: &ApprovalRequest, arguments: &serde_json::Value) -
         RiskClass::PeerCommunication
         | RiskClass::SystemMutation
         | RiskClass::CredentialSensitive
-        | RiskClass::Destructive => true,
+        | RiskClass::Destructive
+        | RiskClass::OutwardWrite => true,
     }
 }
 
@@ -959,6 +975,36 @@ mod tests {
                 ),
             ApprovalDecision::Deny
         );
+    }
+
+    #[test]
+    fn outward_writes_are_never_allowed_by_policy() {
+        let cancellation = CancellationToken::default();
+        let request = ApprovalRequest {
+            tool: "github_write".to_owned(),
+            risk: RiskClass::OutwardWrite,
+            arguments_digest: "digest".to_owned(),
+        };
+        let every_grant = BTreeSet::from(["github_write".to_owned()]);
+        for mode in [
+            ApprovalMode::AlwaysAsk,
+            ApprovalMode::SensitiveOnly,
+            ApprovalMode::FullAccess,
+        ] {
+            let policy = ConfiguredApprovals::new(every_grant.clone())
+                .with_mode(mode)
+                .with_workspace_tools(every_grant.clone())
+                .with_process_tools(every_grant.clone())
+                .with_peer_tools(every_grant.clone())
+                .with_mcp_tools(every_grant.clone());
+            assert_eq!(
+                policy.decide(&request, &serde_json::json!({}), &cancellation),
+                ApprovalDecision::Deny,
+                "{mode:?} must leave outward writes to the user"
+            );
+        }
+        assert!(RiskClass::OutwardWrite.always_asks());
+        assert!(!RiskClass::SystemMutation.always_asks());
     }
 
     #[test]

@@ -208,22 +208,33 @@ impl CheckpointStore {
         if max_output_bytes == 0 {
             bail!("diff output limit must be positive");
         }
+        let (checkpoint, before, after) = self.texts(id)?;
+        Ok(render_whole_file_diff(
+            &checkpoint.file.path,
+            before.as_deref().unwrap_or_default(),
+            &after,
+            max_output_bytes,
+        ))
+    }
+
+    /// The text of an edit's preimage (`None` for a new file) and result,
+    /// each bounded by the store's file limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for missing, binary, invalid, or oversized content.
+    pub fn texts(&self, id: &str) -> Result<(WorkspaceCheckpoint, Option<String>, String)> {
         let checkpoint = self.load(id)?;
         let directory = self.checkpoint_directory(id)?;
         let before = if checkpoint.file.before_exists {
-            read_bounded(&directory.join(BEFORE), self.max_file_bytes)?
+            let bytes = read_bounded(&directory.join(BEFORE), self.max_file_bytes)?;
+            Some(String::from_utf8(bytes).context("checkpoint preimage is binary")?)
         } else {
-            Vec::new()
+            None
         };
         let after = read_bounded(&directory.join(AFTER), self.max_file_bytes)?;
-        let before = std::str::from_utf8(&before).context("checkpoint preimage is binary")?;
-        let after = std::str::from_utf8(&after).context("checkpoint result is binary")?;
-        Ok(render_whole_file_diff(
-            &checkpoint.file.path,
-            before,
-            after,
-            max_output_bytes,
-        ))
+        let after = String::from_utf8(after).context("checkpoint result is binary")?;
+        Ok((checkpoint, before, after))
     }
 
     /// Approves an edit or safely restores its exact preimage.
@@ -390,6 +401,12 @@ fn validate_relative_path(path: &Path) -> Result<PathBuf> {
         bail!("checkpoint path is not safe");
     }
     Ok(path.to_path_buf())
+}
+
+/// Whether `path` or `content` looks like a credential that must never be
+/// copied into checkpoint data.
+pub(crate) fn credential_sensitive(path: &Path, content: &[u8]) -> bool {
+    ensure_checkpoint_safe(path, Some(content), b"").is_err()
 }
 
 fn ensure_checkpoint_safe(path: &Path, before: Option<&[u8]>, after: &[u8]) -> Result<()> {
@@ -633,6 +650,32 @@ mod tests {
             .expect("checkpoint is recorded");
         let diff = store.render_diff(&checkpoint.id, 32).expect("diff renders");
         assert!(diff.len() <= 32);
+    }
+
+    #[test]
+    fn texts_return_the_preimage_and_result_within_the_limit() {
+        let workspace = Workspace::new();
+        fs::write(workspace.path().join("new.txt"), "fresh").expect("fixture is written");
+        fs::write(workspace.path().join("big.txt"), "x".repeat(64)).expect("fixture is written");
+        let store = CheckpointStore::new(workspace.path(), 128).expect("store opens");
+        let created = store
+            .record_edit(Path::new("new.txt"), None, b"fresh")
+            .expect("checkpoint is recorded");
+        let (checkpoint, before, after) = store.texts(&created.id).expect("texts load");
+        assert_eq!(checkpoint.file.path, Path::new("new.txt"));
+        assert_eq!((before, after.as_str()), (None, "fresh"));
+        let big = store
+            .record_edit(
+                Path::new("big.txt"),
+                Some(b"old"),
+                "x".repeat(64).as_bytes(),
+            )
+            .expect("checkpoint is recorded");
+        let small = CheckpointStore::new(workspace.path(), 16).expect("store opens");
+        assert!(
+            small.texts(&big.id).is_err(),
+            "oversized content is refused"
+        );
     }
 
     #[test]

@@ -112,6 +112,14 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
         description: "search native history",
     },
     SlashCommand {
+        usage: "/init",
+        description: "have the agent write or improve AGENTS.md",
+    },
+    SlashCommand {
+        usage: "/init ",
+        description: "write AGENTS.md with extra focus, e.g. /init the Rust crates",
+    },
+    SlashCommand {
         usage: "/mode",
         description: "select auto, negotiate, or plan mode",
     },
@@ -148,12 +156,20 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
         description: "make Shift+Enter insert a new line in VS Code's terminal",
     },
     SlashCommand {
+        usage: "/vim",
+        description: "toggle Vim editing in the composer (/vim on, /vim off)",
+    },
+    SlashCommand {
         usage: "/agents",
         description: "show the agent map: helpers and background jobs",
     },
     SlashCommand {
         usage: "/agents ",
         description: "show one helper (/agents 2) or job (/agents job 1)",
+    },
+    SlashCommand {
+        usage: "/agents defined",
+        description: "list custom agent types from .crumb/agents and ~/.crumb/agents",
     },
     SlashCommand {
         usage: "/sessions",
@@ -270,6 +286,10 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
     SlashCommand {
         usage: "/peer file discard ",
         description: "discard one exact fetched peer file and receipt",
+    },
+    SlashCommand {
+        usage: "/rewind",
+        description: "go back to before an earlier message (or press Esc twice)",
     },
     SlashCommand {
         usage: "/review",
@@ -414,6 +434,10 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
     SlashCommand {
         usage: "/permissions",
         description: "inspect agent permissions",
+    },
+    SlashCommand {
+        usage: "/permissions session ",
+        description: "set default, accept-edits, or plan for this session",
     },
     SlashCommand {
         usage: "/permissions always-ask",
@@ -853,6 +877,12 @@ mod tests {
         assert_eq!(
             classify_input("/mode auto"),
             InputEvent::BuiltIn(BuiltInCommand::Reserved("/mode auto".to_owned()))
+        );
+        assert_eq!(
+            classify_input("/init focus on the Rust crates \n"),
+            InputEvent::BuiltIn(BuiltInCommand::Reserved(
+                "/init focus on the Rust crates".to_owned()
+            ))
         );
     }
 

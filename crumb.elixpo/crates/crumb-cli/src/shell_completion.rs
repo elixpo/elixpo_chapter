@@ -52,7 +52,7 @@ const BASH: &str = r#"_crumb() {
     current="${COMP_WORDS[COMP_CWORD]}"
     previous="${COMP_WORDS[COMP_CWORD-1]}"
     if [[ ${COMP_CWORD} -eq 1 ]]; then
-        COMPREPLY=( $(compgen -W "auth mcp review jobs completions" -- "${current}") )
+        COMPREPLY=( $(compgen -W "auth mcp review jobs completions exec skill acp --help --version" -- "${current}") )
         return
     fi
     case "${COMP_WORDS[1]}" in
@@ -75,6 +75,11 @@ _crumb() {
         'review:export edit checkpoint metadata'
         'jobs:manage local agent jobs'
         'completions:generate a shell completion script'
+        'exec'
+        'skill'
+        'acp'
+        '--help'
+        '--version'
     )
     if (( CURRENT == 2 )); then
         _describe 'command' root
@@ -97,6 +102,11 @@ complete -c crumb -n '__fish_use_subcommand' -a mcp -d 'Serve the Crumb MCP boun
 complete -c crumb -n '__fish_use_subcommand' -a review -d 'Review edit checkpoints'
 complete -c crumb -n '__fish_use_subcommand' -a jobs -d 'Manage local agent jobs'
 complete -c crumb -n '__fish_use_subcommand' -a completions -d 'Generate shell completions'
+complete -c crumb -n '__fish_use_subcommand' -a exec
+complete -c crumb -n '__fish_use_subcommand' -a skill
+complete -c crumb -n '__fish_use_subcommand' -a acp
+complete -c crumb -n '__fish_use_subcommand' -l help -d 'Print help'
+complete -c crumb -n '__fish_use_subcommand' -l version -d 'Print version'
 complete -c crumb -n '__fish_seen_subcommand_from auth' -a 'login status logout'
 complete -c crumb -n '__fish_seen_subcommand_from mcp' -a serve
 complete -c crumb -n '__fish_seen_subcommand_from review' -a export
@@ -108,7 +118,7 @@ const POWERSHELL: &str = r#"Register-ArgumentCompleter -Native -CommandName crum
     param($wordToComplete, $commandAst, $cursorPosition)
     $words = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
     $choices = if ($words.Count -le 1) {
-        @('auth', 'mcp', 'review', 'jobs', 'completions')
+        @('auth', 'mcp', 'review', 'jobs', 'completions', 'exec', 'skill', 'acp', '--help', '--version')
     } else {
         switch ($words[1]) {
             'auth' { @('login', 'status', 'logout') }

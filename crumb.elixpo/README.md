@@ -99,6 +99,8 @@ Crumb keeps the important parts visible: what it is doing, which tools it is usi
 
 When a task runs for more than a few seconds, Crumb asks your terminal for a desktop notification once it finishes or needs your approval, so you can switch away while it works. Kitty, iTerm2, WezTerm, Ghostty and foot show a notification; other terminals get the bell. Set `CRUMB_NOTIFICATIONS=off` to turn this off.
 
+When the input box is empty, Crumb shows a likely next reply as grey text: after a failed command it offers to ask why, after the agent edits files it offers the project's test command, when the agent asks whether to go ahead it offers `yes, go ahead`, and after a command it offers what you usually run next. Press Tab to fill it in and Enter to send it. By default the suggestion comes from local rules and your history, never from a model, so it costs no tokens. Set `CRUMB_SUGGESTIONS=model` to also ask the active model for one when the rules have nothing after an agent turn: one small background request (the last exchange, truncated and with secrets redacted, about 24 output tokens) that `/cost` reports separately. Set `CRUMB_SUGGESTIONS=off` to turn suggestions off.
+
 ## You stay in charge
 
 Crumb asks before sensitive actions, keeps permissions in your hands, and shows the exact command it wants to run. You can work in planning mode, approve one action at a time, or allow broader access for a trusted workspace.

@@ -251,6 +251,7 @@ fn slash_suggestions(prefix: &str, pos: usize, workspace: &Path) -> Vec<Suggesti
     ));
     commands.extend(configured_pack_actions(workspace));
     commands.extend(configured_skill_actions(workspace));
+    commands.extend(crate::custom_commands::completion_entries(workspace));
     commands
         .into_iter()
         .filter(|(usage, _)| usage.starts_with(prefix))

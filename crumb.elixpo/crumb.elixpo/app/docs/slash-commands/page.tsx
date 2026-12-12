@@ -9,7 +9,7 @@ export default function SlashCommandsPage() {
   return <article>
     <p className="docs-eyebrow">Using Crumb</p>
     <h1>Slash commands</h1>
-    <p className="docs-lede">Lines that start with <code>/</code> are Crumb&apos;s own commands. They never go to your shell or to the model. Type <code>/</code> and press <kbd>Tab</kbd> to browse them, or run <code>/help</code>.</p>
+    <p className="docs-lede">Lines that start with <code>/</code> are Crumb&apos;s own commands. They never go to your shell, and only <code>/init</code> sends a prompt to the model. Type <code>/</code> and press <kbd>Tab</kbd> to browse them, or run <code>/help</code>.</p>
     <PlainWords><p>Slash commands are Crumb&apos;s settings menu, typed instead of clicked: <code>/model</code> to see which AI model is in use, <code>/permissions</code> to see what the agent may do, <code>/exit</code> to leave.</p></PlainWords>
 
     <h2 id="shell">Shell</h2>
@@ -23,6 +23,7 @@ export default function SlashCommandsPage() {
 
     <h2 id="agent">Agent</h2>
     <OptionTable rows={[
+      [<code key="0">/init</code>, <>Have the agent inspect the project and write a starter <code>AGENTS.md</code> at the workspace root, or improve the one that is there. Add text to set a focus: <code>/init focus on the Rust crates</code>. Writes go through the normal approvals. See <Link key="l" href="/docs/configuration#instructions">Project instructions</Link>.</>],
       [<code key="1">/mode</code>, <>Show or set how the agent works: <code>/mode use auto</code>, <code>negotiate</code> or <code>plan</code>. <code>plan</code> lets the agent think and plan but not use tools.</>],
       [<code key="2">/model</code>, <>Show the model; <code>/model use &lt;provider&gt;/&lt;model&gt;</code> switches it.</>],
       [<code key="3">/pack</code>, <>Switch the router, vision, image and coding models together: <code>/pack use &lt;id&gt;</code>.</>],

@@ -113,6 +113,34 @@ to some tools (empty or `"*"` means all), and `timeout_secs` defaults to 30.
 Any other exit status, a timeout or a hook that cannot start lets the call
 proceed. Hooks can only block or annotate: they never approve a call or widen
 permissions.
+## Status line
+
+`status_line.command` in `.crumb/agent.json` replaces the fullscreen footer's
+context meter with the first line of a user command's stdout; pack, mode and
+effort stay on the right:
+
+```json
+"status_line": {"command": "~/.crumb/status.sh"}
+```
+
+The command runs with `sh -c` (`cmd /C` on Windows) in the current folder and
+gets a JSON object on stdin: `cwd`, `workspace`, `model` (`id`,
+`display_name`), `mode`, `effort`, `session_id`, `context_tokens`,
+`context_budget_tokens`, `git_branch` (both `null` when unknown) and
+`version`. SGR colour codes are kept; other control characters and escape
+sequences are stripped, and the line is truncated to the terminal width.
+
+It never blocks startup or rendering: it runs on a background thread, is
+killed after 500 ms, and its last output is cached. It is refreshed at the end
+of each turn, when the folder changes, and otherwise at most every 3 seconds.
+A command that fails, times out, or prints nothing silently restores the
+default footer.
+
+The command is user configuration that runs in the user's interactive
+context, like a shell prompt hook. It is not an agent tool, so it is neither
+sandboxed nor subject to approval; project settings apply only in a folder
+the user trusted.
+
 ## Command sandbox
 
 On Linux, agent shell commands and background jobs start through
@@ -134,6 +162,29 @@ The sandbox is skipped in full-access mode, with
 `"permissions": {"sandbox": false}`, on kernels without Landlock, and on other
 platforms (macOS Seatbelt is a follow-up). Network access is not restricted
 yet. The interactive shell is never sandboxed.
+## GitHub write actions
+
+`github_write` posts to GitHub as the signed-in user: `create_pr` (head, base,
+title, body, draft), `comment` on an issue or pull request, `reply` to a pull
+request review comment, and `label` to add labels. It uses the same
+credentials as the read-only `github` tool (`GH_TOKEN`, `GITHUB_TOKEN`, or the
+`gh auth token` login); the token goes only to `api.github.com`, never into
+tool output, the approval prompt, or logs. Without a token it posts nothing
+and tells the model to ask for `gh auth login`.
+
+The tool carries the `OutwardWrite` risk class (`RiskClass::always_asks`).
+`ConfiguredApprovals` never allows it, whatever the mode (`full-access`
+included) or per-tool grants, so every call reaches the user. The prompt shows
+the repository, the target, the title or labels, and the full body exactly as
+it will be posted, and offers only "once" or "deny": no always-allow key, no
+mode switch, and an approval is never reused for a repeated identical call.
+Bodies over 16 KiB, and titles, labels or bodies with terminal control or
+text-direction characters, are refused before the prompt, so what the user
+reads is what GitHub receives. Without an interactive user, as in `crumb
+exec` or the MCP server, it is denied. Like other situational tools it is held
+back from the prompt (reachable through `load_tools`) unless the request
+mentions a PR, comment, reply, label or post.
+
 ## Write helpers in worktrees
 
 `spawn_agents` with `access: "write"` runs each helper in its own git

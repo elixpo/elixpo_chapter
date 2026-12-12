@@ -11,7 +11,7 @@ use crumb_agent::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::{CheckpointStore, bounded_text};
+use crate::{CheckpointStore, TurnCheckpoints, bounded_text};
 
 const READ_FILE: &str = "read_file";
 const LIST_DIRECTORY: &str = "list_directory";
@@ -71,6 +71,22 @@ pub fn register_workspace_write_tool(
     workspace: &Path,
     limits: WorkspaceWriteLimits,
 ) -> Result<()> {
+    register_workspace_write_tool_with_rewind(host, workspace, limits, TurnCheckpoints::default())
+}
+
+/// Registers the write and edit tools, also saving each file's previous
+/// content into `turns` while an agent turn is recording.
+///
+/// # Errors
+///
+/// Returns an error when the workspace or limit is invalid, or the tool name
+/// is already registered.
+pub fn register_workspace_write_tool_with_rewind(
+    host: &mut ToolHost,
+    workspace: &Path,
+    limits: WorkspaceWriteLimits,
+    turns: TurnCheckpoints,
+) -> Result<()> {
     if limits.max_file_bytes == 0 {
         bail!("workspace write limit must be positive");
     }
@@ -86,6 +102,7 @@ pub fn register_workspace_write_tool(
             root: root.clone(),
             limits,
             checkpoints: checkpoints.clone(),
+            turns: turns.clone(),
         }),
     )?;
     host.register(
@@ -94,6 +111,7 @@ pub fn register_workspace_write_tool(
             root,
             limits,
             checkpoints,
+            turns,
         }),
     )
 }
@@ -235,12 +253,14 @@ struct WriteFile {
     root: PathBuf,
     limits: WorkspaceWriteLimits,
     checkpoints: CheckpointStore,
+    turns: TurnCheckpoints,
 }
 
 struct EditFile {
     root: PathBuf,
     limits: WorkspaceWriteLimits,
     checkpoints: CheckpointStore,
+    turns: TurnCheckpoints,
 }
 
 impl ToolHandler for WriteFile {
@@ -279,6 +299,8 @@ fn write_file(
     tool.checkpoints
         .validate_edit(&relative, before.as_deref(), content.as_bytes())?;
     ensure_active(cancellation)?;
+    tool.turns
+        .before_write(&tool.root, &relative, before.as_deref())?;
     let checkpoint = install_checkpointed_write(
         &target,
         &relative,
@@ -287,6 +309,8 @@ fn write_file(
         &tool.checkpoints,
         cancellation,
     )?;
+    tool.turns
+        .after_write(&tool.root, &relative, content.as_bytes());
     let (additions, deletions) = line_change_counts(before.as_deref(), content.as_bytes());
     Ok(ToolOutput {
         text: format!(
@@ -363,6 +387,8 @@ fn edit_file(
         .validate_edit(&relative, Some(&before), after.as_bytes())?;
     ensure_active(cancellation)?;
     ensure_preimage_unchanged(&target, &before)?;
+    tool.turns
+        .before_write(&tool.root, &relative, Some(&before))?;
     let checkpoint = install_checkpointed_write(
         &target,
         &relative,
@@ -371,6 +397,8 @@ fn edit_file(
         &tool.checkpoints,
         cancellation,
     )?;
+    tool.turns
+        .after_write(&tool.root, &relative, after.as_bytes());
     let (additions, deletions) = line_change_counts(Some(&before), after.as_bytes());
     let after_sha256 = sha256(after.as_bytes());
     Ok(ToolOutput {
@@ -1050,6 +1078,55 @@ mod tests {
             .decide(checkpoint, CheckpointDecision::Reject)
             .expect("checkpoint rewinds");
         assert!(!workspace.path().join("notes.txt").exists());
+    }
+
+    #[test]
+    fn write_and_edit_tools_record_turn_checkpoints_that_restore() {
+        let workspace = TempWorkspace::new();
+        fs::write(workspace.path().join("notes.txt"), "original\n").expect("fixture is written");
+        let session = workspace.path().join(".crumb/sessions/crumb/s1");
+        fs::create_dir_all(&session).expect("session folder");
+        let turns = crate::TurnCheckpoints::default();
+        let mut tools = ToolHost::default();
+        super::register_workspace_write_tool_with_rewind(
+            &mut tools,
+            workspace.path(),
+            WorkspaceWriteLimits {
+                max_file_bytes: 128,
+            },
+            turns.clone(),
+        )
+        .expect("write tools are registered");
+        turns
+            .begin(workspace.path(), &session)
+            .expect("turn begins");
+        for (name, arguments) in [
+            (
+                "edit_file",
+                json!({"path":"notes.txt","old_text":"original","new_text":"edited"}),
+            ),
+            ("write_file", json!({"path":"new.txt","content":"created"})),
+        ] {
+            let output = tools
+                .call(
+                    name,
+                    &arguments,
+                    AgentMode::Auto,
+                    &AllowOnce,
+                    &CancellationToken::default(),
+                )
+                .expect("approved call succeeds");
+            assert!(!output.is_error, "{}", output.text);
+        }
+        turns.finish(true, Vec::new()).expect("turn finishes");
+        let report = crate::restore_code(workspace.path(), &session, 1).expect("restored");
+        assert_eq!(report.restored.len(), 1);
+        assert_eq!(report.moved_aside.len(), 1);
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("notes.txt")).expect("readable"),
+            "original\n"
+        );
+        assert!(!workspace.path().join("new.txt").exists());
     }
 
     #[test]

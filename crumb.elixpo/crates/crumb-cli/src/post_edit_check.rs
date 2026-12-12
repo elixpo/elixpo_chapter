@@ -14,8 +14,13 @@ use std::time::{Duration, Instant};
 use crumb_agent::{CancellationToken, CheckSettings};
 use crumb_harness::TurnVerifier;
 
+use crate::shell_command::shell_command;
+
 /// Diagnostics sent back to the model are capped at this many bytes.
 const MAX_REPORT_BYTES: usize = 8 * 1024;
+/// `program` of a configured `checks.command`, whose one argument is a shell
+/// command line rather than an argument vector.
+const SHELL: &str = "<shell>";
 
 /// One concrete check command for a workspace.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,11 +62,8 @@ fn detect(
         if command.is_empty() {
             return None;
         }
-        return Some(if cfg!(windows) {
-            make("cmd", &["/C", command], command)
-        } else {
-            make("sh", &["-c", command], command)
-        });
+        // Started through `shell_command`, see `CommandVerifier::command`.
+        return Some(make(SHELL, &[command], command));
     }
     let has = |name: &str| workspace.join(name).is_file();
     if has("Cargo.toml") && available("cargo") {
@@ -103,14 +105,25 @@ fn on_path(program: &str) -> bool {
     })
 }
 
+impl CommandVerifier {
+    fn command(&self) -> Command {
+        if self.program == SHELL {
+            return shell_command(&self.args[0]);
+        }
+        let mut command = Command::new(&self.program);
+        command.args(&self.args);
+        command
+    }
+}
+
 impl TurnVerifier for CommandVerifier {
     fn label(&self) -> String {
         self.label.clone()
     }
 
     fn verify(&self, cancellation: &CancellationToken) -> Option<String> {
-        let mut child = Command::new(&self.program)
-            .args(&self.args)
+        let mut child = self
+            .command()
             .current_dir(&self.workspace)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -296,6 +309,70 @@ mod tests {
         token.cancel();
         let cancelled = shell(root.path(), "sleep 5; exit 1", Duration::from_secs(10));
         assert_eq!(cancelled.verify(&token), None);
+    }
+
+    #[cfg(windows)]
+    fn cmd(root: &Path, command: &str, timeout: Duration) -> CommandVerifier {
+        let settings = CheckSettings {
+            command: Some(command.to_owned()),
+            ..settings()
+        };
+        CommandVerifier {
+            timeout,
+            ..detect(root, &settings, &|_| false).expect("configured check")
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reports_failures_and_passes_successes_through_cmd() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let token = CancellationToken::default();
+        let failing = cmd(
+            root.path(),
+            "echo error: broken>&2& exit 1",
+            Duration::from_secs(5),
+        );
+        assert_eq!(failing.verify(&token).as_deref(), Some("error: broken\r\n"));
+
+        // `echo` writes to stdout, which is reported too.
+        let chatty = cmd(
+            root.path(),
+            "echo warning: odd & exit 1",
+            Duration::from_secs(5),
+        );
+        assert_eq!(
+            chatty.verify(&token).as_deref().map(str::trim),
+            Some("warning: odd")
+        );
+
+        let passing = cmd(root.path(), "echo fine", Duration::from_secs(5));
+        assert_eq!(passing.verify(&token), None);
+
+        let silent = cmd(root.path(), "exit 3", Duration::from_secs(5));
+        assert!(
+            silent
+                .verify(&token)
+                .expect("failure")
+                .contains("exited with")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn timeouts_and_cancellation_give_no_verdict_through_cmd() {
+        // Runs for about five seconds, like `sleep 5`.
+        const SLOW: &str = "ping -n 6 127.0.0.1 >nul & exit 1";
+        let root = tempfile::tempdir().expect("tempdir");
+        let started = Instant::now();
+        let slow = cmd(root.path(), SLOW, Duration::from_millis(200));
+        assert_eq!(slow.verify(&CancellationToken::default()), None);
+
+        let token = CancellationToken::default();
+        token.cancel();
+        let cancelled = cmd(root.path(), SLOW, Duration::from_secs(10));
+        assert_eq!(cancelled.verify(&token), None);
+        assert!(started.elapsed() < Duration::from_secs(4));
     }
 
     #[test]

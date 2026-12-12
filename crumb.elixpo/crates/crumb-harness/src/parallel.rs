@@ -10,6 +10,7 @@
 //! workspace as soon as it finishes, so siblings cannot overwrite each other;
 //! changes that no longer apply are saved as a patch and reported.
 
+use std::fmt::Write as _;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -27,6 +28,7 @@ use crumb_agent::{
 use crumb_llm::LlmProvider;
 use serde_json::{Value, json};
 
+use crate::custom_agents::{CustomAgent, CustomAgentSet, narrow_tools};
 use crate::worktree::{HelperWorktree, MergeOutcome};
 use crate::{EventSink, HarnessEvent, HarnessLimits, HarnessTurn, NativeHarness, TeamRegistry};
 
@@ -90,6 +92,8 @@ pub struct ParallelAgentConfig {
     /// Tools for a write helper's worktree. Without it, write helpers share
     /// the workspace.
     pub write_tools_for: Option<WriteToolFactory>,
+    /// User-defined agent types the model may pick per assignment.
+    pub custom_agents: CustomAgentSet,
 }
 
 /// Adds a non-recursive `spawn_agents` tool backed by independent native Harness turns.
@@ -128,12 +132,18 @@ pub fn register_parallel_agent_tool(
     })?;
     let child_tools = host.read_only();
     let write_tools = host.without(&PARENT_ONLY_TOOLS);
+    let known_tools = host
+        .tools()
+        .map(|descriptor| descriptor.name.clone())
+        .chain(std::iter::once(SPAWN_AGENTS.to_owned()))
+        .collect();
     host.register(
-        descriptor(config.team_limits),
+        descriptor(config.team_limits, &config.custom_agents.agents),
         Arc::new(ParallelAgentTool {
             provider,
             child_tools,
             write_tools,
+            known_tools,
             config: ParallelAgentConfig {
                 workspace,
                 ..config
@@ -146,6 +156,9 @@ struct ParallelAgentTool {
     provider: Arc<dyn LlmProvider>,
     child_tools: ToolHost,
     write_tools: ToolHost,
+    /// Every tool name the parent has, for warning about unknown allowlist
+    /// entries in custom agent definitions.
+    known_tools: std::collections::BTreeSet<String>,
     config: ParallelAgentConfig,
 }
 
@@ -175,7 +188,11 @@ fn run_team(
     progress: &mut dyn FnMut(&str),
 ) -> Result<ToolOutput> {
     ensure_active(cancellation)?;
-    let request = parse_request(arguments, tool.config.team_limits)?;
+    let request = parse_request(
+        arguments,
+        tool.config.team_limits,
+        &tool.config.custom_agents,
+    )?;
     let approvals: Arc<dyn ApprovalBroker> = if request.write {
         tool.config
             .approvals
@@ -193,17 +210,23 @@ fn run_team(
     };
     let (activity_tx, activity_rx) = mpsc::sync_channel(64);
     let mut workers = Vec::with_capacity(assignments.len());
+    let mut notes = Vec::new();
     for (index, assignment) in assignments.iter().cloned().enumerate() {
         let provider = Arc::clone(&tool.provider);
         let mut config = tool.config.clone();
-        let child_tools = match isolation.workdir(index) {
-            Some(workdir) => {
-                config.workspace = workdir.to_path_buf();
-                isolation.tools(index, &tool.config)?
-            }
-            None if request.write => tool.write_tools.clone(),
-            None => tool.child_tools.clone(),
-        };
+        let (child_tools, warning) = helper_tools(
+            tool,
+            &isolation,
+            index,
+            request.write,
+            &assignment,
+            &mut config,
+        )?;
+        if let Some(warning) = warning {
+            let warning = format!("{} {} · {warning}", assignment.logo, assignment.name);
+            progress(&warning);
+            notes.push(warning);
+        }
         let isolated = isolation.workdir(index).is_some();
         let helper = config.registry.clone().map(|registry| {
             let id = registry.begin(
@@ -219,6 +242,7 @@ fn run_team(
             objective: request.objective.clone(),
             assignments: assignments.clone(),
             index,
+            persona: assignment.agent.map(|agent| agent.prompt),
             name: assignment.name,
             logo: assignment.logo,
             task: assignment.task,
@@ -256,8 +280,60 @@ fn run_team(
         &team,
         &request.objective,
         &findings,
+        &notes,
         tool.config.harness_limits.max_output_bytes.get(),
     ))
+}
+
+/// The tools for helper `index`, narrowed by its custom agent type, with a
+/// warning about unknown allowlist entries. Points `config` at the helper's
+/// worktree and model.
+fn helper_tools(
+    tool: &ParallelAgentTool,
+    isolation: &HelperIsolation,
+    index: usize,
+    write: bool,
+    assignment: &AgentAssignment,
+    config: &mut ParallelAgentConfig,
+) -> Result<(ToolHost, Option<String>)> {
+    let tools = match isolation.workdir(index) {
+        Some(workdir) => {
+            config.workspace = workdir.to_path_buf();
+            isolation.tools(index, &tool.config)?
+        }
+        None if write => tool.write_tools.clone(),
+        None => tool.child_tools.clone(),
+    };
+    Ok(match &assignment.agent {
+        Some(agent) => apply_agent_type(agent, &tools, &tool.known_tools, config),
+        None => (tools, None),
+    })
+}
+
+/// Applies a custom agent type to one helper: its tool allowlist (which only
+/// narrows `tools`) and its model. Returns the helper's tools and a warning
+/// about allowlisted names the parent does not have.
+fn apply_agent_type(
+    agent: &CustomAgent,
+    tools: &ToolHost,
+    known: &std::collections::BTreeSet<String>,
+    config: &mut ParallelAgentConfig,
+) -> (ToolHost, Option<String>) {
+    if let Some(model) = &agent.model {
+        config.model.clone_from(model);
+    }
+    let Some(allowlist) = &agent.tools else {
+        return (tools.clone(), None);
+    };
+    let (narrowed, unknown) = narrow_tools(tools, allowlist, known);
+    let warning = (!unknown.is_empty()).then(|| {
+        format!(
+            "ignored unknown tools in agent `{}`: {}",
+            agent.name,
+            unknown.join(", ")
+        )
+    });
+    (narrowed, warning)
 }
 
 /// Waits for the helpers, merging each one's worktree as soon as it finishes,
@@ -318,8 +394,14 @@ fn collect_findings(
 }
 
 /// The bounded report the parent reconciles: each agent's finding and the
-/// files it changed.
-fn team_report(team: &str, objective: &str, findings: &[Finding], limit: usize) -> ToolOutput {
+/// files it changed, plus any `notes` about the team's setup.
+fn team_report(
+    team: &str,
+    objective: &str,
+    findings: &[Finding],
+    notes: &[String],
+    limit: usize,
+) -> ToolOutput {
     let reports = findings
         .iter()
         .map(|finding| {
@@ -338,9 +420,14 @@ fn team_report(team: &str, objective: &str, findings: &[Finding], limit: usize) 
         })
         .collect::<Vec<_>>()
         .join("\n\n");
+    let notes = if notes.is_empty() {
+        String::new()
+    } else {
+        format!("\n\nNotes:\n{}", notes.join("\n"))
+    };
     let text = bounded_text(
         format!(
-            "Team {team} report\nObjective: {objective}\n\n{reports}\n\nParent action: reconcile agreements, conflicts, and evidence into one final response."
+            "Team {team} report\nObjective: {objective}\n\n{reports}{notes}\n\nParent action: reconcile agreements, conflicts, and evidence into one final response."
         ),
         limit,
     );
@@ -478,6 +565,8 @@ struct WorkerSpec {
     name: String,
     logo: String,
     task: String,
+    /// A custom agent type's instructions.
+    persona: Option<String>,
     provider: Arc<dyn LlmProvider>,
     tools: ToolHost,
     approvals: Arc<dyn ApprovalBroker>,
@@ -499,6 +588,7 @@ fn run_worker(worker: WorkerSpec) -> Result<Finding> {
         name,
         logo,
         task,
+        persona,
         provider,
         tools,
         approvals,
@@ -548,7 +638,7 @@ fn run_worker(worker: WorkerSpec) -> Result<Finding> {
             "You are {logo} {name}, {role} Work only on your assignment, avoid duplicating sibling scopes, cite concrete paths or evidence, and flag dependencies, disagreements, or uncertainty for parent synthesis. Do not claim to be the final answer.\n\nShared objective:\n{objective}\n\nTeam assignments:\n{roster}\n\nYour assignment:\n{task}"
         ),
         images: Vec::new(),
-        persona: None,
+        persona,
         project_instructions: config.project_instructions,
         static_context: Vec::new(),
         selected_skills: Vec::new(),
@@ -612,9 +702,15 @@ struct AgentAssignment {
     name: String,
     logo: String,
     task: String,
+    /// The custom agent type, when the model picked one.
+    agent: Option<CustomAgent>,
 }
 
-fn parse_request(arguments: &Value, limits: ParallelAgentLimits) -> Result<TeamRequest> {
+fn parse_request(
+    arguments: &Value,
+    limits: ParallelAgentLimits,
+    custom: &CustomAgentSet,
+) -> Result<TeamRequest> {
     let objective = arguments
         .get("objective")
         .and_then(Value::as_str)
@@ -627,51 +723,23 @@ fn parse_request(arguments: &Value, limits: ParallelAgentLimits) -> Result<TeamR
         .get("tasks")
         .and_then(Value::as_array)
         .context("tasks must be an array")?;
-    if tasks.len() < 2 {
-        bail!("parallel analysis requires at least two tasks");
-    }
     let maximum = limits.max_agents.get().min(HARD_MAX_AGENTS);
-    if tasks.len() > maximum {
-        bail!("parallel analysis exceeds the configured agent limit");
+    if tasks.is_empty() || tasks.len() > maximum {
+        bail!("parallel analysis exceeds the configured agent limit or has no tasks");
     }
-    let assignments = tasks
+    let mut assignments = tasks
         .iter()
         .enumerate()
-        .map(|(index, value)| {
-            let (name, logo, task) = if let Some(task) = value.as_str() {
-                (NAMES[index], LOGOS[index], task)
-            } else {
-                let object = value
-                    .as_object()
-                    .context("each agent must be a task string or an agent object")?;
-                let name = object
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .context("agent name must be a string")?
-                    .trim();
-                let logo = object
-                    .get("logo")
-                    .and_then(Value::as_str)
-                    .context("agent logo must be a string")?
-                    .trim();
-                let task = object
-                    .get("task")
-                    .and_then(Value::as_str)
-                    .context("agent task must be a string")?;
-                (name, logo, task)
-            };
-            validate_agent_identity(name, logo)?;
-            let task = task.trim();
-            if task.is_empty() || task.len() > limits.max_task_bytes.get() {
-                bail!("parallel agent task is empty or exceeds the byte limit");
-            }
-            Ok(AgentAssignment {
-                name: name.to_owned(),
-                logo: logo.to_owned(),
-                task: task.to_owned(),
-            })
-        })
+        .map(|(index, value)| parse_assignment(index, value, limits, custom))
         .collect::<Result<Vec<_>>>()?;
+    // One helper is fine for a custom agent type; a generic team needs two.
+    if assignments.len() < 2 && assignments.iter().all(|a| a.agent.is_none()) {
+        bail!("parallel analysis requires at least two tasks, or one task with an `agent` type");
+    }
+    default_names_for_agent_types(&mut assignments);
+    for assignment in &assignments {
+        validate_agent_identity(&assignment.name, &assignment.logo)?;
+    }
     let mut names = std::collections::BTreeSet::new();
     if assignments
         .iter()
@@ -689,6 +757,84 @@ fn parse_request(arguments: &Value, limits: ParallelAgentLimits) -> Result<TeamR
         assignments,
         write,
     })
+}
+
+fn parse_assignment(
+    index: usize,
+    value: &Value,
+    limits: ParallelAgentLimits,
+    custom: &CustomAgentSet,
+) -> Result<AgentAssignment> {
+    let (name, logo, task, agent) = if let Some(task) = value.as_str() {
+        (Some(NAMES[index]), Some(LOGOS[index]), task, None)
+    } else {
+        let object = value
+            .as_object()
+            .context("each agent must be a task string or an agent object")?;
+        let text = |key: &str| -> Result<Option<&str>> {
+            match object.get(key) {
+                None => Ok(None),
+                Some(value) => Ok(Some(
+                    value
+                        .as_str()
+                        .with_context(|| format!("agent {key} must be a string"))?
+                        .trim(),
+                )),
+            }
+        };
+        let agent = text("agent")?
+            .map(|kind| {
+                custom.get(kind).cloned().with_context(|| {
+                    format!("unknown agent type `{kind}`; see the tool description for the defined types")
+                })
+            })
+            .transpose()?;
+        if agent.is_none() && (object.get("name").is_none() || object.get("logo").is_none()) {
+            bail!("agent objects need a name and logo unless they set an agent type");
+        }
+        let task = text("task")?.context("agent task must be a string")?;
+        (text("name")?, text("logo")?, task, agent)
+    };
+    let logo = logo.unwrap_or(LOGOS[index]);
+    // A typed helper without a name is named in default_names_for_agent_types.
+    let name = name.unwrap_or_default();
+    let task = task.trim();
+    if task.is_empty() || task.len() > limits.max_task_bytes.get() {
+        bail!("parallel agent task is empty or exceeds the byte limit");
+    }
+    Ok(AgentAssignment {
+        name: name.to_owned(),
+        logo: logo.to_owned(),
+        task: task.to_owned(),
+        agent,
+    })
+}
+
+/// Names unnamed typed helpers after their type: `reviewer`, then
+/// `reviewer-2` when that is taken.
+fn default_names_for_agent_types(assignments: &mut [AgentAssignment]) {
+    for index in 0..assignments.len() {
+        if !assignments[index].name.is_empty() {
+            continue;
+        }
+        let Some(kind) = assignments[index]
+            .agent
+            .as_ref()
+            .map(|agent| agent.name.clone())
+        else {
+            continue;
+        };
+        let mut candidate = kind.clone();
+        let mut suffix = 2;
+        while assignments
+            .iter()
+            .any(|other| other.name.eq_ignore_ascii_case(&candidate))
+        {
+            candidate = format!("{kind}-{suffix}");
+            suffix += 1;
+        }
+        assignments[index].name = candidate;
+    }
 }
 
 fn validate_agent_identity(name: &str, logo: &str) -> Result<()> {
@@ -817,10 +963,35 @@ fn publish_activity(activity: &SyncSender<String>, label: String) {
     let _ = activity.try_send(label);
 }
 
-fn descriptor(limits: ParallelAgentLimits) -> ToolDescriptor {
+fn descriptor(limits: ParallelAgentLimits, custom: &[CustomAgent]) -> ToolDescriptor {
+    let mut description = "Run two to four named agents concurrently toward one objective and get a bounded team report. access read (default) is for parallel investigation; write lets each agent edit files and run commands in its own non-overlapping scope, with every action approved by the user.".to_owned();
+    let mut agent_object = json!({
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "minLength": 1, "maxLength": MAX_AGENT_NAME_BYTES},
+            "logo": {"type": "string", "minLength": 1, "maxLength": 4},
+            "task": {"type": "string", "minLength": 1, "maxLength": limits.max_task_bytes.get()}
+        },
+        "required": ["name", "logo", "task"],
+        "additionalProperties": false
+    });
+    let mut min_items = 2;
+    if !custom.is_empty() {
+        description.push_str(" Custom agent types (set `agent` on a task object; one typed task may run alone; its own instructions, tools and model apply):");
+        for agent in custom {
+            let _ = write!(description, "\n- {}: {}", agent.name, agent.description);
+        }
+        agent_object["properties"]["agent"] = json!({
+            "type": "string",
+            "enum": custom.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(),
+            "description": "A custom agent type; name and logo then default."
+        });
+        agent_object["required"] = json!(["task"]);
+        min_items = 1;
+    }
     ToolDescriptor {
         name: SPAWN_AGENTS.to_owned(),
-        description: "Run two to four named agents concurrently toward one objective and get a bounded team report. access read (default) is for parallel investigation; write lets each agent edit files and run commands in its own non-overlapping scope, with every action approved by the user.".to_owned(),
+        description,
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -837,22 +1008,13 @@ fn descriptor(limits: ParallelAgentLimits) -> ToolDescriptor {
                 },
                 "tasks": {
                     "type": "array",
-                    "minItems": 2,
+                    "minItems": min_items,
                     "maxItems": limits.max_agents.get().min(HARD_MAX_AGENTS),
                     "description": "Two to four independent assignments. Use agent objects when custom terminal names and logos help distinguish roles.",
                     "items": {
                         "oneOf": [
                             {"type": "string", "minLength": 1, "maxLength": limits.max_task_bytes.get()},
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "name": {"type": "string", "minLength": 1, "maxLength": MAX_AGENT_NAME_BYTES},
-                                    "logo": {"type": "string", "minLength": 1, "maxLength": 4},
-                                    "task": {"type": "string", "minLength": 1, "maxLength": limits.max_task_bytes.get()}
-                                },
-                                "required": ["name", "logo", "task"],
-                                "additionalProperties": false
-                            }
+                            agent_object
                         ]
                     }
                 }
@@ -889,10 +1051,17 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{
-        NAMES, ParallelAgentConfig, ParallelAgentLimits, parse_request,
+        NAMES, ParallelAgentConfig, ParallelAgentLimits, TeamRequest, parse_request,
         register_parallel_agent_tool,
     };
     use crate::HarnessLimits;
+
+    fn parse(
+        arguments: &serde_json::Value,
+        limits: ParallelAgentLimits,
+    ) -> anyhow::Result<TeamRequest> {
+        parse_request(arguments, limits, &crate::CustomAgentSet::default())
+    }
 
     /// Calls `note_write` until a tool result is in the conversation, then answers.
     struct ToolThenAnswer;
@@ -1015,6 +1184,7 @@ mod tests {
                 registry: None,
                 project_instructions: Vec::new(),
                 write_tools_for: None,
+                custom_agents: crate::CustomAgentSet::default(),
             },
         )
         .expect("parallel tool registers");
@@ -1146,6 +1316,7 @@ mod tests {
                 registry: None,
                 write_tools_for: Some(factory),
                 project_instructions: Vec::new(),
+                custom_agents: crate::CustomAgentSet::default(),
             },
         )
         .expect("parallel tool registers");
@@ -1239,22 +1410,22 @@ mod tests {
             max_task_bytes: NonZeroUsize::new(8).unwrap(),
             max_result_bytes: NonZeroUsize::new(32).unwrap(),
         };
-        let request = parse_request(
+        let request = parse(
             &json!({"objective":"ship it", "tasks":["one", "two"]}),
             limits,
         )
         .expect("bounded team request");
         assert_eq!(request.objective, "ship it");
-        assert!(parse_request(&json!({"tasks":["one"]}), limits).is_err());
-        assert!(parse_request(&json!({"tasks":["one", "two", "three"]}), limits).is_err());
-        assert!(parse_request(&json!({"tasks":["too long!", "two"]}), limits).is_err());
+        assert!(parse(&json!({"tasks":["one"]}), limits).is_err());
+        assert!(parse(&json!({"tasks":["one", "two", "three"]}), limits).is_err());
+        assert!(parse(&json!({"tasks":["too long!", "two"]}), limits).is_err());
 
         let permissive = ParallelAgentLimits {
             max_agents: NonZeroUsize::new(8).unwrap(),
             ..limits
         };
         assert!(
-            parse_request(
+            parse(
                 &json!({"tasks":["one", "two", "tri", "four", "five"]}),
                 permissive
             )
@@ -1265,7 +1436,7 @@ mod tests {
     #[test]
     fn custom_agent_identities_are_bounded_and_unique() {
         let limits = ParallelAgentLimits::default();
-        let request = parse_request(
+        let request = parse(
             &json!({
                 "tasks":[
                     {"name":"UI Scout", "logo":"🖼️", "task":"inspect auth"},
@@ -1279,7 +1450,7 @@ mod tests {
         assert_eq!(request.assignments[0].logo, "🖼️");
         assert_eq!(request.assignments[1].name, "Builder");
         assert!(
-            parse_request(
+            parse(
                 &json!({"tasks":[
                     {"name":"Scout", "logo":"🔎", "task":"one"},
                     {"name":"scout", "logo":"🛠️", "task":"two"}
@@ -1289,7 +1460,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            parse_request(
+            parse(
                 &json!({"tasks":[
                     {"name":"bad/name", "logo":"🔎", "task":"one"},
                     {"name":"Builder", "logo":"🛠️", "task":"two"}
@@ -1333,6 +1504,7 @@ mod tests {
                 registry: None,
                 project_instructions: Vec::new(),
                 write_tools_for: None,
+                custom_agents: crate::CustomAgentSet::default(),
             },
         )
         .expect("parallel tool registers");
@@ -1391,6 +1563,162 @@ mod tests {
             progress
                 .iter()
                 .any(|label| label.starts_with("🛠️ Builder ·"))
+        );
+    }
+
+    fn reviewer(tools: Option<Vec<&str>>) -> crate::CustomAgentSet {
+        crate::CustomAgentSet {
+            agents: vec![crate::CustomAgent {
+                name: "reviewer".to_owned(),
+                description: "Reviews diffs".to_owned(),
+                tools: tools.map(|tools| tools.into_iter().map(str::to_owned).collect()),
+                model: Some("big-model".to_owned()),
+                prompt: "Be strict.".to_owned(),
+                source: std::path::PathBuf::new(),
+            }],
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn typed_assignments_may_run_alone_and_default_their_names() {
+        let limits = ParallelAgentLimits::default();
+        let custom = reviewer(None);
+        let request = parse_request(
+            &json!({"tasks":[{"agent":"Reviewer", "task":"review the diff"}]}),
+            limits,
+            &custom,
+        )
+        .expect("one typed task");
+        assert_eq!(request.assignments[0].name, "reviewer");
+        assert_eq!(
+            request.assignments[0]
+                .agent
+                .as_ref()
+                .map(|agent| agent.prompt.as_str()),
+            Some("Be strict.")
+        );
+        let pair = parse_request(
+            &json!({"tasks":[{"agent":"reviewer", "task":"a"}, {"agent":"reviewer", "task":"b"}]}),
+            limits,
+            &custom,
+        )
+        .expect("two typed tasks");
+        assert_eq!(pair.assignments[1].name, "reviewer-2");
+        assert!(
+            parse_request(
+                &json!({"tasks":[{"agent":"ghost", "task":"a"}]}),
+                limits,
+                &custom
+            )
+            .is_err()
+        );
+        assert!(parse_request(&json!({"tasks":["alone"]}), limits, &custom).is_err());
+        assert!(parse_request(&json!({"tasks":[{"task":"a"}, "b"]}), limits, &custom).is_err());
+    }
+
+    #[test]
+    fn descriptor_lists_custom_agent_types() {
+        let plain = super::descriptor(ParallelAgentLimits::default(), &[]);
+        assert!(plain.input_schema.to_string().contains("\"minItems\":2"));
+        let typed = super::descriptor(ParallelAgentLimits::default(), &reviewer(None).agents);
+        assert!(typed.description.contains("- reviewer: Reviews diffs"));
+        assert_eq!(
+            typed.input_schema["properties"]["tasks"]["items"]["oneOf"][1]["properties"]["agent"]["enum"],
+            json!(["reviewer"])
+        );
+    }
+
+    #[test]
+    fn agent_types_set_the_model_and_only_narrow_tools() {
+        let (workspace, host, _writes) = write_team(None);
+        let mut config = ParallelAgentConfig {
+            workspace: workspace.path().to_path_buf(),
+            journal_root: workspace.path().join("agents"),
+            model: "parent-model".to_owned(),
+            max_output_tokens: None,
+            harness_limits: HarnessLimits::default(),
+            team_limits: ParallelAgentLimits::default(),
+            approvals: None,
+            registry: None,
+            project_instructions: Vec::new(),
+            write_tools_for: None,
+            custom_agents: crate::CustomAgentSet::default(),
+        };
+        let known = host
+            .tools()
+            .map(|tool| tool.name.clone())
+            .collect::<BTreeSet<_>>();
+        let agent = &reviewer(Some(vec!["note_write", "nope"])).agents[0];
+        let (tools, warning) =
+            super::apply_agent_type(agent, &host.read_only(), &known, &mut config);
+        assert_eq!(config.model, "big-model");
+        assert_eq!(
+            tools.tools().count(),
+            0,
+            "read helpers never gain note_write"
+        );
+        assert!(warning.is_some_and(|warning| warning.contains("nope")));
+    }
+
+    #[test]
+    fn a_typed_write_helper_without_the_tool_cannot_use_it() {
+        let approved = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let broker: Arc<dyn crumb_agent::ApprovalBroker> =
+            Arc::new(CountingApprovals(Arc::clone(&approved)));
+        let workspace = TempDir::new().expect("workspace");
+        let writes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut host = ToolHost::default();
+        host.register(
+            crumb_agent::ToolDescriptor {
+                name: "note_write".to_owned(),
+                description: "write a note".to_owned(),
+                input_schema: json!({"type": "object"}),
+                risk: crumb_agent::RiskClass::WriteWorkspace,
+                transport: crumb_agent::ToolTransport::Native,
+            },
+            Arc::new(NoteWrite(Arc::clone(&writes))),
+        )
+        .expect("note tool");
+        register_parallel_agent_tool(
+            &mut host,
+            Arc::new(ToolThenAnswer),
+            ParallelAgentConfig {
+                workspace: workspace.path().to_path_buf(),
+                journal_root: workspace.path().join("agents"),
+                model: "fixture".to_owned(),
+                max_output_tokens: Some(128),
+                harness_limits: HarnessLimits {
+                    turn_timeout: Duration::from_secs(5),
+                    ..HarnessLimits::default()
+                },
+                team_limits: ParallelAgentLimits::default(),
+                approvals: Some(broker),
+                registry: None,
+                project_instructions: Vec::new(),
+                write_tools_for: None,
+                custom_agents: reviewer(Some(vec!["read_file", "ghost_tool"])),
+            },
+        )
+        .expect("parallel tool registers");
+        let mut progress = Vec::new();
+        let output = host
+            .call_with_progress(
+                "spawn_agents",
+                &json!({"access": "write", "tasks": [{"agent": "reviewer", "task": "note"}]}),
+                AgentMode::Auto,
+                &ConfiguredApprovals::new(BTreeSet::from(["spawn_agents".to_owned()])),
+                &CancellationToken::default(),
+                &mut |label| progress.push(label.to_owned()),
+            )
+            .expect("typed team runs");
+
+        assert_eq!(writes.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert!(output.text.contains("ghost_tool"), "{}", output.text);
+        assert!(
+            progress
+                .iter()
+                .any(|label| label.contains("ignored unknown tools"))
         );
     }
 }

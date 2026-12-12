@@ -18,10 +18,14 @@ use crumb_llm::{
 };
 use tokio::time::Instant;
 
+mod custom_agents;
 mod parallel;
 mod team;
 mod worktree;
 
+pub use custom_agents::{
+    CustomAgent, CustomAgentSet, MAX_CUSTOM_AGENT_NAME_BYTES, narrow_tools, parse_definition,
+};
 pub use parallel::{
     ParallelAgentConfig, ParallelAgentLimits, WriteToolFactory, parse_team_progress,
     register_parallel_agent_tool, team_progress_label,
@@ -1678,7 +1682,7 @@ const WORK_TERMS: [&str; 49] = [
 /// Tools most turns never use, with the words that call for them. Their
 /// schemas are large, so they are offered only when the request mentions
 /// what they are for; every other tool is always offered.
-const SITUATIONAL_TOOLS: [(&str, &[&str]); 13] = [
+const SITUATIONAL_TOOLS: [(&str, &[&str]); 14] = [
     (
         "jev_decide",
         &[
@@ -1762,6 +1766,15 @@ const SITUATIONAL_TOOLS: [(&str, &[&str]); 13] = [
             "actions",
             "workflow",
             "ci",
+        ],
+    ),
+    // Writes stay out of the prompt unless the request is about posting;
+    // `load_tools` still reaches them.
+    (
+        "github_write",
+        &[
+            "pr", "prs", "pull", "comment", "comments", "reply", "respond", "label", "labels",
+            "post",
         ],
     ),
     ("start_background", BACKGROUND_TERMS),
@@ -4318,6 +4331,14 @@ mod tests {
         assert!(!super::situational_tool_relevant(
             "send_peer_message",
             &words("list files")
+        ));
+        assert!(!super::situational_tool_relevant(
+            "github_write",
+            &words("fix the failing test")
+        ));
+        assert!(super::situational_tool_relevant(
+            "github_write",
+            &words("open a PR for this branch")
         ));
         // Tools outside the situational list are always offered.
         assert!(super::situational_tool_relevant(

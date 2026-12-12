@@ -8,6 +8,8 @@ mod code_search;
 mod disposable;
 mod github;
 mod github_read;
+mod github_write;
+mod rewind;
 mod sandbox;
 mod shell;
 mod stack_detection;
@@ -31,6 +33,12 @@ pub use code_search::{CodeSearchLimits, register_code_search_tool};
 pub use disposable::{DisposableToolConfig, register_disposable_tool};
 pub use github::{GitHubIssueLimits, register_github_issue_tool};
 pub use github_read::{GITHUB, register_github_read_tool};
+pub use github_write::{GITHUB_WRITE, github_write_preview, register_github_write_tool};
+pub use rewind::{
+    BeforeState, FileCheckpoint, REWIND_MAX_FILE_BYTES, RestoreReport, TurnCheckpoints,
+    TurnManifest, detach_conversation, files_to_restore, first_affected_turn, list_turns,
+    restore_code,
+};
 pub use sandbox::{
     SANDBOX_EXEC_ARG, SandboxExec, parse_sandbox_exec, restrict_current_thread, writable_paths,
 };
@@ -46,7 +54,7 @@ pub use wait::{WaitToolLimits, register_wait_tool};
 pub use web::{WebFetchLimits, register_web_fetch_tool};
 pub use workspace::{
     WorkspaceToolLimits, WorkspaceWriteLimits, register_workspace_read_tools,
-    register_workspace_write_tool,
+    register_workspace_write_tool, register_workspace_write_tool_with_rewind,
 };
 
 fn bounded_text(mut text: String, limit: usize) -> String {
