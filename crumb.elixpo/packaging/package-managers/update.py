@@ -31,7 +31,7 @@ ASSETS = {
 }
 DESCRIPTION = "Terminal with a built-in AI agent that asks before it acts"
 WINGET_ID = "Elixpo.Crumb"
-WINGET_SCHEMA = "1.10.0"
+WINGET_SCHEMA = "1.28.0"
 
 
 def download_url(version: str, asset: str) -> str:
@@ -151,6 +151,7 @@ def winget(version: str, digest: str) -> dict[str, str]:
         + "Publisher: Elixpo\n"
         + "PublisherUrl: https://github.com/elixpo\n"
         + f"PublisherSupportUrl: https://github.com/{REPO}/issues\n"
+        + "PrivacyUrl: https://crumb.elixpo.com/privacy\n"
         + "PackageName: Crumb\n"
         + "PackageUrl: https://crumb.elixpo.com\n"
         + "License: MIT\n"

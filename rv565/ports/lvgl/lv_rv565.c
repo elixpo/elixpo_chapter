@@ -58,7 +58,7 @@ typedef struct {
     uint32_t cur;         /* frame on screen */
     uint32_t base;        /* frame shown at tick t0 */
     uint32_t t0;
-    int32_t loop_count;   /* passes left; 0 = for ever */
+    int32_t loop_count;   /* passes left, this one included; 0 = for ever */
     int32_t error;
     uint32_t loaded : 1;
     uint32_t swap : 1;    /* rgb565be clip on LVGL without RGB565_SWAPPED */
@@ -553,11 +553,18 @@ static void next_frame_cb(lv_timer_t * t)
     while(steps--) {
         uint32_t next = p->cur + 1;
         if(next >= frames) {
+            /* Settle the loop count before LV_EVENT_READY: the handler may
+             * restart the clip, change it or delete the player, and nothing
+             * here may undo that. */
+            bool last = p->loop_count == 1;
+            if(last) lv_timer_pause(t);               /* stay on the last frame */
+            else if(p->loop_count > 1) p->loop_count--;
             lv_result_t res = lv_obj_send_event(obj, LV_EVENT_READY, NULL);
             if(res != LV_RESULT_OK) return;          /* the object was deleted */
-            if(p->loop_count > 0 && --p->loop_count == 0) {
-                lv_timer_pause(t);                    /* stay on the last frame */
-                return;
+            if(!p->loaded || p->cur != frames - 1) return;   /* the handler restarted or changed the clip */
+            if(last) {
+                if(p->loop_count == 1) return;        /* stay on the last frame */
+                lv_timer_resume(t);                   /* the handler asked for more passes */
             }
             next = 0;
             p->base = 0;

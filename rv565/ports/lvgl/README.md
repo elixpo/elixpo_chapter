@@ -98,7 +98,7 @@ card.
 | `lv_rv565_restart(obj)` | Back to frame 0 and play. |
 | `lv_rv565_set_auto_pause_invisible(obj, on)` / `lv_rv565_get_auto_pause_invisible(obj)` | Hold the frame while the widget can't be seen (hidden, scrolled or clipped out of view) and carry on from it when it can, without catching up. Off by default, as in `lv_gif`. |
 | `lv_rv565_set_loop_count(obj, n)` | Play `n` times, then stop on the last frame; `LV_RV565_LOOP_FOREVER` (0, the default) loops for ever. |
-| `lv_rv565_get_loop_count(obj)` | Passes left. |
+| `lv_rv565_get_loop_count(obj)` | Passes left, counting the one playing. It stays 1 after the last pass, so `lv_rv565_restart` (also from the `LV_EVENT_READY` handler) plays the clip once more. |
 | `lv_rv565_is_loaded(obj)` | Whether a clip loaded. |
 | `lv_rv565_get_frame(obj)` / `lv_rv565_get_frame_count(obj)` | Frame on screen; frames in the clip. |
 | `lv_rv565_get_error(obj)` | The last error as an `rv565_status_t`; `rv565_strerror()` names it. |

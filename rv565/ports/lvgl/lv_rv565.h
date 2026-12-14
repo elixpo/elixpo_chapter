@@ -115,7 +115,10 @@ bool lv_rv565_get_auto_pause_invisible(lv_obj_t * obj);
  */
 void lv_rv565_set_loop_count(lv_obj_t * obj, int32_t count);
 
-/** The passes left (0 = for ever). */
+/**
+ * The passes left, counting the one playing (0 = for ever). It stays 1 after
+ * the last pass, so lv_rv565_restart() plays the clip once more.
+ */
 int32_t lv_rv565_get_loop_count(lv_obj_t * obj);
 
 /** true once a clip has loaded. */
