@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 pub enum CodingBackend {
     Codex,
     Claude,
+    #[serde(rename = "opencode")]
+    OpenCode,
 }
 
 /// Read-only result of resolving one configured backend executable.

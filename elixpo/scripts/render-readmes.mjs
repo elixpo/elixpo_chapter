@@ -111,6 +111,7 @@ const shared = replaceTokens(sharedTemplate, {
   WEBSITE_URL: activeUrl("website"),
   GITHUB_URL: activeUrl("github"),
   DISCUSSIONS_URL: activeUrl("discussions"),
+  DISCORD_URL: activeUrl("discord"),
   CHAPTER_URL: activeUrl("chapterRepository"),
   PACKAGES_URL: activeUrl("packages"),
   RESEARCH_PUBLISHER_URL: activeUrl("research"),

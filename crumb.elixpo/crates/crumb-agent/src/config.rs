@@ -887,6 +887,7 @@ fn validate_mcp_server(server: &crate::tools::McpServer) -> Result<()> {
             if server.command.as_os_str().is_empty()
                 || server.url.is_some()
                 || server.credential.is_some()
+                || server.oauth.is_some()
             {
                 bail!("STDIO MCP servers require a command and cannot configure HTTP fields");
             }
@@ -920,6 +921,18 @@ fn validate_mcp_server(server: &crate::tools::McpServer) -> Result<()> {
                 validate_credential_reference(credential)?;
                 if endpoint.scheme() != "https" {
                     bail!("Streamable HTTP MCP credentials require HTTPS");
+                }
+            }
+            if let Some(oauth) = &server.oauth {
+                if server.credential.is_some() {
+                    bail!("Streamable HTTP MCP servers use either OAuth or a credential, not both");
+                }
+                if oauth.scopes.len() > 32
+                    || !oauth.scopes.iter().all(|scope| valid_oauth_scope(scope))
+                {
+                    bail!(
+                        "MCP OAuth scopes must be 1-128 printable characters without spaces or quotes"
+                    );
                 }
             }
         }
@@ -996,6 +1009,15 @@ fn validate_environment_name(name: &str) -> Result<()> {
         bail!("environment references must use portable variable names");
     }
     Ok(())
+}
+
+/// RFC 6749 `scope-token`: printable ASCII except space, `"` and `\\`.
+fn valid_oauth_scope(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, 0x21 | 0x23..=0x5b | 0x5d..=0x7e))
 }
 
 fn valid_identifier(value: &str) -> bool {
@@ -1218,6 +1240,42 @@ mod tests {
         )
         .expect("plaintext shape parses");
         assert!(plaintext.validate().is_err());
+    }
+
+    #[test]
+    fn mcp_oauth_is_only_for_remote_servers_without_credentials() {
+        let parse = |server: &str| {
+            serde_json::from_str::<AgentConfig>(&format!(r#"{{"mcp_servers":[{server}]}}"#))
+                .expect("MCP OAuth shape parses")
+        };
+        let signed_in = parse(
+            r#"{"id":"linear","transport":"streamable_http","url":"https://mcp.example.test/mcp","oauth":{"scopes":["read","write:issues"]}}"#,
+        );
+        signed_in.validate().expect("OAuth server validates");
+        assert_eq!(
+            signed_in.mcp_servers[0]
+                .oauth
+                .as_ref()
+                .map(|oauth| oauth.scopes.len()),
+            Some(2)
+        );
+        let encoded = serde_json::to_string(&signed_in).expect("config serializes");
+        assert!(encoded.contains(r#""oauth":{"scopes":["read","write:issues"]}"#));
+
+        for invalid in [
+            r#"{"id":"local","command":"server","oauth":{}}"#,
+            r#"{"id":"both","transport":"streamable_http","url":"https://mcp.example.test/mcp","oauth":{},"credential":{"source":"environment","name":"TOKEN"}}"#,
+            r#"{"id":"spaces","transport":"streamable_http","url":"https://mcp.example.test/mcp","oauth":{"scopes":["read write"]}}"#,
+        ] {
+            assert!(parse(invalid).validate().is_err(), "{invalid}");
+        }
+        assert!(
+            serde_json::from_str::<AgentConfig>(
+                r#"{"mcp_servers":[{"id":"x","transport":"streamable_http","url":"https://mcp.example.test","oauth":{"token":"secret"}}]}"#,
+            )
+            .is_err(),
+            "tokens never belong in configuration"
+        );
     }
 
     #[test]

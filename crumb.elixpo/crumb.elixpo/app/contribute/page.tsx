@@ -3,7 +3,7 @@ import { ChapterHero } from '@/app/components/ChapterHero'
 import { CommandLine } from '@/app/components/CopyButton'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
-import { Illustration, PlainWords } from '@/app/components/Story'
+import { Illustration } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 
 const REPO = 'https://github.com/elixpo/crumb.elixpo'
@@ -43,9 +43,9 @@ export default function ContributePage() {
     </ChapterHero>
 
     <div className="container story-body">
-      <PlainWords title="How it works">
+      <div className="page-intro">
         <p>Everything happens on GitHub, a free site where the project lives. Sign in, pick one of the forms below, and write in your own words. Someone from the project replies; there is no wrong way to ask.</p>
-      </PlainWords>
+      </div>
 
       <section className="story-section" id="no-code">
         <h2 className="story-heading">Help without writing code</h2>

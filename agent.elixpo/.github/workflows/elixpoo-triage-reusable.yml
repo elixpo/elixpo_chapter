@@ -9,6 +9,8 @@ on:
         required: true
       project_token:
         required: true
+      gist_token:
+        required: false
 
 jobs:
   triage:
@@ -36,4 +38,8 @@ jobs:
           ELIXPO_GITHUB_PROJECT_OWNER: ${{ vars.ELIXPO_GITHUB_PROJECT_OWNER }}
           ELIXPO_GITHUB_PROJECT_NUMBER: ${{ vars.ELIXPO_GITHUB_PROJECT_NUMBER }}
           ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.pollinations_key }}
+          # Shared model cache. Private repositories never get the Gist ID: its
+          # contents are readable by anyone who has the ID.
+          ELIXPOO_GIST_AGENTIC_TOKEN: ${{ secrets.gist_token }}
+          ELIXPOO_CACHE_GIST_ID: ${{ github.event.repository.private == false && vars.ELIXPOO_CACHE_GIST_ID || '' }}
         run: python -m agents.elixpoo_v2 triage

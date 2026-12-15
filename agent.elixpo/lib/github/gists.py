@@ -58,7 +58,10 @@ class RevisionedGist:
         current = await self.snapshot()
         if current.revision != expected.revision or (expected.etag and current.etag != expected.etag):
             raise GistConflictError("Gist changed after it was read; retry from a fresh snapshot")
-        headers = {"If-Match": current.etag} if current.etag else {}
+        # GitHub serves gist ETags as weak validators (W/"..."), and a PATCH that sends one back in
+        # If-Match is refused with 400. The revision and ETag comparison above already rejects a
+        # concurrent edit, so only a strong ETag is forwarded.
+        headers = {"If-Match": current.etag} if current.etag and not current.etag.startswith("W/") else {}
         payload = {name: {"content": content} for name, content in files.items()}
         if hasattr(self.api, "request_json_with_headers"):
             try:
@@ -70,10 +73,13 @@ class RevisionedGist:
                     detail = str(exc.response.json().get("message") or "request rejected")
                 except (ValueError, AttributeError):
                     detail = "request rejected"
-                raise RuntimeError(
-                    f"GitHub rejected Gist memory update ({exc.response.status_code}): {detail}; "
-                    "ELIXPOO_GIST_AGENTIC_TOKEN needs Gists user permission: write"
-                ) from exc
+                status = exc.response.status_code
+                hint = (
+                    "; ELIXPOO_GIST_AGENTIC_TOKEN needs Gists user permission: write"
+                    if status in {401, 403, 404}
+                    else ""
+                )
+                raise RuntimeError(f"GitHub rejected Gist memory update ({status}): {detail}{hint}") from exc
             merged = dict(current.files)
             merged.update(files)
             return GistSnapshot(
@@ -81,9 +87,7 @@ class RevisionedGist:
                 revision=_revision(gist or {}),
                 etag=str(response_headers.get("etag") or ""),
             )
-        await self.api._request(
-            "PATCH", f"/gists/{self.gist_id}", json={"files": payload}, headers=headers
-        )
+        await self.api._request("PATCH", f"/gists/{self.gist_id}", json={"files": payload}, headers=headers)
         merged = dict(current.files)
         merged.update(files)
         return GistSnapshot(files=merged, revision=current.revision, etag=current.etag)

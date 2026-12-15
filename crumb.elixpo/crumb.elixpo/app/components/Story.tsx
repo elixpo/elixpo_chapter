@@ -44,16 +44,6 @@ export function NextChapter({ href }: { href: string }) {
   </Link>
 }
 
-/** A short explanation for people who don't use terminals every day. */
-export function PlainWords({ title = 'In plain words', children }: { title?: string; children: ReactNode }) {
-  return <aside className="plain-words">
-    <span className="plain-words-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3Z" /><path d="M9.5 19h5M10.5 21.5h3" /></svg>
-    </span>
-    <div><strong>{title}</strong><div>{children}</div></div>
-  </aside>
-}
-
 export type IllustrationKind = 'terminal' | 'checklist' | 'recipe' | 'tools' | 'plug' | 'people' | 'shield' | 'key' | 'book'
 
 export const ILLUSTRATION_FOR: Record<string, IllustrationKind> = {

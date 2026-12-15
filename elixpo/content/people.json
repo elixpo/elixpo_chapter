@@ -64,6 +64,17 @@
       "profileSource": "public-evidence-only",
       "rolePeriod": { "start": null, "end": null, "status": "current", "precision": "not-publicly-established" },
       "evidence": ["https://github.com/elixpo/blogs.elixpo/commits?author=divyanshuj91", "https://github.com/elixpo/sketch.elixpo/commits?author=divyanshuj91", "https://github.com/elixpo/elixpo_chapter/commits?author=divyanshuj91"]
+    },
+    {
+      "handle": "dasouvik122005",
+      "name": "Souvik Das",
+      "role": "Core Contributor",
+      "summary": "Contributes across Elixpo projects, including LixBlogs, LixSketch and Elixpo Chapter, and is a proposed Google Summer of Code mentor for Elixpo.",
+      "github": "https://github.com/dasouvik122005",
+      "portfolio": "https://me.elixpo.com/souvik",
+      "profileSource": "public-evidence-only",
+      "rolePeriod": { "start": null, "end": null, "status": "current", "precision": "not-publicly-established" },
+      "evidence": ["https://github.com/elixpo/blogs.elixpo/commits?author=dasouvik122005", "https://github.com/elixpo/sketch.elixpo/commits?author=dasouvik122005", "https://github.com/elixpo/elixpo_chapter/commits?author=dasouvik122005"]
     }
   ],
   "projectMaintainers": [],

@@ -30,6 +30,8 @@ export const ELIXPO_LINKS = {
   gallery: "https://elixpo.com",
   blog: "https://blogs.elixpo.com",
   discussions: "https://github.com/orgs/elixpo/discussions",
+  discord: "https://discord.gg/j22vEqEy4b",
+  connect: "/connect",
   email: "hello@elixpo.com",
   researchEmail: "ayushman.elixpo@gmail.com",
   operationsEmail: "vivek@elixpo.com",

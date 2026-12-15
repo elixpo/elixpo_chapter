@@ -51,40 +51,41 @@
       "ARGUS in EPJ web of conference",
       "arXiv research",
       "SCNTSE top 10"
-    ],
-    "images": {
-      "portrait": "/assets/nihal/punchlineSection/vr-pic1.webp",
-      "landscape": "/assets/nihal/punchlineSection/hz-pic1.webp"
-    }
+    ]
   },
   "websiteSection": {
     "designedBy": "This portfolio is part of the Elixpo project ecosystem, built to connect open-source software, reproducible physics/AI research, and community communication in one public surface.",
     "futurePlans": "I am expanding research into sub-1-bit diffusion networks, verified neural caching for real-time agents, and hardware-accelerated matrix operations on commodity CPUs.",
-    "codeStory": "Working across Elixpo alongside Ayushman Bhattacharya, Vivek Yadav, and the community has been an exceptional experience in engineering systems that are open, robust, and empirically verified.",
-    "images": {
-      "owl": "/assets/nihal/websiteSection/hz-owl1.webp",
-      "humanThink": "/assets/nihal/websiteSection/human-think1.webp",
-      "seal": "/assets/nihal/websiteSection/sq-seal1.webp"
-    }
+    "codeStory": "Working across Elixpo alongside Ayushman Bhattacharya, Vivek Yadav, and the community has been an exceptional experience in engineering systems that are open, robust, and empirically verified."
   },
   "techSection": {
     "heading": "THE TECHY SYNAPSE",
     "subheading": "ARCHITECTURES",
     "description": "My research centers on 1-bit weight quantization, sparse and linear-complexity vision transformers, distributed vector caching, and CPU-only neural inference. I focus on removing hardware compute barriers so state-of-the-art models execute seamlessly on edge devices.",
     "reading": [
-      { "title": "Deep Learning", "author": "Goodfellow, Bengio & Courville", "status": "Reading", "note": "Mathematical foundations and representation learning" },
-      { "title": "Computer Architecture: A Quantitative Approach", "author": "Hennessy & Patterson", "status": "Reading", "note": "Instruction-level parallelism and memory hierarchy" },
-      { "title": "Linear Algebra Done Right", "author": "Sheldon Axler", "status": "Completed", "note": "Vector spaces, linear maps, and spectral theory" }
+      {
+        "title": "Deep Learning",
+        "author": "Goodfellow, Bengio & Courville",
+        "status": "Reading",
+        "note": "Mathematical foundations and representation learning"
+      },
+      {
+        "title": "Computer Architecture: A Quantitative Approach",
+        "author": "Hennessy & Patterson",
+        "status": "Reading",
+        "note": "Instruction-level parallelism and memory hierarchy"
+      },
+      {
+        "title": "Linear Algebra Done Right",
+        "author": "Sheldon Axler",
+        "status": "Completed",
+        "note": "Vector spaces, linear maps, and spectral theory"
+      }
     ],
     "explore": [
       { "label": "Projects", "caption": "Systems and models", "href": "projects" },
       { "label": "Papers", "caption": "Preprints and proceedings", "href": "publications" },
       { "label": "Talks", "caption": "Public sessions and workshops", "href": "talks" }
-    ],
-    "images": {
-      "wand": "/assets/nihal/techTracks/wand-1.webp",
-      "landscape": "/assets/nihal/techTracks/hz-image1.webp",
-      "banner": "/assets/nihal/hrz-image1.webp"
-    }
+    ]
   }
 }

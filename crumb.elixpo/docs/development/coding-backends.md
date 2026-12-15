@@ -35,7 +35,9 @@ effort. Multiple text routes are rejected instead of becoming a fallback chain.
 ```
 
 Use `"backend": "claude"` with an explicit Claude model and its supported
-efforts for Claude Code. Credentials remain owned by the selected CLI through
+efforts for Claude Code. Use `"backend": "opencode"` for OpenCode: the route's
+provider and model become OpenCode's `provider/model`, and an effort becomes
+its `#variant` suffix, so declare only variants the model offers. Credentials remain owned by the selected CLI through
 its environment or credential store; they are not fields in `agent.json`.
 
 Each invocation receives only Crumb's stdio MCP server (`crumb mcp serve`).
@@ -43,6 +45,21 @@ Claude uses strict inline MCP configuration without ambient built-in tools;
 Codex ignores ambient user configuration and receives the same server through
 per-invocation overrides. Crumb remains the owner of tool permissions,
 workspace confinement, cancellation, and output filtering.
+
+OpenCode runs through `opencode run --format json --standalone --archived`
+with the request on stdin. Its configuration is passed per invocation through
+`OPENCODE_CONFIG_CONTENT`: every OpenCode tool is denied and only Crumb's MCP
+tools (`crumb_*`) are allowed, with Code Mode off. `OPENCODE_CONFIG_DIR`
+points at an empty directory created for the run and removed afterwards, so
+the user's global OpenCode configuration and plugins are not loaded; provider
+logins stored in OpenCode's data directory still work. Project configuration,
+Claude Code configuration and auto-update are disabled for the run. A private
+`--standalone` server is required, because OpenCode's shared background
+service would ignore the per-run configuration. Plan mode selects OpenCode's
+`plan` agent, and Crumb's step limit becomes the `steps` limit of both agents.
+A system-wide `/etc/opencode/opencode.json` still applies, as it is under the
+machine administrator's control. Errors surface only OpenCode's error category, such as
+`provider.free-limit`, never its message or the provider's response.
 
 Codex runs through its documented non-interactive `exec` surface with JSONL
 output, ephemeral session storage, an explicit sandbox, ignored ambient config
@@ -57,11 +74,14 @@ effort support varies by model:
 
 - [OpenAI models](https://developers.openai.com/api/docs/models)
 - [Claude Code CLI reference](https://code.claude.com/docs/en/cli-usage)
+- [OpenCode CLI](https://opencode.ai/docs/cli/) (`opencode models` lists the
+  exact identifiers)
 
 ## Isolated smoke test
 
-The checked-in [Codex](../examples/agent-config-codex.json) and
-[Claude](../examples/agent-config-claude.json) examples use plan mode and do
+The checked-in [Codex](../examples/agent-config-codex.json),
+[Claude](../examples/agent-config-claude.json) and
+[OpenCode](../examples/agent-config-opencode.json) examples use plan mode and do
 not replace the repository configuration. Copy one into a temporary workspace:
 
 ```bash

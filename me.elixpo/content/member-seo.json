@@ -327,5 +327,39 @@
       "Elixpo",
       "Upblit"
     ]
+  },
+  "souvik": {
+    "title": "Souvik Das — Frontend Developer & AI/ML Enthusiast | Elixpo",
+    "description": "Souvik Das builds scalable web applications and AI-powered solutions, with a focus on frontend development and machine learning.",
+    "givenName": "Souvik",
+    "familyName": "Das",
+    "jobTitle": "Frontend Developer and AI/ML Enthusiast",
+    "aliases": [
+      "Souvik",
+      "dasouvik122005"
+    ],
+    "keywords": [
+      "frontend development",
+      "machine learning",
+      "artificial intelligence",
+      "web applications",
+      "React",
+      "JavaScript",
+      "Python",
+      "NLP"
+    ],
+    "knowsAbout": [
+      "Frontend Development",
+      "React",
+      "JavaScript",
+      "Web Applications",
+      "Machine Learning",
+      "Python",
+      "Natural Language Processing"
+    ],
+    "affiliations": [
+      "Elixpo",
+      "JIS University"
+    ]
   }
 }

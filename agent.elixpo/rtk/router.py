@@ -14,6 +14,8 @@ With no injection it builds itself from global settings + config/models.yaml.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import AsyncIterator, Callable
 from enum import Enum
 from pathlib import Path
@@ -66,6 +68,7 @@ class Router:
         client_factory: ClientFactory | None = None,
         ledger: TokenLedger | None = None,
         default_effort: Effort = Effort.MEDIUM,
+        cache: Any | None = None,
     ):
         self.task_id = task_id
         self._models = models
@@ -79,6 +82,7 @@ class Router:
         self.ledger = ledger
         self._default_effort = default_effort
         self._clients: dict[str, LLMClient] = {}
+        self.cache = cache  # rtk.shared_cache.SharedCache, or None for uncached calls
 
     # --- construction from global config ---
 
@@ -88,6 +92,13 @@ class Router:
 
         models = load_models_config(settings.config_dir / "models.yaml")
         ledger = TokenLedger(settings.state_dir / "token_log.jsonl")
+        if "cache" not in kw:
+            try:
+                from rtk.shared_cache import SharedCache
+
+                kw["cache"] = SharedCache.from_settings()
+            except Exception as exc:  # a broken cache policy must not stop a squad
+                log.warning("rtk.cache_disabled", error=str(exc)[:300])
         return cls(
             task_id,
             models=models,
@@ -120,7 +131,14 @@ class Router:
         effort: Effort | str | None = None,
         max_tokens: int | None = None,
         tool_choice: str | dict | None = None,
+        validate: Callable[[ChatCompletionResponse], object] | None = None,
     ) -> ChatCompletionResponse:
+        """Call the model for `role`.
+
+        Passing `validate` opts the call into the shared cache. The hook must raise
+        on a response the caller would reject. A cached response is only replayed
+        when it passes, and a fresh one is only stored when it passes.
+        """
         spec = self.resolve(role)
         model = spec["model"]
         if spec.get("tools") is False:
@@ -132,6 +150,34 @@ class Router:
         else:
             eff = Effort(self._models.get("defaults", {}).get("effort", self._default_effort))
         temperature = EFFORT_TEMPERATURE[eff]
+
+        namespace = f"model.{role}"
+        key = None
+        if self.cache is not None and validate is not None:
+            key = self.cache.key(
+                namespace,
+                role,
+                model,
+                _digest([m.model_dump(exclude_none=True) for m in messages]),
+                _digest([t.model_dump(exclude_none=True) for t in tools or []]),
+                _digest({"effort": eff.value, "max_tokens": max_tokens, "tool_choice": tool_choice}),
+            )
+            hit = await self.cache.get(namespace, key)
+            if hit is not None:
+                try:
+                    cached = ChatCompletionResponse.model_validate_json(hit)
+                    validate(cached)
+                except Exception:
+                    cached = None
+                if cached is not None:
+                    # A hit spends nothing: no budget charge, zero usage in the ledger.
+                    if self.ledger is not None:
+                        self.ledger.record(
+                            task_id=self.task_id, role=role, model=model, usage=Usage(),
+                            extra={"cache": "hit", "saved_tokens": cached.usage.total_tokens},
+                        )
+                    log.debug("rtk.cache_hit", role=role, model=model, saved=cached.usage.total_tokens)
+                    return cached
 
         # pre-call budget gate (estimate)
         est = count_messages(messages)
@@ -147,6 +193,13 @@ class Router:
         self.budget.charge(used)
         if self.ledger is not None:
             self.ledger.record(task_id=self.task_id, role=role, model=model, usage=resp.usage)
+        if key is not None:
+            try:
+                validate(resp)
+            except Exception:
+                pass  # never cache a response the caller will reject; the caller raises its own error
+            else:
+                self.cache.put(namespace, key, resp.model_dump_json())
 
         log.debug(
             "rtk.call", role=role, model=model, effort=eff.value,
@@ -241,5 +294,17 @@ class Router:
         return self.budget.spent
 
     async def aclose(self) -> None:
-        for c in self._clients.values():
-            await c.close()
+        try:
+            for c in self._clients.values():
+                await c.close()
+        finally:
+            if self.cache is not None:
+                try:
+                    await self.cache.aclose()
+                except Exception as exc:
+                    log.warning("rtk.cache_close_failed", error=str(exc)[:300])
+
+
+def _digest(value: Any) -> str:
+    blob = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { ChapterHero } from './ChapterHero'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
-import { PlainWords, type IllustrationKind } from './Story'
+import { type IllustrationKind } from './Story'
 
 /** Text pages (privacy, terms) in the same story layout as the chapters. */
 export function InfoPage({ href, eyebrow, title, intro, art = 'book', summary, children }: {
@@ -19,7 +19,7 @@ export function InfoPage({ href, eyebrow, title, intro, art = 'book', summary, c
   return <><SiteHeader /><main className="story-page">
     <ChapterHero href={href} eyebrow={eyebrow} title={title} lead={intro} art={art} />
     <div className="container narrow story-body">
-      {summary && <PlainWords title="The short version">{summary}</PlainWords>}
+      {summary && <div className="page-intro">{summary}</div>}
       <article className="prose story-prose">{children}</article>
       <p className="page-foot">Questions? Write to <a href="mailto:hello@elixpo.com">hello@elixpo.com</a> or <Link href="/contribute">open an issue</Link>.</p>
     </div>

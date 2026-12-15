@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function McpPage() {
     <p className="docs-eyebrow">Extending Crumb</p>
     <h1>MCP servers</h1>
     <p className="docs-lede">The <a href="https://modelcontextprotocol.io" target="_blank" rel="noreferrer">Model Context Protocol</a> is a common standard for giving AI agents tools. Any MCP server can become a tool for Crumb&apos;s agent, and Crumb can act as an MCP server for other programs.</p>
-    <PlainWords><p>An MCP server is a small program that offers the agent a few tools, such as &ldquo;query this database&rdquo;. You add it to the project, switch it on, and decide which of its tools the agent may use.</p></PlainWords>
+    <div className="page-intro"><p>An MCP server is a small program that offers the agent a few tools, such as &ldquo;query this database&rdquo;. You add it to the project, switch it on, and decide which of its tools the agent may use.</p></div>
 
     <h2 id="add">Add a server</h2>
     <p>List servers under <code>mcp_servers</code> in <code>.crumb/agent.json</code>:</p>

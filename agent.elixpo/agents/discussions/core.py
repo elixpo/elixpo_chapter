@@ -13,7 +13,7 @@ from agents.discussions.mood import MOOD_EMOJI, Genre, MoodDecision
 
 PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
 SKILLS = Path(__file__).resolve().parents[2] / "skills"
-DISCLOSURE = "---\n_Posted by @elixpoo, Elixpo's automated project-management agent._"
+DISCLOSURE = "---\n_Posted by elixpoo, Elixpo's automated project-management agent._"
 MENTION_RE = re.compile(r"(?<![A-Za-z0-9_.+-])@elixpoo(?![A-Za-z0-9_.+-])", re.IGNORECASE)
 
 
@@ -50,6 +50,11 @@ def _content(response) -> str:
     if not response.choices:
         raise RuntimeError("model returned no choices")
     return (response.choices[0].message.content or "").strip()
+
+
+def _safety_verdict(response) -> None:
+    if not re.search(r"(?:un)?safe", _content(response).casefold()):
+        raise ValueError("safety model returned no verdict")
 
 
 def _json_from_response(response, tool_name: str) -> dict[str, Any]:
@@ -95,6 +100,7 @@ async def _structured_call(
         tool_choice={"type": "function", "function": {"name": task}},
         effort="low",
         max_tokens=max_tokens,
+        validate=lambda r: _json_from_response(r, task),
     )
     return _json_from_response(response, task)
 
@@ -117,6 +123,7 @@ async def safety_check(router, text: str) -> None:
         ],
         effort="low",
         max_tokens=40,
+        validate=_safety_verdict,
     )
     verdict = _content(response).casefold()
     if re.search(r"\bunsafe\b", verdict) or not re.search(r"\bsafe\b", verdict):

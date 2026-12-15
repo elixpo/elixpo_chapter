@@ -7,6 +7,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +20,11 @@ from agents.elixpoo_v2.core import (
     coding_refusal,
     contains_exact_mention,
     event_key,
+    has_any_marker,
     has_marker,
+    is_bot_author,
     is_coding_request,
+    is_own_post,
     permission_tier,
     public_body,
     restrict_to_allowlists,
@@ -29,7 +33,7 @@ from agents.elixpoo_v2.core import (
     validate_allowlists,
 )
 from agents.elixpoo_v2.memory import MergeRecord, remember_merge
-from agents.elixpoo_v2.model import classify, plan_response, review_pull, safety_check, summarize_merge
+from agents.elixpoo_v2.model import classify, plan_response, review_pull, safety_check
 from agents.elixpoo_v2.project import ProjectRecords
 
 log = structlog.get_logger()
@@ -38,6 +42,14 @@ log = structlog.get_logger()
 def _event() -> dict[str, Any]:
     path = os.getenv("GITHUB_EVENT_PATH", "")
     return json.loads(Path(path).read_text()) if path else {}
+
+
+def _from_fork(event: dict) -> bool:
+    """True when the event's pull request comes from a different repository."""
+    pull = event.get("pull_request") or {}
+    head = ((pull.get("head") or {}).get("repo") or {}).get("full_name")
+    base = ((pull.get("base") or {}).get("repo") or {}).get("full_name")
+    return bool(head and base and head != base)
 
 
 def _repository(event: dict) -> str:
@@ -83,6 +95,10 @@ async def triage_one(api, router, event: dict, config: dict, project=None) -> di
     subject = event.get("pull_request") or event.get("issue") or {}
     number = int(subject["number"])
     kind = "pull-request" if event.get("pull_request") else "issue"
+    if is_bot_author(subject.get("user")):
+        # Rollout, Dependabot and elixpoo's own items need no classification;
+        # skipping them here saves a model call per bot pull request.
+        return {"status": "skipped", "reason": "bot-authored item", "number": number}
     allowed_labels, fields = _allowlists(config)
     result = await classify(
         router,
@@ -115,10 +131,14 @@ async def triage_one(api, router, event: dict, config: dict, project=None) -> di
             values={"kind": kind, **result.project_fields},
         )
     commented = False
-    if result.needs_human and result.human_message:
+    # Triage is silent by default: labels and Project fields only. It comments
+    # once per issue, ever, and only to ask a human for missing information.
+    # Pull requests get the review instead, and bot-authored items never get one.
+    may_comment = kind == "issue" and not is_bot_author(subject.get("user"))
+    if may_comment and result.needs_human and result.human_message:
         comments = await api.get_issue_comments(owner, repo, number)
-        key = event_key(repository, "triage", number, str(subject.get("updated_at") or ""))
-        if not has_marker(comments, "triage", key):
+        key = event_key(repository, "triage", number, "")
+        if not has_any_marker(comments, "triage"):
             body = public_body(result.human_message, "triage", key)
             await safety_check(router, body)
             await api.create_issue_comment(owner, repo, number, body)
@@ -173,6 +193,10 @@ async def mention_one(api, router, event: dict, config: dict, project=None) -> d
     repository = _repository(event)
     owner, repo = repository.split("/", 1)
     scope, subject, request, number = _mention_subject(event)
+    # elixpoo posts with a personal token, so its own comments start this
+    # workflow again. Never answer them, or it replies to itself in a loop.
+    if is_own_post(request):
+        return {"status": "ignored", "reason": "own post"}
     if not contains_exact_mention(request):
         return {"status": "ignored", "reason": "no exact @elixpoo mention"}
     comments = await api.get_issue_comments(owner, repo, number)
@@ -275,6 +299,11 @@ async def review_one(api, router, event: dict) -> dict:
     pull = event.get("pull_request") or {}
     number = int(pull["number"])
     head_sha = str((pull.get("head") or {}).get("sha") or "")
+    if is_bot_author(pull.get("user")):
+        return {"status": "skipped", "reason": "bot-authored pull request", "head_sha": head_sha}
+    if pull.get("draft"):
+        # ready_for_review starts the review once the author marks it ready.
+        return {"status": "skipped", "reason": "draft pull request", "head_sha": head_sha}
     reviews = await api.get_pull_reviews(owner, repo, number)
     if any(review_marker(head_sha) in str(item.get("body") or "") for item in reviews):
         return {"status": "duplicate", "head_sha": head_sha}
@@ -339,7 +368,8 @@ async def review_one(api, router, event: dict) -> dict:
                 ]
             )
     if not result.findings:
-        lines.append("\nNo actionable findings were identified from the supplied diff and repository evidence.")
+        # Nothing to act on: post nothing rather than a "looks fine" review.
+        return {"status": "complete", "head_sha": head_sha, "findings": 0, "url": ""}
     body = "\n".join(lines) + f"\n\n{review_marker(head_sha)}"
     body = public_body(body, "review-disclosure", head_sha)
     await safety_check(router, body)
@@ -350,6 +380,19 @@ async def review_one(api, router, event: dict) -> dict:
         "findings": len(result.findings),
         "url": posted.get("html_url", ""),
     }
+
+
+def merge_summary(pull: dict) -> str:
+    """Deterministic merge summary: the title plus the first paragraph of the body.
+
+    Merge memory runs on every merged pull request, so it does not spend a model call.
+    """
+    title = " ".join(str(pull.get("title") or "").split())
+    body = re.sub(r"<!--.*?-->", "", str(pull.get("body") or ""), flags=re.S)
+    first = next((part for part in re.split(r"\n\s*\n", body) if part.strip()), "")
+    first = " ".join(first.split())
+    text = f"{title}. {first}" if first else title
+    return text[:600]
 
 
 async def merge_memory_one(api, gist_api, router, event: dict, gist_id: str) -> dict:
@@ -366,15 +409,7 @@ async def merge_memory_one(api, gist_api, router, event: dict, gist_id: str) -> 
     changed_areas = tuple(
         sorted({str(item.get("filename") or "").split("/", 1)[0] for item in files if item.get("filename")})
     )
-    summary = await summarize_merge(
-        router,
-        {
-            "title": pull.get("title"),
-            "body": pull.get("body"),
-            "labels": labels,
-            "files": [item.get("filename") for item in files],
-        },
-    )
+    summary = merge_summary(pull)
     text = f"{pull.get('title', '')}\n{pull.get('body', '')}\n{' '.join(labels)}".casefold()
     record = MergeRecord(
         idempotency_key=f"{repository}#{number}:{pull.get('merge_commit_sha')}",
@@ -396,7 +431,18 @@ async def merge_memory_one(api, gist_api, router, event: dict, gist_id: str) -> 
         follow_up="follow-up" in text or "follow up" in text,
     )
     changed = await remember_merge(RevisionedGist(gist_api, gist_id), record)
-    return {"status": "complete", "changed": changed, "idempotency_key": record.idempotency_key}
+    announced = False
+    if changed:
+        from agents.elixpoo_v2.discord import announce_merge
+
+        private = bool((event.get("repository") or {}).get("private", True))
+        announced = await announce_merge(record, private=private)
+    return {
+        "status": "complete",
+        "changed": changed,
+        "announced": announced,
+        "idempotency_key": record.idempotency_key,
+    }
 
 
 async def _run(mode: str) -> int:
@@ -407,7 +453,15 @@ async def _run(mode: str) -> int:
     event = _event()
     config = _config(settings.root)
     token = settings.github.token
-    if not token or not settings.pollinations.api_key:
+    # Merge memory is fully deterministic, so it needs no Pollinations key.
+    needs_model = mode != "merge-memory"
+    if not token or (needs_model and not settings.pollinations.api_key):
+        if _from_fork(event):
+            # GitHub gives runs started by a fork pull request no secrets, so
+            # there is nothing Elixpoo can do here; skip instead of failing.
+            log.info("elixpoo_v2.skipped_fork_without_credentials", mode=mode)
+            print(json.dumps({"status": "skipped", "reason": "fork pull request without credentials"}))
+            return 0
         log.error("elixpoo_v2.missing_credentials", mode=mode)
         return 1
     api = GitHubAPI.from_token(token)

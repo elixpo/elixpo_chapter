@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Illustration, PlainWords } from '@/app/components/Story'
+import { Illustration } from '@/app/components/Story'
 import { DOCS_GROUPS } from '@/lib/docs-nav'
 import { pageMetadata } from '@/lib/seo'
 import { Code } from './DocsKit'
@@ -17,9 +17,9 @@ export default function DocsOverview() {
     <p className="docs-eyebrow">Documentation</p>
     <h1>Crumb documentation</h1>
     <p className="docs-lede">Crumb is a terminal with an AI agent built in. Commands run in your usual shell; plain-English requests go to the agent, which reads your project, takes the steps and checks the result, asking before anything risky.</p>
-    <PlainWords>
+    <div className="page-intro">
       <p>New here? Start with the <Link href="/docs/getting-started">Quickstart</Link>. You can be asking Crumb questions in five minutes, and everything else on this page is there for when you want to go further.</p>
-    </PlainWords>
+    </div>
 
     <h2 id="start-here">Start here</h2>
     <div className="docs-start">

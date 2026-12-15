@@ -36,7 +36,6 @@ jobs:
       - name: Plan or publish caller pull requests
         env:
           ELIXPOO_GITHUB_ROLLOUT_TOKEN: ${{ secrets.ELIXPOO_GITHUB_ROLLOUT_TOKEN }}
-          ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
           REPOSITORY: ${{ inputs.repository }}
           APPLY: ${{ inputs.apply }}
         run: |

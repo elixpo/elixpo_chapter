@@ -4,7 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import organization from "../../content/organization.json";
 
 const work = [{ label: "Projects", href: "/projects" }, { label: "Research", href: "/research" }, { label: "Services", href: "/services" }, { label: "Developer packages", href: "/packages" }, { label: "Linux package hub", href: "https://packages.elixpo.com" }];
-const commons = [{ label: "About the foundry", href: "/about" }, { label: "Contributors", href: "/contributors" }, { label: "Recognition records", href: "/recognition" }, { label: "History", href: "/history" }, { label: "Contributing", href: "/contributing" }, { label: "Google Summer of Code 2027", href: "https://gsoc.elixpo.com" }, { label: "Contact", href: "/contact" }];
+const commons = [{ label: "About the foundry", href: "/about" }, { label: "Contributors", href: "/contributors" }, { label: "Recognition records", href: "/recognition" }, { label: "History", href: "/history" }, { label: "Contributing", href: "/contributing" }, { label: "Connect", href: "/connect" }, { label: "Discord", href: organization.urls.discord.url }, { label: "Google Summer of Code 2027", href: "https://gsoc.elixpo.com" }, { label: "Contact", href: "/contact" }];
 const standards = [{ label: "Branding", href: "/branding" }, { label: "Architecture", href: "/architecture" }, { label: "Event partnerships", href: "/partnerships" }, { label: "Licensing", href: "/licensing" }, { label: "Code of conduct", href: "/code-of-conduct" }, { label: "Terms of service", href: "/terms" }, { label: "Privacy", href: "/privacy" }];
 
 export function Footer() {
@@ -16,7 +16,7 @@ export function Footer() {
       </a>
       <div className="footer-lead">
         <h2>Open work deserves<br />a legible public life.</h2>
-        <div><p>Elixpo is a project foundry for active software, reproducible research, and openly operated services. We build in public, credit the people who move the work, and preserve the release record.</p><a className="text-link" href="https://github.com/orgs/elixpo/discussions" target="_blank" rel="noreferrer">Open a discussion <ArrowUpRight size={14} /></a></div>
+        <div><p>Elixpo is a project foundry for active software, reproducible research, and openly operated services. We build in public, credit the people who move the work, and preserve the release record.</p><a className="text-link" href="https://github.com/orgs/elixpo/discussions" target="_blank" rel="noreferrer">Open a discussion <ArrowUpRight size={14} /></a> <a className="text-link" href={organization.urls.discord.url} target="_blank" rel="noreferrer">Join the Discord <ArrowUpRight size={14} /></a></div>
       </div>
       <div className="footer-links">
         <div><h3>Elixpo</h3><p>Build in public.<br />Release as a project.</p></div>

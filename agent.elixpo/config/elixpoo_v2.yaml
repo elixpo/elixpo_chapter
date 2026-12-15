@@ -1,5 +1,5 @@
 schema_version: 2
-disclosure: "_Posted by @elixpoo, Elixpo's automated project-management agent._"
+disclosure: "_Posted by elixpoo, Elixpo's automated project-management agent._"
 labels:
   type: [bug, feature, documentation, question, maintenance]
   area: [area/frontend, area/backend, area/infrastructure, area/documentation, area/security]

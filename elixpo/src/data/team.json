@@ -13,7 +13,8 @@
   "coreTeam": [
     { "name": "Vivek Yadav", "role": "Lead Developer and Co-Founder", "github": "ez-vivek" },
     { "name": "Anwesha Chakraborty", "role": "Program & Research Manager", "github": "anwe-ch" },
-    { "name": "Divyanshu Jha", "role": "Core Contributor", "github": "divyanshuj91" }
+    { "name": "Divyanshu Jha", "role": "Core Contributor", "github": "divyanshuj91" },
+    { "name": "Souvik Das", "role": "Core Contributor", "github": "dasouvik122005" }
   ],
   "programs": [
     { "name": "GSSOC", "description": "GirlScript Summer of Code" },

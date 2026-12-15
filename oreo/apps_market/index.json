@@ -275,6 +275,31 @@
         ["src/render.py", 6668],
         ["src/saved.py", 2191]
       ]
+    },
+    {
+      "id": "level",
+      "path": "apps_market/level",
+      "name": "Level",
+      "tagline": "Spirit level via IMU",
+      "description": "2-axis bubble and 1-axis bar spirit level using the MPU-6050 IMU with 180-deg calibration.",
+      "category": "Tools",
+      "author": "Muhammad-Rebaal",
+      "version": "0.1.0",
+      "icon": "level_icon.png",
+      "size": 23295,
+      "files": [
+        ["__init__.py", 0],
+        ["assets/__init__.py", 0],
+        ["assets/optimized/__init__.py", 0],
+        ["assets/optimized/level_icon.py", 8779],
+        ["main.py", 97],
+        ["manifest.json", 221],
+        ["src/__init__.py", 0],
+        ["src/app.py", 6102],
+        ["src/level_math.py", 2384],
+        ["src/render.py", 4788],
+        ["src/saved.py", 924]
+      ]
     }
   ]
 }

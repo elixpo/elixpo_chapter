@@ -51,30 +51,24 @@
       "21-event GDG campus season",
       "Builder of OreoLook",
       "Operating Elixpo's release, automation, and status systems"
-    ],
-    "images": {
-      "portrait": "/assets/ayushman/punchlineSection/vr-pic1.webp",
-      "landscape": "/assets/ayushman/punchlineSection/hz-pic1.webp"
-    }
+    ]
   },
   "websiteSection": {
     "designedBy": "This portfolio is part of the Elixpo project ecosystem and was built to keep my projects, talks, research, and community work in one public place. Its visual direction was inspired by Nicolo Miranda, with artwork from Elixpo Art.",
     "futurePlans": "I am developing deeper evidence around DevOps, developer experience, and trustworthy AI infrastructure. Planned additions include reproducible incident notes, operational measurements, and clearer links between project source, research, talks, and the decisions behind them.",
-    "codeStory": "Elixpo began as a way for friends to build together during university. It has since grown into a collection of open-source services and experiments spanning search, identity, publishing, developer tooling, and creative applications. Vivek Yadav and Anwesha Chakraborty have contributed to that journey, along with the wider community that has tested, documented, and improved these projects.",
-    "images": {
-      "owl": "/assets/ayushman/websiteSection/hz-owl1.webp",
-      "humanThink": "/assets/ayushman/websiteSection/human-think1.webp",
-      "seal": "/assets/ayushman/websiteSection/sq-seal1.webp"
-    }
+    "codeStory": "Elixpo began as a way for friends to build together during university. It has since grown into a collection of open-source services and experiments spanning search, identity, publishing, developer tooling, and creative applications. Vivek Yadav and Anwesha Chakraborty have contributed to that journey, along with the wider community that has tested, documented, and improved these projects."
   },
-
-  
   "techSection": {
     "heading": "THE TECHY SYNAPSE",
     "subheading": "SYSTEMS",
     "description": "My primary path is DevOps and platform engineering through developer experience: CI/CD, release systems, observability, cloud deployment, contributor automation, and safe self-service. My AI infrastructure specialization is memory management, including caching, context assembly, retrieval, invalidation, privacy, and recomputation. Developer Relations is how I document and teach work after it exists.",
     "reading": [
-      { "title": "Microprocessors and Microcontrollers", "author": "Krishna Kant", "status": "Reading", "note": "Architechture Programming and System Design" },
+      {
+        "title": "Microprocessors and Microcontrollers",
+        "author": "Krishna Kant",
+        "status": "Reading",
+        "note": "Architechture Programming and System Design"
+      },
       { "title": "Site Reliability Engineering", "author": "Google SRE Team", "status": "Reading", "note": "How Google runs production systems." },
       { "title": "The Pragmatic Programmer", "author": "Hunt & Thomas", "status": "Next Up", "note": "Craft, habits, and thinking like an engineer." }
     ],
@@ -82,11 +76,6 @@
       { "label": "Talks", "caption": "Speaking and sessions", "href": "talks" },
       { "label": "Writing", "caption": "Engineering and community notes", "href": "blogs" },
       { "label": "Papers", "caption": "Research and publications", "href": "publications" }
-    ],
-    "images": {
-      "wand": "/assets/ayushman/techTracks/wand-1.webp",
-      "landscape": "/assets/ayushman/techTracks/hz-image1.webp",
-      "banner": "/assets/ayushman/hrz-image1.webp"
-    }
+    ]
   }
 }

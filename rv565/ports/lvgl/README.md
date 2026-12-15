@@ -19,8 +19,15 @@ place.
   a scratch buffer of up to one frame only for clips with zlib deltas.
 
 Status: tested on the host against LVGL 9.2.2 and 9.4.0 (below); not yet
-run on a board. It was proposed for LVGL on the
-[LVGL forum](https://forum.lvgl.io/t/interest-in-a-lossless-low-ram-video-widget-for-mcus-rv565-like-lv-gif/24490).
+run on a board.
+
+The widget ships from this repository, not with LVGL: the LVGL maintainers
+keep built-in decoders to widely used formats
+([lvgl/lvgl#11025](https://github.com/lvgl/lvgl/issues/11025#issuecomment-7708596250)).
+To subclass `lv_image` it includes LVGL's private headers
+(`lv_obj_class_private.h`, `lv_image_private.h`), which can change between
+LVGL releases, so use it with a version listed above. LVGL plans to make
+widget subclassing a public API; the widget will move to it when it lands.
 
 ## Pixel formats
 

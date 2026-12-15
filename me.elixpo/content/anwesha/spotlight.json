@@ -2,26 +2,22 @@
   {
     "title": "QFabric on arXiv",
     "date": "2026-11-01",
-    "description": "Co-authored QFabric: Guarded Cross-Domain Task Recovery and Its Limits on a Linux-RTOS Board, published as arXiv:2611.01598 with code, PyPI package, and Zenodo artifacts.",
-    "image": "/assets/anwesha/spotlight/asciiArt.webp"
+    "description": "Co-authored QFabric: Guarded Cross-Domain Task Recovery and Its Limits on a Linux-RTOS Board, published as arXiv:2611.01598 with code, PyPI package, and Zenodo artifacts."
   },
   {
     "title": "RV565 on arXiv",
     "date": "2026-10-22",
-    "description": "Co-authored RV565, a cross-layer design for frame-independent video playback on ESP32-S3, reaching 24 FPS with no missed frames (arXiv:2610.35935).",
-    "image": "/assets/anwesha/spotlight/Elixpo-Art.webp"
+    "description": "Co-authored RV565, a cross-layer design for frame-independent video playback on ESP32-S3, reaching 24 FPS with no missed frames (arXiv:2610.35935)."
   },
   {
     "title": "MonoDiffuse Technical Report",
     "date": "2026-10-17",
-    "description": "Co-authored MonoDiffuse-TR-2026-01, a controlled study showing native binary-weight training outperforms zero-shot sign projection in MNIST diffusion.",
-    "image": "/assets/common/spotlight/elixpo-art.webp"
+    "description": "Co-authored MonoDiffuse-TR-2026-01, a controlled study showing native binary-weight training outperforms zero-shot sign projection in MNIST diffusion."
   },
   {
     "title": "GDG Core Team",
     "date": "2025-10-15",
-    "description": "Selected for the GDG on Campus JIS University core team for 2025-26, leading content for socials, formal notices, and event logistics.",
-    "image": "/assets/anwesha/spotlight/elixpo-hackathon.webp"
+    "description": "Selected for the GDG on Campus JIS University core team for 2025-26, leading content for socials, formal notices, and event logistics."
   },
   {
     "title": "GSSoC Contributor",
@@ -36,8 +32,7 @@
   {
     "title": "OctaBit Journal Paper",
     "date": "2025-06-01",
-    "description": "Co-authored Exploring Microcode CPU Instructions with RISC 8-Bit Breadboard Computer, published in IJERSTE 14(6), 212-226.",
-    "image": "/assets/common/spotlight/asciiArt.webp"
+    "description": "Co-authored Exploring Microcode CPU Instructions with RISC 8-Bit Breadboard Computer, published in IJERSTE 14(6), 212-226."
   },
   {
     "title": "OSCI Contributor",
@@ -62,7 +57,6 @@
   {
     "title": "Joined Elixpo",
     "date": "2024-10-23",
-    "description": "Started contributing to Elixpo through Hacktoberfest 2024, going on to co-develop Elixpo Chapter and later join the research team.",
-    "image": "/assets/anwesha/spotlight/elixpoSearchPicture.webp"
+    "description": "Started contributing to Elixpo through Hacktoberfest 2024, going on to co-develop Elixpo Chapter and later join the research team."
   }
 ]

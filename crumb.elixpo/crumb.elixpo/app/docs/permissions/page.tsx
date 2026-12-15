@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function PermissionsPage() {
     <p className="docs-eyebrow">Using Crumb</p>
     <h1>Approvals and permissions</h1>
     <p className="docs-lede">The agent can ask to do something. Only you, or rules you set, can say yes. The approval mode decides which actions need your answer.</p>
-    <PlainWords><p>Think of it as how much you trust the assistant right now. Ask about everything, ask only about the risky things, or let it get on with it. The model can never raise its own trust level.</p></PlainWords>
+    <div className="page-intro"><p>Think of it as how much you trust the assistant right now. Ask about everything, ask only about the risky things, or let it get on with it. The model can never raise its own trust level.</p></div>
 
     <h2 id="modes">Approval modes</h2>
     <OptionTable head={['Mode', 'What happens', 'Use it when']} rows={[

@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable, Step, Steps } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function SkillsDocsPage() {
     <p className="docs-eyebrow">Extending Crumb</p>
     <h1>Skills</h1>
     <p className="docs-lede">A skill is a written set of instructions for one kind of job. When the job comes up, the agent follows the skill: what to look at, which steps to take, when to stop and ask.</p>
-    <PlainWords><p>Skills are recipes. They are plain text, so anyone can read exactly what one tells the agent to do, and anyone can write one.</p></PlainWords>
+    <div className="page-intro"><p>Skills are recipes. They are plain text, so anyone can read exactly what one tells the agent to do, and anyone can write one.</p></div>
 
     <h2 id="install">Install from the marketplace</h2>
     <Steps>

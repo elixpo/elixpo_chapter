@@ -1,5 +1,6 @@
 import { getPersonContent } from "@/lib/content";
 import { buildMemberProfileJsonLd } from "@/lib/seo";
+import SocialIcon from "@/components/SocialIcon";
 
 function safeGet(person, file, fallback = null) {
   try {
@@ -16,7 +17,8 @@ export default async function HomePage({ params }) {
   const { person } = await params;
   const profile = safeGet(person, "profile", {});
   const home = safeGet(person, "home", {});
-  const projects = safeGet(person, "projects", { projects: [] }).projects || [];
+  const projectData = safeGet(person, "projects", { projects: [] });
+  const projects = projectData.projects || [];
   const publications = safeGet(person, "publications", { papers: [] }).papers || [];
   const talks = safeGet(person, "talks", { sessions: [] }).sessions || [];
   const work = safeGet(person, "work", []) || [];
@@ -152,6 +154,13 @@ export default async function HomePage({ params }) {
               </a>
             ))}
           </div>
+          {projectData.allProjectsUrl && (
+            <div className="portfolio-actions">
+              <a className="portfolio-button portfolio-button-outline" href={projectData.allProjectsUrl} target="_blank" rel="noreferrer">
+                <SocialIcon platform="GitHub" /> See all projects on GitHub
+              </a>
+            </div>
+          )}
         </section>
       )}
 

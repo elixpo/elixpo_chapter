@@ -3,6 +3,7 @@ restricted_secrets:
   ELIXPOO_GITHUB_AGENTIC_TOKEN:
     - elixpoo-mentions.yml
     - elixpoo-merge-memory.yml
+    - elixpoo-pr-welcome.yml
     - elixpoo-review.yml
     - elixpoo-triage.yml
     - gist-custodian.yml
@@ -14,16 +15,22 @@ restricted_secrets:
     - elixpoo-review.yml
     - elixpoo-triage.yml
     - repository-standard-audit.yml
-    - rollout-prs.yml
   ELIXPOO_GITHUB_DISCUSSIONS_TOKEN:
     - discussions.yml
   ELIXPOO_GITHUB_PROJECT_TOKEN:
     - elixpoo-mentions.yml
     - elixpoo-triage.yml
   ELIXPOO_GIST_AGENTIC_TOKEN:
+    - cache-janitor.yml
     - discussions.yml
     - elixpo-ci.yml
+    - elixpoo-mention-reusable.yml
+    - elixpoo-mentions.yml
     - elixpoo-merge-memory.yml
+    - elixpoo-review-reusable.yml
+    - elixpoo-review.yml
+    - elixpoo-triage-reusable.yml
+    - elixpoo-triage.yml
     - gist-custodian.yml
   ELIXPOO_GITHUB_ROLLOUT_TOKEN:
     - repository-standard-audit.yml
@@ -34,6 +41,7 @@ restricted_secrets:
     - deploy-cloudflare-worker.yml
     - deploy-site.yml
     - deploy-api.yml
+    - deploy-lumi.yml
   SOPS_AGE_KEY:
     - deploy-cloudflare-pages.yml
     - deploy-cloudflare-worker.yml

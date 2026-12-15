@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function ExecPage() {
     <p className="docs-eyebrow">Automation and editors</p>
     <h1>Headless mode</h1>
     <p className="docs-lede"><code>crumb exec</code> runs one agent request without the interactive terminal and exits when it&apos;s done. Use it from scripts, cron jobs and CI pipelines.</p>
-    <PlainWords><p>This is Crumb with no screen: you hand it one job on the command line, it does the job, prints the answer, and quits.</p></PlainWords>
+    <div className="page-intro"><p>This is Crumb with no screen: you hand it one job on the command line, it does the job, prints the answer, and quits.</p></div>
 
     <h2 id="basic">Run a request</h2>
     <Code>{'crumb exec "fix the failing test in crates/api"'}</Code>

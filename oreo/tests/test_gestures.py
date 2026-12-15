@@ -79,17 +79,15 @@ class GestureStateMachineTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         patcher.start()
 
-        self.os_obj = _DummyOS()
+        self.os_obj = _DummyOS({self.gmod.SET_ENABLED: True})
         self.imu = _DummyIMU()
         self.det = self.gmod.Gestures(self.os_obj, self.imu)
-        self.det._cfg = {
-            "enabled": True,
-            "tap": False,
-            "double_tap": False,
-            "flip_up": False,
-            "hard_shake": False,
-            "flip_action": self.gmod.ACTION_DRAWER,
-        }
+
+    def _configure(self, settings):
+        self.os_obj.settings_set(self.gmod.SET_ENABLED, True)
+        for key, value in settings.items():
+            self.os_obj.settings_set(key, value)
+        self.det.apply_settings()
 
     def _events(self):
         out = []
@@ -101,7 +99,7 @@ class GestureStateMachineTest(unittest.TestCase):
 
     # ── _detect_tap ──────────────────────────────────────────────────────
     def test_single_spike_emits_tap_and_respects_refractory(self):
-        self.det._cfg["tap"] = True
+        self._configure({self.gmod.SET_TAP: True})
         now = self.clock.ticks_ms()
 
         self.det._detect_tap(self.gmod.TAP_PEAK_G + 0.4, now)
@@ -114,8 +112,10 @@ class GestureStateMachineTest(unittest.TestCase):
         self.assertEqual(self._events(), [])
 
     def test_two_spikes_within_double_tap_window_emit_double_tap(self):
-        self.det._cfg["tap"] = True
-        self.det._cfg["double_tap"] = True
+        self._configure({
+            self.gmod.SET_TAP: True,
+            self.gmod.SET_DOUBLE_TAP: True,
+        })
 
         t0 = self.clock.ticks_ms()
         self.det._detect_tap(self.gmod.TAP_PEAK_G + 0.3, t0)
@@ -132,8 +132,10 @@ class GestureStateMachineTest(unittest.TestCase):
         self.assertEqual([e["kind"] for e in events], ["double_tap"])
 
     def test_double_tap_on_single_tap_off_ignores_single_spike(self):
-        self.det._cfg["tap"] = False
-        self.det._cfg["double_tap"] = True
+        self._configure({
+            self.gmod.SET_TAP: False,
+            self.gmod.SET_DOUBLE_TAP: True,
+        })
 
         t0 = self.clock.ticks_ms()
         self.det._detect_tap(self.gmod.TAP_PEAK_G + 0.4, t0)
@@ -146,8 +148,10 @@ class GestureStateMachineTest(unittest.TestCase):
 
     # ── _detect_flip_up ──────────────────────────────────────────────────
     def test_lift_and_sustained_tilt_emits_flip_up(self):
-        self.det._cfg["flip_up"] = True
-        self.det._cfg["flip_action"] = self.gmod.ACTION_NOTIFS
+        self._configure({
+            self.gmod.SET_FLIP_UP: True,
+            self.gmod.SET_FLIP_UP_ACTION: self.gmod.ACTION_NOTIFS,
+        })
 
         t0 = self.clock.ticks_ms()
         # Resting flat, then lifted (az drops below FLIP_AZ_LIFTED_MAX).
@@ -171,7 +175,7 @@ class GestureStateMachineTest(unittest.TestCase):
         self.assertEqual(events[0]["action"], self.gmod.ACTION_NOTIFS)
 
     def test_putting_badge_down_without_tilting_resets_flip_state(self):
-        self.det._cfg["flip_up"] = True
+        self._configure({self.gmod.SET_FLIP_UP: True})
 
         t0 = self.clock.ticks_ms()
         self.det._detect_flip_up(0.0, 0.0, self.gmod.FLIP_AZ_REST_MIN, t0)
@@ -187,12 +191,13 @@ class GestureStateMachineTest(unittest.TestCase):
 
     # ── _detect_hard_shake ───────────────────────────────────────────────
     def test_short_shake_emits_nothing_and_sustained_shake_emits_hard_shake(self):
-        self.det._cfg["hard_shake"] = True
+        self._configure({self.gmod.SET_HARD_SHAKE: True})
+        peak = self.gmod.SHAKE_PEAK_G + 0.4
 
         # Short shake (well under SHAKE_HOLD_MS = 5000 ms) with alternating signs.
         for i in range(10):
             t = self.clock.advance(50)
-            ax = 2.2 if i % 2 == 0 else -2.2
+            ax = peak if i % 2 == 0 else -peak
             mag = (ax * ax + 1.0) ** 0.5
             self.det._detect_hard_shake(ax, 0.0, 1.0, mag, t)
         self.assertEqual(self._events(), [])
@@ -201,7 +206,7 @@ class GestureStateMachineTest(unittest.TestCase):
         steps_needed = (self.gmod.SHAKE_HOLD_MS // 100) + 5
         for i in range(steps_needed):
             t = self.clock.advance(100)
-            ax = 2.2 if i % 2 == 0 else -2.2
+            ax = peak if i % 2 == 0 else -peak
             mag = (ax * ax + 1.0) ** 0.5
             self.det._detect_hard_shake(ax, 0.0, 1.0, mag, t)
 

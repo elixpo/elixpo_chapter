@@ -69,6 +69,8 @@ class GitHubAPI:
                     "X-GitHub-Api-Version": "2022-11-28",
                 },
                 timeout=30.0,
+                # Renamed repositories answer with 301; follow them like the gh CLI does.
+                follow_redirects=True,
             )
             self._client_token = token
             return self._client

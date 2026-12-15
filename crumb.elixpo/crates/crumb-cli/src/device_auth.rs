@@ -324,7 +324,7 @@ fn trusted_origin(value: &str, label: &str) -> Result<Url> {
 /// Opens `url` in the default browser. The browser's own output (GTK
 /// warnings and the like) must not reach Crumb's screen, so its standard
 /// streams are discarded, and the launcher is reaped in the background.
-fn open_browser(url: &str) -> bool {
+pub(crate) fn open_browser(url: &str) -> bool {
     #[cfg(target_os = "linux")]
     let mut command = Command::new("xdg-open");
     #[cfg(target_os = "linux")]

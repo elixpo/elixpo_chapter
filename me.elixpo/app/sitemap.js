@@ -45,6 +45,12 @@ export default function sitemap() {
       priority: 1,
       images: [getAbsoluteUrl("/og-image.webp")],
     },
+    {
+      url: `${SITE_URL}/build`,
+      lastModified: getContentLastModified("app/build/page.js"),
+      changeFrequency: "monthly",
+      priority: 0.6,
+    },
     ...memberPages,
   ];
 }

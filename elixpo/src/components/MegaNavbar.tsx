@@ -22,6 +22,7 @@ const moreLinks = [
   { label: "Architecture", href: "/architecture" },
   { label: "Branding", href: "/branding" },
   { label: "Community", href: "/community" },
+  { label: "Connect", href: "/connect" },
   { label: "Recognition", href: "/recognition" },
   { label: "Licensing", href: "/licensing" },
   { label: "Code of conduct", href: "/code-of-conduct" },

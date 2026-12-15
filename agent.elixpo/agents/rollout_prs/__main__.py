@@ -12,9 +12,6 @@ from agents.rollout_prs.core import publish, scan, selected_repositories
 async def _run(repo: str, concurrency: int, apply: bool) -> int:
     from lib.config import settings
     from lib.github.api import GitHubAPI
-    from lib.publication import safety_check
-    from rtk.budget import Budget
-    from rtk.router import Router
 
     token = os.getenv("ELIXPOO_GITHUB_ROLLOUT_TOKEN", "").strip() or settings.github.token
     if not token:
@@ -31,14 +28,7 @@ async def _run(repo: str, concurrency: int, apply: bool) -> int:
         plans = await scan(api, root, manifest, repositories, concurrency=concurrency, on_progress=progress)
         results: list[dict] = []
         if apply:
-            if not settings.pollinations.api_key:
-                raise RuntimeError("ELIXPO_POLLINATIONS_API_KEY is required for the public-post safety gate")
-            router = Router.from_settings("rollout-prs", budget=Budget("rollout-prs", limit=2_000))
-            await safety_check(
-                router,
-                "[CHORE] Install Elixpoo v2 project workflows. Installs thin event callers for the centralized "
-                "project-management runtime; no implementation or product-code automation is copied.",
-            )
+            # The PR title and body are fixed text written here, so no model safety check is spent on them.
             semaphore = asyncio.Semaphore(max(1, min(concurrency, 3)))
 
             async def publish_one(plan):

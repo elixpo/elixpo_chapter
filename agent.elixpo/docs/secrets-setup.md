@@ -9,6 +9,7 @@ Configure these as organization secrets shared only with participating repositor
 | `ELIXPOO_GITHUB_PROJECT_TOKEN` | metadata read; Projects read/write; access to participating repos | Project V2 item/field updates |
 | `ELIXPOO_GIST_AGENTIC_TOKEN` | Gists read/write | revision-checked merge memory and Discussion cursors |
 | `ELIXPOO_FOLLOWUP_GIST_ID` | Identifier, not a credential | approved Gist selection |
+| `ELIXPOO_CACHE_GIST_ID` | Identifier, not a credential (Actions variable) | shared TTL cache Gist; see [shared-cache.md](shared-cache.md) |
 | `ELIXPOO_GITHUB_DISCUSSIONS_TOKEN` | metadata read; Discussions read/write on `elixpo/elixpo` | canonical Discussions workflow |
 
 Set `ELIXPO_GITHUB_PROJECT_OWNER` and `ELIXPO_GITHUB_PROJECT_NUMBER` as Actions variables. Never expose a solver/fork token to v2 callers; Elixpoo v2 does not create branches, commits, or solving pull requests.

@@ -1,4 +1,4 @@
-//! Isolated, one-shot Codex and Claude CLI Harness adapters.
+//! Isolated, one-shot Codex, Claude and `OpenCode` CLI Harness adapters.
 //!
 //! Adapter processes start only for an explicitly selected agent turn. Native
 //! shell startup and execution do not depend on this crate.
@@ -23,6 +23,7 @@ pub struct CodingCliLaunch<'a> {
     pub workspace: &'a Path,
     pub mcp_command: &'a Path,
     pub session_id: &'a str,
+    pub provider: &'a str,
     pub model: &'a str,
     pub reasoning_effort: Option<&'a str>,
     pub mode: AgentMode,
@@ -62,6 +63,26 @@ impl CodingCliLaunch<'_> {
         match self.backend {
             CodingBackend::Codex => codex_arguments(self),
             CodingBackend::Claude => claude_arguments(self),
+            CodingBackend::OpenCode => opencode_arguments(self),
+        }
+    }
+
+    /// Per-invocation environment. Only `OpenCode` needs one, because its
+    /// isolated configuration cannot be passed as flags. `config_dir` must be
+    /// an empty directory owned by this invocation: it replaces the user's
+    /// global `OpenCode` configuration, while stored provider logins (kept in
+    /// `OpenCode`'s data directory) still work.
+    #[must_use]
+    pub fn environment(&self, config_dir: &Path) -> Vec<(&'static str, String)> {
+        match self.backend {
+            CodingBackend::Codex | CodingBackend::Claude => Vec::new(),
+            CodingBackend::OpenCode => vec![
+                ("OPENCODE_CONFIG_DIR", config_dir.display().to_string()),
+                ("OPENCODE_CONFIG_CONTENT", opencode_config(self)),
+                ("OPENCODE_DISABLE_PROJECT_CONFIG", "1".to_owned()),
+                ("OPENCODE_DISABLE_CLAUDE_CODE", "1".to_owned()),
+                ("OPENCODE_DISABLE_AUTOUPDATE", "1".to_owned()),
+            ],
         }
     }
 }
@@ -79,9 +100,15 @@ pub fn run_text(
     cancellation: &CancellationToken,
 ) -> Result<RunResult> {
     launch.validate()?;
+    // Lives until the backend exits, then removes its isolated configuration.
+    let config_dir = tempfile::Builder::new()
+        .prefix("crumb-coding-cli-")
+        .tempdir()
+        .context("failed to create an isolated coding CLI configuration directory")?;
     let mut command = Command::new(launch.executable);
     command
         .args(launch.arguments())
+        .envs(launch.environment(config_dir.path()))
         .current_dir(launch.workspace)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -131,6 +158,13 @@ fn run_child(
         .join()
         .map_err(|_| anyhow::anyhow!("coding CLI output reader panicked"))??;
     if !status.success() {
+        if launch.backend == CodingBackend::OpenCode
+            && let Some(kind) = opencode_error_kind(&bytes)
+        {
+            bail!(
+                "selected OpenCode CLI failed ({kind}); verify its authentication, model, and permissions"
+            );
+        }
         bail!(
             "selected {:?} CLI failed; verify its authentication, model, and permissions",
             launch.backend
@@ -202,6 +236,7 @@ fn parse_final_response(backend: CodingBackend, bytes: &[u8]) -> Result<String> 
     match backend {
         CodingBackend::Codex => parse_codex_response(bytes),
         CodingBackend::Claude => parse_claude_response(bytes),
+        CodingBackend::OpenCode => parse_opencode_response(bytes),
     }
 }
 
@@ -226,6 +261,62 @@ fn parse_claude_response(bytes: &[u8]) -> Result<String> {
         .and_then(Value::as_str)
         .map(str::to_owned)
         .context("Claude JSON output contained no final result")
+}
+
+/// Returns the text of the last `OpenCode` step that produced any, so tool
+/// steps and intermediate narration are not mistaken for the answer.
+fn parse_opencode_response(bytes: &[u8]) -> Result<String> {
+    let text = std::str::from_utf8(bytes).context("OpenCode returned non-UTF-8 output")?;
+    let mut current = String::new();
+    let mut last = None;
+    for event in text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    {
+        match event.get("type").and_then(Value::as_str) {
+            Some("step_start") => current.clear(),
+            Some("text") => {
+                if let Some(part) = event.pointer("/part/text").and_then(Value::as_str) {
+                    current.push_str(part);
+                }
+            }
+            Some("step_finish") if !current.trim().is_empty() => {
+                last = Some(std::mem::take(&mut current));
+            }
+            Some("error") => {
+                let kind = opencode_error_kind(bytes).unwrap_or_else(|| "an error".to_owned());
+                bail!("OpenCode reported {kind}");
+            }
+            _ => {}
+        }
+    }
+    if !current.trim().is_empty() {
+        last = Some(current);
+    }
+    last.context("OpenCode JSON output contained no final text")
+}
+
+/// Extracts `OpenCode`'s error category, such as `provider.free-limit`. The
+/// message and provider response body are never surfaced.
+fn opencode_error_kind(bytes: &[u8]) -> Option<String> {
+    std::str::from_utf8(bytes)
+        .ok()?
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|event| event.get("type").and_then(Value::as_str) == Some("error"))
+        .filter_map(|event| {
+            event
+                .pointer("/error/type")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .find(|kind| {
+            !kind.is_empty()
+                && kind.len() <= 64
+                && kind
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        })
 }
 
 fn codex_arguments(launch: &CodingCliLaunch<'_>) -> Vec<String> {
@@ -301,6 +392,53 @@ fn claude_arguments(launch: &CodingCliLaunch<'_>) -> Vec<String> {
     arguments
 }
 
+fn opencode_arguments(launch: &CodingCliLaunch<'_>) -> Vec<String> {
+    let mut model = format!("{}/{}", launch.provider, launch.model);
+    if let Some(effort) = launch.reasoning_effort {
+        model.push('#');
+        model.push_str(effort);
+    }
+    let mut arguments = vec![
+        "run".to_owned(),
+        "--format".to_owned(),
+        "json".to_owned(),
+        "--archived".to_owned(),
+        "--standalone".to_owned(),
+        "--model".to_owned(),
+        model,
+    ];
+    if launch.mode == AgentMode::Plan {
+        arguments.extend(["--agent".to_owned(), "plan".to_owned()]);
+    }
+    arguments
+}
+
+/// Denies every `OpenCode` tool except Crumb's own MCP tools, so Crumb keeps
+/// tool permissions, workspace confinement and approvals. Rules are ordered
+/// and the last match wins; `OpenCode`'s agent defaults sort before these, and
+/// the isolated configuration directory leaves no user rules after them.
+fn opencode_config(launch: &CodingCliLaunch<'_>) -> String {
+    let limits = serde_json::json!({ "steps": launch.max_turns });
+    serde_json::json!({
+        "share": "disabled",
+        "agent": { "build": limits, "plan": limits },
+        "permissions": [
+            { "action": "*", "resource": "*", "effect": "deny" },
+            { "action": "crumb_*", "resource": "*", "effect": "allow" }
+        ],
+        "mcp": {
+            "servers": {
+                "crumb": {
+                    "type": "local",
+                    "command": [launch.mcp_command.display().to_string(), "mcp", "serve"],
+                    "codemode": false
+                }
+            }
+        }
+    })
+    .to_string()
+}
+
 fn claude_mcp_config(command: &Path) -> String {
     serde_json::json!({
         "mcpServers": {
@@ -366,7 +504,7 @@ mod tests {
 
     use super::{
         CodingCliLaunch, configure_process_group, parse_claude_response, parse_codex_response,
-        wait_for_child,
+        parse_opencode_response, wait_for_child,
     };
 
     fn launch(backend: CodingBackend) -> CodingCliLaunch<'static> {
@@ -376,6 +514,7 @@ mod tests {
             workspace: Path::new("/workspace"),
             mcp_command: Path::new("/usr/bin/crumb"),
             session_id: "fixture-session",
+            provider: "fixture-provider",
             model: "fixture-model",
             reasoning_effort: Some("high"),
             mode: AgentMode::Plan,
@@ -428,6 +567,85 @@ mod tests {
         );
         assert!(arguments.contains(&"--strict-mcp-config".to_owned()));
         assert!(arguments.windows(2).any(|pair| pair == ["--tools", ""]));
+    }
+
+    #[test]
+    fn opencode_projection_is_isolated_and_denies_built_in_tools() {
+        let opencode = launch(CodingBackend::OpenCode);
+        let arguments = opencode.arguments();
+        assert_eq!(arguments[0], "run");
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--format", "json"])
+        );
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--model", "fixture-provider/fixture-model#high"])
+        );
+        assert!(arguments.windows(2).any(|pair| pair == ["--agent", "plan"]));
+        assert!(arguments.contains(&"--standalone".to_owned()));
+        assert!(arguments.contains(&"--archived".to_owned()));
+        assert!(!arguments.contains(&"--auto".to_owned()));
+
+        let environment = opencode.environment(Path::new("/tmp/isolated"));
+        assert!(environment.contains(&("OPENCODE_DISABLE_PROJECT_CONFIG", "1".to_owned())));
+        assert!(environment.contains(&("OPENCODE_CONFIG_DIR", "/tmp/isolated".to_owned())));
+        let config = environment
+            .iter()
+            .find(|(key, _)| *key == "OPENCODE_CONFIG_CONTENT")
+            .map(|(_, value)| serde_json::from_str::<serde_json::Value>(value))
+            .expect("config is set")
+            .expect("config is JSON");
+        assert_eq!(
+            config["permissions"],
+            serde_json::json!([
+                { "action": "*", "resource": "*", "effect": "deny" },
+                { "action": "crumb_*", "resource": "*", "effect": "allow" }
+            ])
+        );
+        assert_eq!(
+            config["mcp"]["servers"]["crumb"]["command"],
+            serde_json::json!(["/usr/bin/crumb", "mcp", "serve"])
+        );
+        assert_eq!(config["agent"]["build"]["steps"], 4);
+        assert_eq!(config["agent"]["plan"]["steps"], 4);
+        assert_eq!(
+            launch(CodingBackend::Codex).environment(Path::new("/tmp/isolated")),
+            Vec::<(&str, String)>::new()
+        );
+    }
+
+    #[test]
+    fn opencode_output_projects_the_last_step_text() {
+        let output = br#"{"type":"step_start","part":{"type":"step-start"}}
+{"type":"text","part":{"type":"text","text":"Let me look."}}
+{"type":"tool_use","part":{"tool":"crumb_read_file","state":{"output":"secret"}}}
+{"type":"step_finish","part":{"type":"step-finish","reason":"tool-calls"}}
+{"type":"step_start","part":{"type":"step-start"}}
+{"type":"text","part":{"type":"text","text":"pong"}}
+{"type":"step_finish","part":{"type":"step-finish","reason":"stop"}}
+"#;
+        assert_eq!(
+            parse_opencode_response(output).expect("OpenCode fixture"),
+            "pong"
+        );
+    }
+
+    #[test]
+    fn opencode_errors_report_only_their_category() {
+        let output = br#"{"type":"step_start","part":{"type":"step-start"}}
+{"type":"error","error":{"type":"provider.free-limit","message":"key sk-secret","response":{"body":"sk-secret"}}}
+"#;
+        let error = parse_opencode_response(output).expect_err("errors are rejected");
+        assert!(error.to_string().contains("provider.free-limit"));
+        assert!(!error.to_string().contains("sk-secret"));
+
+        let hostile = br#"{"type":"error","error":{"type":"sk-secret leaked here"}}
+"#;
+        let error = parse_opencode_response(hostile).expect_err("errors are rejected");
+        assert!(!error.to_string().contains("sk-secret"));
     }
 
     #[test]

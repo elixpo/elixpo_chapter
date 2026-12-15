@@ -57,7 +57,7 @@ const BASH: &str = r#"_crumb() {
     fi
     case "${COMP_WORDS[1]}" in
         auth) COMPREPLY=( $(compgen -W "login status logout" -- "${current}") ) ;;
-        mcp) COMPREPLY=( $(compgen -W "serve" -- "${current}") ) ;;
+        mcp) COMPREPLY=( $(compgen -W "serve list add login logout remove" -- "${current}") ) ;;
         review) COMPREPLY=( $(compgen -W "export" -- "${current}") ) ;;
         jobs) COMPREPLY=( $(compgen -W "list run tick" -- "${current}") ) ;;
         completions) COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "${current}") ) ;;
@@ -71,7 +71,7 @@ _crumb() {
     local -a root
     root=(
         'auth:manage crumb.elixpo account access'
-        'mcp:serve the Crumb MCP boundary'
+        'mcp:serve Crumb over MCP or manage MCP servers'
         'review:export edit checkpoint metadata'
         'jobs:manage local agent jobs'
         'completions:generate a shell completion script'
@@ -87,7 +87,7 @@ _crumb() {
     fi
     case "${words[2]}" in
         auth) _values 'action' login status logout ;;
-        mcp) _values 'action' serve ;;
+        mcp) _values 'action' serve list add login logout remove ;;
         review) _values 'action' export ;;
         jobs) _values 'action' list run tick ;;
         completions) _values 'shell' bash zsh fish powershell ;;
@@ -98,7 +98,7 @@ compdef _crumb crumb
 
 const FISH: &str = r"complete -c crumb -f
 complete -c crumb -n '__fish_use_subcommand' -a auth -d 'Manage crumb.elixpo account access'
-complete -c crumb -n '__fish_use_subcommand' -a mcp -d 'Serve the Crumb MCP boundary'
+complete -c crumb -n '__fish_use_subcommand' -a mcp -d 'Serve Crumb over MCP or manage MCP servers'
 complete -c crumb -n '__fish_use_subcommand' -a review -d 'Review edit checkpoints'
 complete -c crumb -n '__fish_use_subcommand' -a jobs -d 'Manage local agent jobs'
 complete -c crumb -n '__fish_use_subcommand' -a completions -d 'Generate shell completions'
@@ -108,7 +108,7 @@ complete -c crumb -n '__fish_use_subcommand' -a acp
 complete -c crumb -n '__fish_use_subcommand' -l help -d 'Print help'
 complete -c crumb -n '__fish_use_subcommand' -l version -d 'Print version'
 complete -c crumb -n '__fish_seen_subcommand_from auth' -a 'login status logout'
-complete -c crumb -n '__fish_seen_subcommand_from mcp' -a serve
+complete -c crumb -n '__fish_seen_subcommand_from mcp' -a 'serve list add login logout remove'
 complete -c crumb -n '__fish_seen_subcommand_from review' -a export
 complete -c crumb -n '__fish_seen_subcommand_from jobs' -a 'list run tick'
 complete -c crumb -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish powershell'
@@ -125,7 +125,7 @@ const POWERSHELL: &str = r#"Register-ArgumentCompleter -Native -CommandName crum
     } elseif ($position -eq 2) {
         switch ($words[1]) {
             'auth' { @('login', 'status', 'logout') }
-            'mcp' { @('serve') }
+            'mcp' { @('serve', 'list', 'add', 'login', 'logout', 'remove') }
             'review' { @('export') }
             'jobs' { @('list', 'run', 'tick') }
             'completions' { @('bash', 'zsh', 'fish', 'powershell') }

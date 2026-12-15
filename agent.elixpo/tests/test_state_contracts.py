@@ -92,3 +92,25 @@ def test_unknown_future_registry_schema_fails_closed(tmp_path):
     store.write_json("contracts.json", {"schema_version": 99, "contracts": {}})
     with pytest.raises(ValidationError):
         StateContractRegistry.model_validate(store.read_json("contracts.json"))
+
+
+def test_weak_gist_etag_is_not_sent_as_if_match() -> None:
+    import asyncio
+
+    from lib.github.gists import RevisionedGist
+
+    class API:
+        def __init__(self):
+            self.patch_headers = None
+
+        async def request_json_with_headers(self, method, path, **kwargs):
+            gist = {"files": {"a.json": {"content": "{}"}}, "history": [{"version": "r1"}]}
+            if method == "PATCH":
+                self.patch_headers = kwargs.get("headers")
+            return gist, {"etag": 'W/"abc"'}
+
+    api = API()
+    gist = RevisionedGist(api, "id")
+    snapshot = asyncio.run(gist.snapshot())
+    asyncio.run(gist.save_files({"a.json": "{}"}, expected=snapshot))
+    assert api.patch_headers == {}

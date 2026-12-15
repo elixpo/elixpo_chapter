@@ -449,15 +449,16 @@ fn cwd_param(params: &Value) -> Result<PathBuf, (i64, String)> {
     Ok(cwd)
 }
 
-/// Crumb's agent turns do not load MCP servers yet, so servers an editor
-/// offers are not connected; say so instead of dropping them silently.
+/// Crumb loads MCP servers from the project's `.crumb/agent.json`, not from
+/// the editor, so servers an editor offers are not connected; say so instead
+/// of dropping them silently.
 fn warn_unused_mcp_servers(params: &Value) {
     if let Some(servers) = params.get("mcpServers").and_then(Value::as_array)
         && !servers.is_empty()
     {
         eprintln!(
             "crumb acp: {} MCP server(s) from the editor are not connected; \
-             Crumb's agent turns do not load MCP servers yet",
+             add them to the project's .crumb/agent.json instead",
             servers.len()
         );
     }

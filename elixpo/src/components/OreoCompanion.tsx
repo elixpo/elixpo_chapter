@@ -25,6 +25,7 @@ const QUIPS: [string, string[]][] = [
   ["/terms", ["I'm a panda, not a lawyer.", "Nobody reads these. You're a legend."]],
   ["/privacy", ["I don't track you. I just stare.", "I'm a panda, not a lawyer."]],
   ["/partnerships", ["Sponsors keep the lights on. And me fed.", "Your logo would look great next to me."]],
+  ["/connect", ["Come say hi on Discord. I have a channel.", "First PR? Post it in review-requests."]],
   ["/contact", ["Humans answer email. I supervise.", "Be nice. They're doing their best."]],
   ["/wiki", ["[citation needed]", "I edited nothing here. Promise."]],
   ["/branding", ["Yes, that's me. My good side.", "Please don't stretch my logo."]],

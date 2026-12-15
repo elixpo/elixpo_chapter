@@ -11,6 +11,8 @@ on:
         required: true
       gist_id:
         required: true
+      discord_webhook:
+        required: false
 
 jobs:
   remember:
@@ -37,4 +39,5 @@ jobs:
           ELIXPOO_GIST_AGENTIC_TOKEN: ${{ secrets.gist_token }}
           ELIXPOO_FOLLOWUP_GIST_ID: ${{ secrets.gist_id }}
           ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.pollinations_key }}
+          LUMI_CHANGELOG_WEBHOOK: ${{ secrets.discord_webhook }}
         run: python -m agents.elixpoo_v2 merge-memory

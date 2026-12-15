@@ -1066,7 +1066,22 @@ html[data-elixpo-festive="birthday"] .oreo-bubble::before { content: var(--ef-gr
 .contact-hero-geometry span:nth-child(2) { width: 24vw; height: 24vw; right: 18%; top: 18%; border-radius: 50%; background: rgba(255,255,255,.2); }
 .contact-hero-geometry span:nth-child(3) { width: 160px; height: 160px; left: 55%; bottom: -70px; transform: rotate(35deg); background: rgba(11,98,60,.06); }
 .contact-hero-geometry span:nth-child(4) { width: 13px; height: 13px; right: 8%; bottom: 14%; border: 0; border-radius: 50%; background: #e76043; box-shadow: -36px 0 0 rgba(231,96,67,.45),-72px 0 0 rgba(231,96,67,.18); }
-.contact-hero > div:not(.contact-hero-geometry),.contact-hero aside { position: relative; z-index: 1; }
+.contact-hero > div:not(.contact-hero-geometry):not(.sparks),.contact-hero aside { position: relative; z-index: 1; }
+.connect-hero { grid-template-columns: minmax(0,1fr) minmax(320px,380px); }
+.contact-hero aside.discord-card { align-self: center; padding: 1.6rem; display: grid; gap: 1rem; border: 1px solid rgba(255,255,255,.08); border-radius: 1.6rem; background: #13201a; color: #f4f6f1; }
+.discord-card-top { display: flex; align-items: center; justify-content: space-between; }
+.discord-card-logo { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: .9rem; background: #5865f2; color: white; }
+.contact-hero aside.discord-card .discord-card-top > span:last-child { color: #9fd8b4; font: 650 .64rem var(--font-ui-mono); letter-spacing: .14em; text-transform: uppercase; }
+.discord-card h2 { margin: .3rem 0 0; font: 560 clamp(1.7rem,2.4vw,2.2rem)/1 var(--font-ui-sans); letter-spacing: -.05em; }
+.contact-hero aside.discord-card p { margin: 0; color: rgba(244,246,241,.7); font-size: .86rem; line-height: 1.6; }
+.discord-card ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid rgba(255,255,255,.1); }
+.discord-card li { padding: .6rem 0; display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; border-bottom: 1px solid rgba(255,255,255,.1); font-size: .8rem; }
+.discord-card li b { font: 600 .78rem var(--font-ui-mono); color: #f4f6f1; }
+.discord-card li span { color: rgba(244,246,241,.55); text-align: right; }
+.contact-hero aside.discord-card a.discord-card-join { margin: .4rem 0 0; padding: .95rem 1.2rem; display: flex; align-items: center; justify-content: space-between; border-radius: 999px; background: #5865f2; color: white; font-size: 1rem; font-weight: 700; transition: background .2s ease,transform .2s ease; }
+.contact-hero aside.discord-card a.discord-card-join:hover { background: #4752c4; transform: translateY(-2px); }
+.contact-hero aside.discord-card a.discord-card-join:focus-visible { outline: 2px solid #9fd8b4; outline-offset: 3px; }
+.discord-card small { color: rgba(244,246,241,.45); font: 500 .7rem var(--font-ui-mono); text-align: center; }
 .contact-hero h1 { max-width: 1050px; margin: 0; font: 520 clamp(4.2rem,8vw,8.2rem)/.88 var(--font-ui-sans); letter-spacing: -.075em; }
 .contact-hero h1 em { font-family: var(--font-display-serif); font-weight: 400; }
 .contact-hero .lede { max-width: 780px; color: var(--muted); }

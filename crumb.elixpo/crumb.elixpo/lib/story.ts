@@ -18,7 +18,7 @@ export const CHAPTERS: Chapter[] = [
   { href: '/features', number: 2, title: 'What it can do', hook: 'Read your project, run the steps, check the result, and ask before anything risky.', metaphor: 'An assistant who always says what they are about to do.' },
   { href: '/skills', number: 3, title: 'Teach it skills', hook: 'Skills are written instructions for a job, so the agent does it your way every time.', metaphor: 'Recipes in a kitchen.' },
   { href: '/plugins', number: 4, title: 'Give it tools', hook: 'Plugins let the agent reach other programs and services, only through doors you open.', metaphor: 'Tools on the kitchen counter.' },
-  { href: '/connect', number: 5, title: 'Connect its brain', hook: 'Pollinations supplies the AI models. Connect it once in your browser; no keys to copy.', metaphor: 'Plugging the assistant in.' },
+  { href: '/connect', number: 5, title: 'Connect its brain', hook: 'Connect the AI models, other coding agents and your apps, all in one place. No keys to copy.', metaphor: 'Plugging the assistant in.' },
   { href: '/contribute', number: 6, title: 'Make it better', hook: 'Describe a workflow, report a problem, improve a page. Most help needs no code at all.', metaphor: 'Joining the people who build it.' },
 ]
 

@@ -1,4 +1,3 @@
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -9,7 +8,7 @@ export default function SessionsPage() {
     <p className="docs-eyebrow">Using Crumb</p>
     <h1>Sessions</h1>
     <p className="docs-lede">Each conversation with the agent is saved as a session in the project folder, so you can close Crumb and carry on later where you left off.</p>
-    <PlainWords><p>A session is the agent&apos;s memory of one conversation. Resume it and the agent remembers what you were working on together.</p></PlainWords>
+    <div className="page-intro"><p>A session is the agent&apos;s memory of one conversation. Resume it and the agent remembers what you were working on together.</p></div>
 
     <h2 id="resume">Resume a session</h2>
     <OptionTable head={['Where', 'How']} rows={[

@@ -39,6 +39,42 @@ third-party annotations never change Crumb's risk class or approval decision.
 - External errors are reduced to a bounded allowlist of diagnostics so secrets
   and arbitrary server text cannot cross into logs or UI errors.
 
+## Signing in to remote MCP servers
+
+Remote servers that follow the MCP authorization specification sign in with
+OAuth instead of a stored credential:
+
+```sh
+crumb mcp add linear https://mcp.linear.app/mcp   # writes .crumb/agent.json
+crumb mcp login linear                            # opens the browser
+crumb mcp list                                    # shows each server's sign-in
+crumb mcp logout linear
+```
+
+`add` records `"oauth": {}` (optionally `{"scopes": [...]}`) on a Streamable
+HTTP server. The configuration never holds tokens; a server cannot combine
+`oauth` with `credential`, and STDIO servers cannot use it.
+
+`login` follows the 2025-11-25 authorization flow:
+
+- An unauthenticated `initialize` yields the `WWW-Authenticate` challenge;
+  protected resource metadata (RFC 9728) must name the same origin and cover
+  the server URL, and authorization server metadata (RFC 8414 or OpenID
+  discovery) must echo its issuer and support PKCE `S256`.
+- The client registers dynamically (RFC 7591) as a public client, or, when the
+  server supports client ID metadata documents, uses
+  `https://crumb.elixpo.com/oauth/client-metadata.json` as its client ID.
+- The browser returns to a one-shot `127.0.0.1` listener on a random port
+  (RFC 8252). `state`, the PKCE verifier, the `resource` indicator (RFC 8707),
+  and `iss` (RFC 9207) are all checked.
+- The grant is stored in the operating system keyring under
+  `mcp-oauth:<canonical server URL>`; a grant for another URL is never sent.
+
+At runtime the access token is refreshed shortly before it expires and once
+after a `401`. A server whose sign-in is missing or revoked is skipped with the
+diagnostic `external MCP sign-in required · run crumb mcp login <id>`; it never
+blocks the terminal or the rest of the turn.
+
 ## Workspace reads
 
 `crumb-tools` supplies `read_file` and `list_directory` as native, read-only
@@ -90,6 +126,7 @@ agent indefinitely.
 4. [x] `crumb mcp serve` entry point and Harness Cordis composition.
 5. [x] Supervised local STDIO client with namespaced discovery and cancellation.
 6. [x] Supervised remote Streamable HTTP client with scoped credential resolution.
+7. [x] OAuth sign-in for remote servers (`crumb mcp add|login|logout|list|remove`).
 
 The stdio entry point registers `read_file`, `list_directory`, and checkpointed
 `write_file`. Its stdout is MCP-only and it loads limits, mode, and exact

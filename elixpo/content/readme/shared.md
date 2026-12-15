@@ -90,6 +90,9 @@ Google Summer of Code and the GSoC logo are trademarks of Google LLC.
 
 - **Contribute to a project:** use the owning repository's contribution guide,
   current issues, and maintainer review process.
+- **Ask a quick question:** join the [Elixpo Discord]({{DISCORD_URL}}), with a
+  channel for each project and for GSoC 2027. Decisions stay in GitHub
+  Discussions and issues, where everyone can find them.
 - **Follow current conversation:** use the moderated
   [Elixpo community index]({{COMMUNITY_URL}}) or open the canonical forum on
   GitHub. The website's latest feed is activity-ordered and is not an editorial
@@ -154,6 +157,6 @@ uses are defined by the published [trademark and brand-use policy]({{TRADEMARK_P
 ---
 
 [Website]({{WEBSITE_URL}}) · [GitHub]({{GITHUB_URL}}) ·
-[Discussions]({{DISCUSSIONS_URL}}) · [Chapter]({{CHAPTER_URL}}) ·
+[Discussions]({{DISCUSSIONS_URL}}) · [Discord]({{DISCORD_URL}}) · [Chapter]({{CHAPTER_URL}}) ·
 [Research]({{RESEARCH_INDEX_URL}}) · [Packages]({{PACKAGES_URL}}) · [People]({{PEOPLE_URL}}) ·
 [History]({{HISTORY_URL}})

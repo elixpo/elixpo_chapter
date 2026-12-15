@@ -1,4 +1,3 @@
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -9,7 +8,7 @@ export default function HooksPage() {
     <p className="docs-eyebrow">Extending Crumb</p>
     <h1>Hooks</h1>
     <p className="docs-lede">Hooks run your own commands at fixed moments: before the agent uses a tool, after it, and when a turn ends. They can block or annotate a tool call, but they can never approve one.</p>
-    <PlainWords><p>A hook is a house rule written as a small script, such as &ldquo;never touch the production config&rdquo; or &ldquo;run the formatter after every edit&rdquo;.</p></PlainWords>
+    <div className="page-intro"><p>A hook is a house rule written as a small script, such as &ldquo;never touch the production config&rdquo; or &ldquo;run the formatter after every edit&rdquo;.</p></div>
 
     <h2 id="configure">Configure hooks</h2>
     <Code title=".crumb/agent.json">{`{

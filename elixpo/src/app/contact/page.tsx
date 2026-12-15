@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, FlaskConical, Github, Mail, MessageCircle, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FlaskConical, Github, Mail, MessageCircle, MessagesSquare, Settings, ShieldCheck } from "lucide-react";
 import { ELIXPO_LINKS } from "@/lib/elixpo-links";
 import { createPageMetadata, serializeJsonLd } from "@/lib/seo";
 import { Sparks } from "@/components/Sparks";
@@ -34,6 +34,14 @@ const channels = [
     text: "Use this address for operational coordination, organization administration, service ownership, and time-sensitive internal routing.",
     href: `mailto:${ELIXPO_LINKS.operationsEmail}`,
     action: ELIXPO_LINKS.operationsEmail,
+  },
+  {
+    icon: MessagesSquare,
+    label: "Quick help",
+    title: "Ask on Discord",
+    text: "Use the Elixpo Discord for quick questions, help with a first pull request, and talking to maintainers. Each project has its own channel.",
+    href: ELIXPO_LINKS.discord,
+    action: "Join the Discord",
   },
   {
     icon: MessageCircle,
@@ -73,6 +81,7 @@ export default function ContactPage() {
       name: "Elixpo",
       url: "https://elixpo.com",
       email: ELIXPO_LINKS.email,
+      sameAs: [ELIXPO_LINKS.github, ELIXPO_LINKS.discord],
       contactPoint: [
         { "@type": "ContactPoint", contactType: "general enquiries", email: ELIXPO_LINKS.email, availableLanguage: "English" },
         { "@type": "ContactPoint", contactType: "research enquiries", email: ELIXPO_LINKS.researchEmail, availableLanguage: "English" },

@@ -19,7 +19,7 @@ const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 export default {
-  experimental: {},
+  experimental: { agentUpgrade: 'security' },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },

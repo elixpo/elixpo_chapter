@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ChapterHero } from '@/app/components/ChapterHero'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
-import { NextChapter, PlainWords } from '@/app/components/Story'
+import { NextChapter } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 
 export const metadata = pageMetadata({
@@ -73,9 +73,9 @@ export default function FeaturesPage() {
     </ChapterHero>
 
     <div className="container story-body">
-      <PlainWords title="New to terminals?">
+      <div className="page-intro">
         <p>A <strong>terminal</strong> is the text window where you type instructions to your computer, like <code>ls</code> to list files. Crumb is a terminal that also understands plain English: type &ldquo;why is my site not loading?&rdquo; and its agent looks into it, while ordinary commands still work exactly as you type them.</p>
-      </PlainWords>
+      </div>
 
       {GROUPS.map(group => <section className="story-section" key={group.title}>
         <h2 className="story-heading">{group.title}</h2>

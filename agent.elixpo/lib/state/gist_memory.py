@@ -47,6 +47,8 @@ class ModelCacheEntry(BaseModel):
 class ModelCacheMemory(BaseModel):
     schema_version: int = 1
     entries: dict[str, ModelCacheEntry] = Field(default_factory=dict)
+    # Cumulative hits, misses, stale, conflicts and errors reported by shared-cache runs.
+    stats: dict[str, int] = Field(default_factory=dict)
     updated_at: str = ""
 
     def prune(self, *, now: datetime | None = None) -> int:

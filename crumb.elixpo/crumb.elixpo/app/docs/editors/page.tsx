@@ -1,4 +1,3 @@
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, Step, Steps } from '../DocsKit'
 
@@ -9,7 +8,7 @@ export default function EditorsPage() {
     <p className="docs-eyebrow">Automation and editors</p>
     <h1>Editor integration</h1>
     <p className="docs-lede"><code>crumb acp</code> runs Crumb as an <a href="https://agentclientprotocol.com" target="_blank" rel="noreferrer">Agent Client Protocol</a> agent, so editors such as Zed can use it as their coding agent.</p>
-    <PlainWords><p>Instead of switching to a terminal, you chat with Crumb in your editor&apos;s side panel. It&apos;s the same agent, with the same approvals and project settings.</p></PlainWords>
+    <div className="page-intro"><p>Instead of switching to a terminal, you chat with Crumb in your editor&apos;s side panel. It&apos;s the same agent, with the same approvals and project settings.</p></div>
 
     <h2 id="zed">Set up Zed</h2>
     <Steps>

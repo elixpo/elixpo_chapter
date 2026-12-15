@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function ConfigurationPage() {
     <p className="docs-eyebrow">Reference</p>
     <h1>Configuration</h1>
     <p className="docs-lede">Project settings live in <code>.crumb/agent.json</code>. Crumb looks for it in the current folder and its parents, and reads it again before every request, so changes apply right away.</p>
-    <PlainWords><p>You don&apos;t need this file to use Crumb. Without one, sensible defaults apply. Add one to a project when you want to change something for everyone who works on it.</p></PlainWords>
+    <div className="page-intro"><p>You don&apos;t need this file to use Crumb. Without one, sensible defaults apply. Add one to a project when you want to change something for everyone who works on it.</p></div>
 
     <h2 id="example">A small example</h2>
     <Code title=".crumb/agent.json">{`{
@@ -65,7 +64,7 @@ export default function ConfigurationPage() {
   "context_tokens": 12800,
   "context_budget_tokens": 256000,
   "git_branch": "main",
-  "version": "1.7.1"
+  "version": "1.7.2"
 }`}</Code>
     <p><code>session_id</code> and <code>git_branch</code> are <code>null</code> when not known. The first line of stdout is shown. Colour codes (SGR) are kept; every other control character or escape sequence is removed, and the line is cut to the terminal width.</p>
     <p>The command never holds up the terminal. It runs in the background and is stopped after 500 ms. Crumb keeps the last output and runs the command again when a request ends, when you change folder, and otherwise at most every 3 seconds. If the command fails, times out or prints nothing, the default footer comes back without an error. The status line shows in the full-screen view only.</p>

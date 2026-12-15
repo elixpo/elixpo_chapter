@@ -10,7 +10,7 @@ from typing import Any, Literal
 from lib.elixpoo_policy import CODING_REFUSAL_TEXT, is_coding_request_text
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-DISCLOSURE = "_Posted by @elixpoo, Elixpo's automated project-management agent._"
+DISCLOSURE = "_Posted by elixpoo, Elixpo's automated project-management agent._"
 PUBLIC_MARKER_PREFIX = "<!-- elixpoo:v2:"
 _MENTION = re.compile(r"(?<![A-Za-z0-9_.+\-])@elixpoo(?![A-Za-z0-9_.+\-])", re.IGNORECASE)
 _INJECTION = re.compile(
@@ -95,6 +95,11 @@ class PullReview(BaseModel):
 
 def contains_exact_mention(text: str) -> bool:
     return bool(_MENTION.search(text or ""))
+
+
+def is_own_post(text: str) -> bool:
+    """True for text elixpoo wrote itself; every public post carries the marker."""
+    return PUBLIC_MARKER_PREFIX in (text or "")
 
 
 def is_coding_request(text: str) -> bool:
@@ -191,6 +196,19 @@ def public_body(text: str, operation: str, key: str) -> str:
 def has_marker(records: list[dict[str, Any]], operation: str, key: str) -> bool:
     expected = marker(operation, key)
     return any(expected in str(record.get("body") or "") for record in records)
+
+
+def has_any_marker(records: list[dict[str, Any]], operation: str) -> bool:
+    """True when elixpoo already posted any `operation` comment, whatever its key."""
+    prefix = f"{PUBLIC_MARKER_PREFIX}{operation}:"
+    return any(prefix in str(record.get("body") or "") for record in records)
+
+
+def is_bot_author(user: dict[str, Any] | None) -> bool:
+    """Bots and elixpoo itself: their items get labels, never comments or reviews."""
+    user = user or {}
+    login = str(user.get("login") or "").casefold()
+    return user.get("type") == "Bot" or login.endswith("[bot]") or login == "elixpoo"
 
 
 def route_comment(issue: dict[str, Any]) -> Literal["issue", "pull_request"]:

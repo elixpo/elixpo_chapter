@@ -7,6 +7,8 @@ on:
         required: true
       pollinations_key:
         required: true
+      gist_token:
+        required: false
 
 jobs:
   review:
@@ -31,4 +33,8 @@ jobs:
         env:
           ELIXPOO_GITHUB_AGENTIC_TOKEN: ${{ secrets.agentic_token }}
           ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.pollinations_key }}
+          # Shared model cache. Private repositories never get the Gist ID: its
+          # contents are readable by anyone who has the ID.
+          ELIXPOO_GIST_AGENTIC_TOKEN: ${{ secrets.gist_token }}
+          ELIXPOO_CACHE_GIST_ID: ${{ github.event.repository.private == false && vars.ELIXPOO_CACHE_GIST_ID || '' }}
         run: python -m agents.elixpoo_v2 review

@@ -89,7 +89,7 @@ export default function AboutPage() {
         description:
           "An open-source project foundry for active software, open research, public services, and attributable releases.",
         foundingDate: "2023",
-        sameAs: ["https://github.com/elixpo"],
+        sameAs: ["https://github.com/elixpo", "https://discord.gg/j22vEqEy4b"],
       },
       {
         "@type": "FAQPage",

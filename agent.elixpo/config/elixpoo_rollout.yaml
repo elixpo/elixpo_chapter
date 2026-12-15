@@ -20,7 +20,7 @@ repositories:
   Nano28C64: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
   octabit: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
   opensource.elixpo: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
-  oreo: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
+  falera: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
   oreoPI: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
   packages.elixpo: {triage: true, mentions: true, review: true, project: true, merge_memory: true}
   payouts.elixpo: {triage: true, mentions: true, review: true, project: true, merge_memory: true}

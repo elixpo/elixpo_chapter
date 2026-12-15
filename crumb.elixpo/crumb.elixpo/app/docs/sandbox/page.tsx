@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { PlainWords } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -10,7 +9,7 @@ export default function SandboxPage() {
     <p className="docs-eyebrow">Security</p>
     <h1>Sandbox</h1>
     <p className="docs-lede">On Linux, every command the agent runs is confined by <a href="https://landlock.io" target="_blank" rel="noreferrer">Landlock</a>, a security feature built into the kernel. The command can read your files but can only write inside your project and a few working folders.</p>
-    <PlainWords><p>Even if the agent misunderstands a request, the commands it runs can&apos;t change files like <code>~/.ssh</code> or your shell settings. Your own commands are never sandboxed; this applies only to what the agent runs.</p></PlainWords>
+    <div className="page-intro"><p>Even if the agent misunderstands a request, the commands it runs can&apos;t change files like <code>~/.ssh</code> or your shell settings. Your own commands are never sandboxed; this applies only to what the agent runs.</p></div>
 
     <h2 id="writable">Where agent commands may write</h2>
     <OptionTable head={['Location', 'Why']} rows={[

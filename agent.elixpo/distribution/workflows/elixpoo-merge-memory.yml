@@ -18,3 +18,4 @@ jobs:
       gist_token: ${{ secrets.ELIXPOO_GIST_AGENTIC_TOKEN }}
       pollinations_key: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
       gist_id: ${{ secrets.ELIXPOO_FOLLOWUP_GIST_ID }}
+      discord_webhook: ${{ secrets.LUMI_CHANGELOG_WEBHOOK }}

@@ -31,5 +31,10 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Audit token placement
         run: python .github/scripts/audit_tokens.py
+      - name: Check configured models are free-tier
+        # Network check against Pollinations; scheduled and manual runs only, so a
+        # catalog outage can't fail an unrelated pull request.
+        if: github.event_name != 'pull_request'
+        run: python -m rtk.model_audit
       - name: Run injection and boundary fixtures
         run: pytest -q tests/test_elixpoo_v2.py tests/test_security.py tests/test_state_contracts.py

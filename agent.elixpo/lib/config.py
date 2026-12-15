@@ -81,17 +81,22 @@ class UpstashSettings(BaseSettings):
 class FollowupSettings(BaseSettings):
     """Shared GitHub follow-up memory; no database is involved."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    # Actions passes an unset variable as an empty string (always on fork pull
+    # requests); treat it as unset so the default applies instead of failing.
+    model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True)
 
     gist_token: str = Field(default="", validation_alias="ELIXPOO_GIST_AGENTIC_TOKEN")
     gist_id: str = Field(default="", validation_alias="ELIXPOO_FOLLOWUP_GIST_ID")
+    cache_gist_id: str = Field(default="", validation_alias="ELIXPOO_CACHE_GIST_ID")
     ttl_days: int = Field(default=360, ge=60, le=360, validation_alias="ELIXPO_FOLLOWUP_TTL_DAYS")
 
 
 class ProjectSettings(BaseSettings):
     """Dedicated GitHub Project V2 operations view."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    # Actions passes an unset variable as an empty string (always on fork pull
+    # requests); treat it as unset so the default applies instead of failing.
+    model_config = SettingsConfigDict(extra="ignore", env_ignore_empty=True)
 
     token: str = Field(default="", validation_alias="ELIXPOO_GITHUB_PROJECT_TOKEN")
     owner: str = Field(default="", validation_alias="ELIXPO_GITHUB_PROJECT_OWNER")

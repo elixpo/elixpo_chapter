@@ -16,7 +16,7 @@ data, sitemaps, shared README content, and future standalone surfaces should
 consume or validate against that registry rather than maintain independent
 lists.
 
-<!-- BEGIN ELIXPO SHARED · sha256:6085d483d26ae8f591ad96d1eaa4878f79b4f148dcd0c844c564a6505b190bb1 · generated from elixpo/elixpo -->
+<!-- BEGIN ELIXPO SHARED · sha256:30fa129acd535f61ad9673f5874b6488dc680eb90bf9b82f46e54836ac112b58 · generated from elixpo/elixpo -->
 
 ## What Elixpo is
 
@@ -154,6 +154,9 @@ Google Summer of Code and the GSoC logo are trademarks of Google LLC.
 
 - **Contribute to a project:** use the owning repository's contribution guide,
   current issues, and maintainer review process.
+- **Ask a quick question:** join the [Elixpo Discord](https://discord.gg/j22vEqEy4b), with a
+  channel for each project and for GSoC 2027. Decisions stay in GitHub
+  Discussions and issues, where everyone can find them.
 - **Follow current conversation:** use the moderated
   [Elixpo community index](https://elixpo.com/community) or open the canonical forum on
   GitHub. The website's latest feed is activity-ordered and is not an editorial
@@ -218,7 +221,7 @@ uses are defined by the published [trademark and brand-use policy](https://githu
 ---
 
 [Website](https://elixpo.com) · [GitHub](https://github.com/elixpo) ·
-[Discussions](https://github.com/orgs/elixpo/discussions) · [Chapter](https://github.com/elixpo/elixpo_chapter) ·
+[Discussions](https://github.com/orgs/elixpo/discussions) · [Discord](https://discord.gg/j22vEqEy4b) · [Chapter](https://github.com/elixpo/elixpo_chapter) ·
 [Research](https://elixpo.com/research) · [Packages](https://packages.elixpo.com) · [People](https://elixpo.com/people) ·
 [History](https://elixpo.com/history)
 

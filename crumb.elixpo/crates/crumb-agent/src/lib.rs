@@ -52,7 +52,7 @@ pub use tasks::{
 };
 pub use tools::{
     ApprovalBroker, ApprovalDecision, ApprovalRequest, ConfiguredApprovals, DenyAllApprovals,
-    McpServer, McpTransport, OutputKind, RiskClass, TokenOptimizer, ToolCallError,
+    McpOAuth, McpServer, McpTransport, OutputKind, RiskClass, TokenOptimizer, ToolCallError,
     ToolCallErrorKind, ToolDescriptor, ToolHandler, ToolHost, ToolOutput, ToolRegistry,
     ToolTransport, tool_activity_label,
 };

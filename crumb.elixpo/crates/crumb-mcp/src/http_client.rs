@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -17,8 +19,9 @@ use crate::client::{
     DiscoveredTool, McpDiagnostic, parse_tool, parse_tool_output, redacted_error,
     validate_component,
 };
+use crate::oauth::{OAuthBearer, OAuthTokenStore, SIGN_IN_REQUIRED};
 
-const PROTOCOL_VERSION: &str = "2025-11-25";
+pub(crate) const PROTOCOL_VERSION: &str = "2025-11-25";
 const SESSION_HEADER: &str = "mcp-session-id";
 
 #[derive(Clone, Copy, Debug)]
@@ -40,12 +43,14 @@ impl Default for StreamableHttpLimits {
     }
 }
 
-/// Registers enabled Streamable HTTP MCP servers. Credential resolution is
-/// supplied by the caller so this transport never reads or persists secrets.
+/// Registers enabled Streamable HTTP MCP servers. Static credentials are
+/// resolved by the caller, and OAuth sign-ins are read from `oauth_store`, so
+/// this transport never reads configuration secrets itself.
 pub fn register_streamable_http_servers<F>(
     host: &mut ToolHost,
     servers: &[McpServer],
     limits: StreamableHttpLimits,
+    oauth_store: &Arc<dyn OAuthTokenStore>,
     mut resolve_credential: F,
 ) -> Vec<McpDiagnostic>
 where
@@ -56,35 +61,74 @@ where
         .iter()
         .filter(|server| server.enabled && server.transport == McpTransport::StreamableHttp)
     {
-        let credential = match server
-            .credential
-            .as_ref()
-            .map(&mut resolve_credential)
-            .transpose()
-        {
-            Ok(value) => value,
-            Err(error) => {
-                diagnostics.push(McpDiagnostic {
-                    server_id: server.id.clone(),
-                    message: redacted_error(&error),
-                });
-                continue;
-            }
+        let bearer = if server.oauth.is_some() {
+            server
+                .url
+                .as_deref()
+                .context("external MCP HTTP URL is missing")
+                .and_then(|url| OAuthBearer::load(url, Arc::clone(oauth_store)))
+                .map(|bearer| Some(Bearer::OAuth(bearer)))
+        } else {
+            server
+                .credential
+                .as_ref()
+                .map(&mut resolve_credential)
+                .transpose()
+                .map(|secret| secret.map(Bearer::Static))
         };
-        if let Err(error) = register_server(host, server, credential, limits) {
-            diagnostics.push(McpDiagnostic {
-                server_id: server.id.clone(),
-                message: redacted_error(&error),
-            });
+        let registered = bearer.and_then(|bearer| register_server(host, server, bearer, limits));
+        if let Err(error) = registered {
+            diagnostics.push(diagnostic(server, &error));
         }
     }
     diagnostics
 }
 
+/// A missing or expired sign-in says how to fix it; everything else is
+/// reduced to the redacted vocabulary.
+fn diagnostic(server: &McpServer, error: &anyhow::Error) -> McpDiagnostic {
+    let message = if error.to_string().contains(SIGN_IN_REQUIRED) {
+        format!("{SIGN_IN_REQUIRED} · run `crumb mcp login {}`", server.id)
+    } else {
+        redacted_error(error)
+    };
+    McpDiagnostic {
+        server_id: server.id.clone(),
+        message,
+    }
+}
+
+/// How requests to one server are authorized.
+enum Bearer {
+    Static(SecretString),
+    OAuth(OAuthBearer),
+}
+
+impl Bearer {
+    fn token(&self) -> Result<SecretString> {
+        match self {
+            Self::Static(secret) => Ok(SecretString::new(secret.expose())),
+            Self::OAuth(oauth) => oauth.token(),
+        }
+    }
+}
+
+/// The server rejected the request's credentials.
+#[derive(Debug)]
+struct Unauthorized;
+
+impl fmt::Display for Unauthorized {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(SIGN_IN_REQUIRED)
+    }
+}
+
+impl std::error::Error for Unauthorized {}
+
 fn register_server(
     host: &mut ToolHost,
     server: &McpServer,
-    credential: Option<SecretString>,
+    bearer: Option<Bearer>,
     limits: StreamableHttpLimits,
 ) -> Result<()> {
     validate_component(&server.id, "server ID")?;
@@ -92,7 +136,7 @@ fn register_server(
         .url
         .as_deref()
         .context("external MCP HTTP URL is missing")?;
-    let client = Arc::new(StreamableHttpClient::connect(endpoint, credential, limits)?);
+    let client = Arc::new(StreamableHttpClient::connect(endpoint, bearer, limits)?);
     let tools = client.discover()?;
     let mut names = BTreeSet::new();
     for tool in &tools {
@@ -135,7 +179,7 @@ struct StreamableHttpClient {
     client: Client,
     runtime: Mutex<tokio::runtime::Runtime>,
     endpoint: String,
-    credential: Option<Arc<SecretString>>,
+    bearer: Option<Bearer>,
     session_id: Mutex<Option<String>>,
     request_lock: Mutex<()>,
     next_id: AtomicU64,
@@ -145,7 +189,7 @@ struct StreamableHttpClient {
 impl StreamableHttpClient {
     fn connect(
         endpoint: &str,
-        credential: Option<SecretString>,
+        bearer: Option<Bearer>,
         limits: StreamableHttpLimits,
     ) -> Result<Self> {
         if limits.max_response_bytes == 0 || limits.max_tools == 0 {
@@ -168,7 +212,7 @@ impl StreamableHttpClient {
             client,
             runtime: Mutex::new(runtime),
             endpoint: endpoint.to_owned(),
-            credential: credential.map(Arc::new),
+            bearer,
             session_id: Mutex::new(None),
             request_lock: Mutex::new(()),
             next_id: AtomicU64::new(1),
@@ -241,8 +285,15 @@ impl StreamableHttpClient {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let message = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
         let retry_safe = matches!(method, "initialize" | "tools/list");
+        // A rejected token is refreshed once; the server refused the request
+        // before acting on it, so sending it again is safe.
         let (response, session_id) =
-            self.send(&message, Some(id), timeout, cancellation, retry_safe)?;
+            match self.send(&message, Some(id), timeout, cancellation, retry_safe) {
+                Err(error) if error.is::<Unauthorized>() && self.refresh_bearer()? => {
+                    self.send(&message, Some(id), timeout, cancellation, retry_safe)?
+                }
+                result => result?,
+            };
         self.update_session(session_id)?;
         if response.get("error").is_some() {
             bail!("external MCP request failed");
@@ -292,32 +343,58 @@ impl StreamableHttpClient {
             .runtime
             .lock()
             .map_err(|_| anyhow!("external MCP HTTP runtime is unavailable"))?;
-        runtime
-            .block_on(async {
-                match tokio::time::timeout(
-                    timeout,
-                    perform_request(
-                        &self.client,
-                        &self.endpoint,
-                        self.credential.as_deref(),
-                        session_id.as_deref(),
-                        maximum,
-                        &request,
-                        cancellation,
-                    ),
-                )
-                .await
-                {
-                    Ok(result) => result,
-                    Err(_) => bail!("external MCP request timed out"),
-                }
-            })
-            .and_then(|result| {
-                if cancellation.is_cancelled() {
-                    bail!("external MCP request cancelled");
-                }
-                Ok(result)
-            })
+        let runtime: &tokio::runtime::Runtime = &runtime;
+        // Native turns call tools on a Tokio worker thread, where blocking on
+        // another runtime panics, so each request runs on its own thread.
+        thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    // OAuth refreshes block on HTTP, so they also stay off
+                    // the caller's runtime.
+                    let token = self.bearer.as_ref().map(Bearer::token).transpose()?;
+                    runtime.block_on(async {
+                        match tokio::time::timeout(
+                            timeout,
+                            perform_request(
+                                &self.client,
+                                &self.endpoint,
+                                token.as_ref(),
+                                session_id.as_deref(),
+                                maximum,
+                                &request,
+                                cancellation,
+                            ),
+                        )
+                        .await
+                        {
+                            Ok(result) => result,
+                            Err(_) => bail!("external MCP request timed out"),
+                        }
+                    })
+                })
+                .join()
+                .map_err(|_| anyhow!("external MCP HTTP request failed"))?
+        })
+        .and_then(|result| {
+            if cancellation.is_cancelled() {
+                bail!("external MCP request cancelled");
+            }
+            Ok(result)
+        })
+    }
+
+    /// Refreshes an OAuth sign-in; `false` when the credential is static.
+    fn refresh_bearer(&self) -> Result<bool> {
+        let Some(Bearer::OAuth(oauth)) = &self.bearer else {
+            return Ok(false);
+        };
+        thread::scope(|scope| {
+            scope
+                .spawn(|| oauth.refresh())
+                .join()
+                .map_err(|_| anyhow!("{SIGN_IN_REQUIRED}"))?
+        })?;
+        Ok(true)
     }
 
     fn update_session(&self, session_id: Option<String>) -> Result<()> {
@@ -389,6 +466,9 @@ async fn perform_request(
         Err(error) => return Err(sanitized_http_error(&error)),
     };
     let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(anyhow::Error::new(Unauthorized));
+    }
     if !status.is_success() {
         bail!("external MCP HTTP request failed with status {status}");
     }
@@ -595,9 +675,14 @@ mod tests {
                 arguments: Vec::new(),
                 url: Some(self.url.clone()),
                 credential: None,
+                oauth: None,
                 enabled: true,
             }
         }
+    }
+
+    fn no_sign_ins() -> Arc<dyn OAuthTokenStore> {
+        Arc::new(crate::oauth::MemoryTokenStore::default())
     }
 
     impl Drop for Fixture {
@@ -819,6 +904,7 @@ mod tests {
             &mut host,
             &[fixture.server()],
             StreamableHttpLimits::default(),
+            &no_sign_ins(),
             |_| unreachable!("fixture has no credential"),
         );
         assert_eq!(diagnostics, []);
@@ -856,6 +942,40 @@ mod tests {
     }
 
     #[test]
+    fn remote_calls_work_from_inside_an_async_runtime() {
+        let fixture = Fixture::start(false);
+        let mut host = ToolHost::default();
+        let diagnostics = register_streamable_http_servers(
+            &mut host,
+            &[fixture.server()],
+            StreamableHttpLimits::default(),
+            &no_sign_ins(),
+            |_| unreachable!("fixture has no credential"),
+        );
+        assert_eq!(diagnostics, []);
+        let approvals = ConfiguredApprovals::default()
+            .with_mcp_tools(["mcp__remote__echo".to_owned()].into_iter().collect());
+        // Native turns call tools on a Tokio worker thread.
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("turn runtime");
+        let output = runtime
+            .block_on(async {
+                host.call(
+                    "mcp__remote__echo",
+                    &json!({}),
+                    AgentMode::Auto,
+                    &approvals,
+                    &CancellationToken::default(),
+                )
+            })
+            .expect("remote call from inside a runtime");
+        assert_eq!(output.text, "called");
+    }
+
+    #[test]
     fn malformed_remote_servers_are_isolated() {
         let fixture = Fixture::start(true);
         let mut host = ToolHost::default();
@@ -863,6 +983,7 @@ mod tests {
             &mut host,
             &[fixture.server()],
             StreamableHttpLimits::default(),
+            &no_sign_ins(),
             |_| unreachable!("fixture has no credential"),
         );
         assert_eq!(diagnostics.len(), 1);
@@ -876,7 +997,7 @@ mod tests {
         let token = "synthetic-mcp-test-token";
         let client = StreamableHttpClient::connect(
             &fixture.url,
-            Some(SecretString::new(token)),
+            Some(Bearer::Static(SecretString::new(token))),
             StreamableHttpLimits::default(),
         )
         .expect("client initializes");
@@ -940,7 +1061,7 @@ mod tests {
             Fixture::start_with_redirect(("tools/call".to_owned(), destination.url.clone()));
         let client = StreamableHttpClient::connect(
             &configured.url,
-            Some(SecretString::new(token)),
+            Some(Bearer::Static(SecretString::new(token))),
             StreamableHttpLimits::default(),
         )
         .expect("client initializes");
@@ -994,6 +1115,7 @@ mod tests {
             &mut host,
             &[credential_server],
             StreamableHttpLimits::default(),
+            &no_sign_ins(),
             |_| bail!("credential super-secret-value is missing"),
         );
         assert_eq!(diagnostics.len(), 1);

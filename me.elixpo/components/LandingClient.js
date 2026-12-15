@@ -38,6 +38,14 @@ export default function LandingClient({ profiles }) {
             Find each member’s projects, research, talks, writing, experience, and
             verified ways to connect—all in one public portfolio registry.
           </p>
+          <div className="portfolio-actions registry-hero-actions">
+            <a className="portfolio-button portfolio-button-dark" href="/build">
+              Build your own portfolio <span aria-hidden="true">→</span>
+            </a>
+            <a className="portfolio-button portfolio-button-outline" href="https://github.com/elixpo/me.elixpo">
+              View on GitHub <span aria-hidden="true">↗</span>
+            </a>
+          </div>
         </div>
         <aside className="registry-overview" aria-label="Portfolio registry overview">
           <div className="registry-overview-count">

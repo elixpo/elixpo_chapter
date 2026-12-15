@@ -20,26 +20,12 @@
     "tagline": "FRONTEND",
     "taglineSuffix": "DEVELOPER",
     "description": "I build modern, scalable, and AI-powered web applications with a focus on performance, usability, and clean design.",
-    "highlights": [
-      "React & Next.js",
-      "AI + LLM Integration",
-      "Full Stack Projects",
-      "Open Source Contributor"
-    ],
-    "images": {
-      "portrait": "/assets/vivek/punchlineSection/vr-pic1.webp",
-      "landscape": "/assets/vivek/punchlineSection/hz-pic1.webp"
-    }
+    "highlights": ["React & Next.js", "AI + LLM Integration", "Full Stack Projects", "Open Source Contributor"]
   },
   "websiteSection": {
     "designedBy": "This portfolio showcases my projects, technical skills, and experience in frontend development and AI integration.",
     "futurePlans": "I aim to deepen my expertise in system design, scalable architectures, and AI-powered applications.",
-    "codeStory": "My journey in tech started with curiosity about how things work. Over time, it evolved into building real-world applications, contributing to communities, and exploring cutting-edge AI technologies.",
-    "images": {
-      "owl": "/assets/vivek/websiteSection/hz-owl1.webp",
-      "humanThink": "/assets/vivek/websiteSection/human-think1.webp",
-      "seal": "/assets/vivek/websiteSection/sq-seal1.webp"
-    }
+    "codeStory": "My journey in tech started with curiosity about how things work. Over time, it evolved into building real-world applications, contributing to communities, and exploring cutting-edge AI technologies."
   },
   "techSection": {
     "heading": "TECH STACK",
@@ -63,11 +49,6 @@
       { "label": "Talks", "caption": "Speaking & sessions", "href": "talks" },
       { "label": "Writing", "caption": "Notes & blog posts", "href": "blogs" },
       { "label": "Papers", "caption": "Research & publications", "href": "publications" }
-    ],
-    "images": {
-      "wand": "/assets/vivek/techTracks/wand-1.webp",
-      "landscape": "/assets/vivek/techTracks/hz-image1.webp",
-      "banner": "/assets/vivek/hrz-image1.webp"
-    }
+    ]
   }
 }

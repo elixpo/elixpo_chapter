@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, CheckCircle2, MessageCircle } from "lucide-re
 import { DISCUSSIONS_CONFIG, getFeaturedDiscussions, getLatestDiscussions } from "@/lib/discussions";
 import { createPageMetadata, serializeJsonLd } from "@/lib/seo";
 import { Sparks } from "@/components/Sparks";
+import organization from "../../../content/organization.json";
 
 export const metadata = createPageMetadata({
   title: "Elixpo community and public discussions",
@@ -27,7 +28,7 @@ export default async function CommunityPage() {
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
     <header className="community-hero"><Sparks chips={["say hi 👋", "be kind ♥", "discuss ↗"]} />
       <div><p className="eyebrow">Community / public work</p><h1>The commons is made of <em>visible decisions.</em></h1><p>Elixpo community life happens around active work: discussions that frame it, reviews that strengthen it, releases that credit it, and records that keep it discoverable.</p></div>
-      <aside><span>CANONICAL FORUM</span><strong>GitHub Discussions</strong><p>Conversation remains on GitHub. Elixpo.com presents a cached public index and never exposes an organization token to the browser.</p><a href={DISCUSSIONS_CONFIG.organizationUrl} target="_blank" rel="noreferrer">Open the forum <ArrowUpRight size={14}/></a></aside>
+      <aside><span>CANONICAL FORUM</span><strong>GitHub Discussions</strong><p>Conversation remains on GitHub. Elixpo.com presents a cached public index and never exposes an organization token to the browser.</p><a href={DISCUSSIONS_CONFIG.organizationUrl} target="_blank" rel="noreferrer">Open the forum <ArrowUpRight size={14}/></a><p>For quick help, there is also the <a href={organization.urls.discord.url} target="_blank" rel="noreferrer">Elixpo Discord</a>, with a channel for each project.</p></aside>
     </header>
 
     <section className="community-routes section-wrap">

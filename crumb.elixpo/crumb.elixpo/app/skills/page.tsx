@@ -4,7 +4,7 @@ import { CommandLine } from '@/app/components/CopyButton'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
 import { SkillIcon } from '@/app/components/SkillIcon'
-import { NextChapter, PlainWords } from '@/app/components/Story'
+import { NextChapter } from '@/app/components/Story'
 import { marketplacePackages } from '@/lib/marketplace'
 import { pageMetadata } from '@/lib/seo'
 
@@ -46,9 +46,9 @@ export default function SkillsPage() {
     </ChapterHero>
 
     <div className="container story-body">
-      <PlainWords>
+      <div className="page-intro">
         <p>Think of a skill as a <strong>recipe</strong>. Without one, the agent cooks with good general sense. With one, it follows the steps you trust, like &ldquo;always run the tests before saying it&apos;s done&rdquo;. Skills are plain text, so anyone can read exactly what one tells the agent to do.</p>
-      </PlainWords>
+      </div>
 
       <section className="story-section">
         <h2 className="story-heading">Add a skill in three steps</h2>

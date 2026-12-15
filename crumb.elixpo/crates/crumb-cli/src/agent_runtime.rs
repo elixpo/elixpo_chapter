@@ -1976,6 +1976,24 @@ impl AgentRuntime {
         let config = &application.config;
         config.validate()?;
         let mut tools = self.turn_tool_host(&workspace, config, interaction.questions)?;
+        let mut on_activity = on_activity;
+        // Other Harnesses reach these servers through `crumb mcp serve`.
+        if matches!(config.harness, Some(HarnessConfig::Native))
+            && config.mcp_servers.iter().any(|server| server.enabled)
+        {
+            on_activity(HarnessActivity::Progress {
+                label: "Connecting MCP servers".to_owned(),
+            })?;
+            for diagnostic in crate::register_external_mcp_servers(&mut tools, &workspace, config)?
+            {
+                on_activity(HarnessActivity::Progress {
+                    label: format!(
+                        "MCP {} unavailable · {}",
+                        diagnostic.server_id, diagnostic.message
+                    ),
+                })?;
+            }
+        }
         let approvals = turn_approvals(config, interaction.interactive, &workspace);
         self.ensure_session(&workspace, config.mode)?;
         let background = self.background_jobs(&workspace, config)?;
@@ -2029,7 +2047,6 @@ impl AgentRuntime {
         };
         let cancellation_slot = Arc::clone(&self.active_cancellation);
         let _active = ActiveCancellation::new(&cancellation_slot, cancellation.clone())?;
-        let mut on_activity = on_activity;
         let result = self.dispatch_harness_turn(
             PreparedTurn {
                 config,
@@ -2395,6 +2412,7 @@ impl AgentRuntime {
             workspace,
             mcp_command: &crumb_program,
             session_id,
+            provider: &route.provider,
             model: &route.model,
             reasoning_effort: effort,
             mode: crate::permission_mode::external_mode(config.mode),

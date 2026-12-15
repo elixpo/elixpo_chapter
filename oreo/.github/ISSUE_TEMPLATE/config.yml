@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Quick help (Elixpo Discord)
+    url: https://discord.gg/j22vEqEy4b
+    about: Chat with maintainers and contributors. Bugs and decisions still go in issues and Discussions.
   - name: Questions and ideas (Discussions)
     url: https://github.com/orgs/elixpo/discussions
     about: Ask a question or talk an idea through before opening an issue.

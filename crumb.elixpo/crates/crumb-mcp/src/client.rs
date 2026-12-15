@@ -439,6 +439,7 @@ fn read_frame(reader: &mut dyn BufRead, maximum: usize) -> Result<Option<Vec<u8>
 pub(crate) fn redacted_error(error: &anyhow::Error) -> String {
     let text = error.to_string();
     for allowed in [
+        "sign-in required",
         "unavailable",
         "timed out",
         "cancelled",
@@ -524,6 +525,7 @@ mod tests {
             arguments: vec![script.to_string_lossy().into_owned()],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         }
     }
@@ -563,6 +565,7 @@ mod tests {
             ],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         }
     }
@@ -658,6 +661,7 @@ mod tests {
             arguments: vec![script.to_string_lossy().into_owned()],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         };
         let mut host = ToolHost::default();
@@ -724,6 +728,7 @@ mod tests {
             arguments: vec![malformed_script.to_string_lossy().into_owned()],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         };
         let diagnostics = register_stdio_servers(
@@ -745,6 +750,7 @@ mod tests {
             arguments: vec![hanging_script.to_string_lossy().into_owned()],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         };
         let diagnostics = register_stdio_servers(
@@ -791,6 +797,7 @@ mod tests {
             arguments: vec![script.to_string_lossy().into_owned()],
             url: None,
             credential: None,
+            oauth: None,
             enabled: true,
         };
         let client = StdioMcpClient::start(&server, &workspace, StdioMcpLimits::default())

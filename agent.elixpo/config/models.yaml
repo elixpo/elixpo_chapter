@@ -2,9 +2,10 @@
 # model. Swap models here without touching squad code. Names validated against
 # docs/model.txt (Pollinations /v1/models). Legacy role history is archived under docs/archive/.
 #
-# DEFAULTS ARE FREE-TIER (no paid_only models) so the system runs without pollen
-# balance. The stronger paid model for each role is noted inline — swap it in for
-# production quality once the account is funded.
+# Every model here must be free-tier (paid_only: false at
+# https://gen.pollinations.ai/text/models): paid-only models draw on paid pollen
+# and return 402 once it runs out. Use canonical names, not aliases: an alias can
+# be repointed to a paid model (nova and nova-fast were, in December 2026).
 
 base_url: https://gen.pollinations.ai/v1
 
@@ -13,19 +14,16 @@ defaults:
 
 roles:
   # cheap classification
-  classify:      { model: nova-fast }
+  classify:      { model: openai/gpt-5.4-nano }
 
   # project-management classification
-  triage:        { model: nova-fast }                  # cheapest explicitly priced tool-capable model
-
-  # merged-change summaries
-  summarize:     { model: nova }                       # free, 1M ctx; paid: gemini-flash-lite-3.1
+  triage:        { model: openai/gpt-5.4-nano }        # cheap, free-tier, reliable forced tool calls
 
   # exact mentions and COMMENT-only reviews
-  repository_agent: { model: nova-fast }               # bounded issue/PR response and routing
+  repository_agent: { model: openai/gpt-5.4-nano }  # free-tier, 400k ctx; not a reasoning model, so forced tool calls fit in max_tokens  # free-tier, 1M ctx; mention answers and reviews
 
-  # GitHub Discussions — lowest-priced general text model in the registry
-  discussions:   { model: nova-fast }
+  # GitHub Discussions
+  discussions:   { model: openai/gpt-5.4-nano }
 
   # safety gate before any public post — costs ~nothing
   safety:        { model: qwen-safety, tools: false }

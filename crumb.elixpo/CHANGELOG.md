@@ -3,6 +3,17 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.7.2 - 2026-12-14
+
+### Security
+
+- Under `sensitive-only`, the default approval mode, tools from remote (HTTP)
+  MCP servers now ask before each call unless granted with `/plugins allow`.
+  They ran without asking before, so with `/connectors on` the agent could
+  send mail or post messages without approval. This matches what the MCP
+  guide already said. Crumb's own network tools, such as `web_search`, still
+  run on their own.
+
 ## 1.7.1 - 2026-12-13
 
 ### Pollinations

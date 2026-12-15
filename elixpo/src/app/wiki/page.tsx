@@ -64,7 +64,7 @@ export default function WikiPage() {
     foundingDate: "2023",
     founder: founders.map((person) => ({ "@type": "Person", name: person.name, url: person.github })),
     email: organization.urls.contact.url.replace("mailto:", ""),
-    sameAs: [organization.urls.github.url],
+    sameAs: [organization.urls.github.url, organization.urls.discord.url],
   };
 
   return <main className="page-shell wiki-page">

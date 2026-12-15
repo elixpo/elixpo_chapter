@@ -77,7 +77,14 @@ class LLMClient:
                 if resp.status_code in _RETRY_STATUS and attempt < _MAX_RETRIES - 1:
                     await asyncio.sleep(2**attempt)
                     continue
-                resp.raise_for_status()
+                if resp.is_error:
+                    # Keep Pollinations' error body (e.g. output_token_limit_exceeded); the bare
+                    # status line hides why a request was rejected.
+                    raise httpx.HTTPStatusError(
+                        f"Pollinations returned {resp.status_code}: {resp.text[:300]}",
+                        request=resp.request,
+                        response=resp,
+                    )
                 return ChatCompletionResponse(**resp.json())
             except (httpx.TransportError, httpx.TimeoutException):
                 if attempt < _MAX_RETRIES - 1:

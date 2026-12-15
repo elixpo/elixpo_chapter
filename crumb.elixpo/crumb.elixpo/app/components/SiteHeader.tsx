@@ -11,6 +11,7 @@ export const NAV_LINKS = [
   { href: '/features', label: 'Features' },
   { href: '/skills', label: 'Skills' },
   { href: '/plugins', label: 'Plugins' },
+  { href: '/connect', label: 'Connect' },
   { href: '/docs', label: 'Docs' },
 ] as const
 
@@ -58,7 +59,7 @@ export async function SiteHeader() {
         {user
           ? <AccountMenu name={user.displayName} email={user.email} avatarUrl={`${accountsOrigin}/api/avatar/${encodeURIComponent(user.id)}`} accountsOrigin={accountsOrigin} />
           : <Link className="button button-small button-secondary" href="/login">Sign in</Link>}
-        <MobileNav links={[...NAV_LINKS, { href: '/connect', label: pollinations ? 'Connect · Pollinations connected' : 'Connect' }, ...MORE_LINKS.filter(link => !('external' in link))]} signedIn={Boolean(user)} />
+        <MobileNav links={[...NAV_LINKS.filter(link => link.href !== '/connect'), { href: '/connect', label: pollinations ? 'Connect · Pollinations connected' : 'Connect' }, ...MORE_LINKS.filter(link => !('external' in link))]} signedIn={Boolean(user)} />
       </div>
     </div>
   </header>

@@ -25,21 +25,12 @@
       "AI Engineering & LLM APIs",
       "AI Intern @ FlyRank AI",
       "Open Source Contributor @ Elixpo & Upblit"
-    ],
-    "images": {
-      "portrait": "/assets/krishnendu/krishnendu-avatar.jpg",
-      "landscape": "/assets/krishnendu/hrz-image1.webp"
-    }
+    ]
   },
   "websiteSection": {
     "designedBy": "Built as part of the Elixpo Portfolios platform — connecting verified contributions, open projects, and personal engineering across the community.",
     "futurePlans": "Deepening work in AI engineering, developer tooling, and scalable full-stack web architectures. Continuing active open-source contributions across community ecosystems.",
-    "codeStory": "My engineering philosophy is simple: Build things that work. Understand the systems beneath the abstractions. Keep learning in public. From building real-time communication systems in Whisper to architecting codebase intelligence in StackAtlas and developer utilities in DevMate, I focus on turning complex challenges into clear, reliable systems.",
-    "images": {
-      "owl": "/assets/krishnendu/websiteSection/hz-owl1.webp",
-      "humanThink": "/assets/krishnendu/websiteSection/human-think1.webp",
-      "seal": "/assets/krishnendu/websiteSection/sq-seal1.webp"
-    }
+    "codeStory": "My engineering philosophy is simple: Build things that work. Understand the systems beneath the abstractions. Keep learning in public. From building real-time communication systems in Whisper to architecting codebase intelligence in StackAtlas and developer utilities in DevMate, I focus on turning complex challenges into clear, reliable systems."
   },
   "techSection": {
     "heading": "TECH STACK",
@@ -60,11 +51,6 @@
       { "label": "Projects", "caption": "Repositories & builds", "href": "projects" },
       { "label": "About", "caption": "Background & direction", "href": "about" },
       { "label": "Connect", "caption": "Direct channels", "href": "connect" }
-    ],
-    "images": {
-      "wand": "/assets/krishnendu/techTracks/wand-1.webp",
-      "landscape": "/assets/krishnendu/techTracks/karan-sepia.png",
-      "banner": "/assets/krishnendu/hrz-image1.webp"
-    }
+    ]
   }
 }

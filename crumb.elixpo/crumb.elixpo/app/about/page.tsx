@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ChapterHero } from '@/app/components/ChapterHero'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
-import { Illustration, PlainWords, type IllustrationKind } from '@/app/components/Story'
+import { Illustration, type IllustrationKind } from '@/app/components/Story'
 import { pageMetadata } from '@/lib/seo'
 
 const REPO = 'https://github.com/elixpo/crumb.elixpo'
@@ -44,9 +44,9 @@ export default function AboutPage() {
     </ChapterHero>
 
     <div className="container story-body">
-      <PlainWords title="Crumb in one paragraph">
+      <div className="page-intro">
         <p>Crumb is a terminal, the text window where you give your computer instructions, with an assistant built in. Type commands and they run as always. Ask a question in plain English and the assistant reads your files, does the steps and checks its work, asking you first before anything risky. It is free, open source and made by Elixpo.</p>
-      </PlainWords>
+      </div>
 
       <section className="story-section">
         <h2 className="story-heading">The problem</h2>
