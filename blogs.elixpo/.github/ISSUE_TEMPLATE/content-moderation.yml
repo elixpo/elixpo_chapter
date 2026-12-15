@@ -1,0 +1,48 @@
+name: Content moderation flag
+description: Flag a published post for maintainer review. The content-moderation workflow files these automatically.
+title: "[Flag][severity] Post title"
+labels: [MODERATION]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Maintainers resolve a flag with a label: **`takedown`** deletes the post and emails the author, **`dismiss`** clears the flag and restores a hidden post.
+        Readers can also use **Report** on the post itself.
+  - type: input
+    id: url
+    attributes:
+      label: Blog
+      description: Link to the post.
+      placeholder: https://blogs.elixpo.com/username/post-slug
+    validations:
+      required: true
+  - type: input
+    id: blog_id
+    attributes:
+      label: Blog ID
+      description: The short id (the takedown and dismiss actions need it). It is the last part of the post's share link.
+      placeholder: nmgmi6sp
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - medium (sensitive or borderline)
+        - high (mature or high-risk)
+        - critical (must not stay published)
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: What is wrong, with quotes or screenshots.
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: Action taken
+      description: Anything already done (hidden, author contacted, nothing yet).
