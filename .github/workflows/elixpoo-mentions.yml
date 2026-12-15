@@ -16,12 +16,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   respond:
+    # Skip elixpoo's own posts: they are made with a personal token, so they
+    # start this workflow again and it would answer itself in a loop.
+    if: >-
+      ${{ !contains(github.event.comment.body || github.event.review.body ||
+      github.event.pull_request.body || github.event.issue.body, '<!-- elixpoo:') }}
     permissions:
       contents: read
       issues: write
       pull-requests: write
     uses: elixpo/agent.elixpo/.github/workflows/elixpoo-mention-reusable.yml@v2
     secrets:
-      github_token: ${{ secrets.ELIXPOO_GITHUB_AGENTIC_TOKEN }}
+      agentic_token: ${{ secrets.ELIXPOO_GITHUB_AGENTIC_TOKEN }}
       pollinations_key: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
       project_token: ${{ secrets.ELIXPOO_GITHUB_PROJECT_TOKEN }}
