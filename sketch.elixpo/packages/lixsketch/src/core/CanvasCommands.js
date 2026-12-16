@@ -53,20 +53,28 @@ function captureState(w, shape) {
 }
 
 /**
- * Move the selection by (dx, dy) as one undoable step. Children of a
- * selected frame are skipped because the frame moves them.
- * Returns the number of shapes moved.
+ * Filter selected targets to shapes that can move independently, skipping
+ * children whose parent frame is also selected (moving the frame moves them).
  */
-export function nudgeSelection(dx, dy, win) {
-    const w = getWin(win);
+function getMovableTargets(w) {
     const targets = getSelectionTargets(w).filter((shape) => typeof shape.move === 'function');
-    if (!targets.length || (!dx && !dy)) return 0;
+    if (!targets.length) return [];
     const selectedSet = new Set(targets);
-    const movable = targets.filter((shape) => !(shape.parentFrame && selectedSet.has(shape.parentFrame)));
+    return targets.filter((shape) => !(shape.parentFrame && selectedSet.has(shape.parentFrame)));
+}
 
-    const before = new Map(movable.map((shape) => [shape, captureState(w, shape)]));
+/**
+ * Apply per-shape `{ shape, dx, dy }` translations as one undoable batch.
+ * Skips zero-delta entries so already-aligned shapes leave history clean.
+ */
+function applyMoves(moves, batchLabel, win) {
+    const w = getWin(win);
+    const nonZero = moves.filter(({ dx, dy }) => dx !== 0 || dy !== 0);
+    if (!nonZero.length) return 0;
+
+    const before = new Map(nonZero.map(({ shape }) => [shape, captureState(w, shape)]));
     const batch = typeof w.beginUndoBatch === 'function' ? w.beginUndoBatch() : null;
-    for (const shape of movable) {
+    for (const { shape, dx, dy } of nonZero) {
         shape.move(dx, dy);
         if (typeof shape.finalizeMove === 'function') shape.finalizeMove();
         if (typeof shape.updateAttachedArrows === 'function') shape.updateAttachedArrows();
@@ -74,11 +82,217 @@ export function nudgeSelection(dx, dy, win) {
             w.pushTransformAction(shape, before.get(shape), captureState(w, shape));
         }
     }
-    if (batch !== null && typeof w.endUndoBatch === 'function') w.endUndoBatch(batch, 'nudge');
+    if (batch !== null && typeof w.endUndoBatch === 'function') w.endUndoBatch(batch, batchLabel);
 
     const ms = w.multiSelection;
     if (ms?.selectedShapes?.size > 0 && typeof ms.updateControls === 'function') ms.updateControls();
-    return movable.length;
+    return nonZero.length;
+}
+
+/**
+ * Move the selection by (dx, dy) as one undoable step. Children of a
+ * selected frame are skipped because the frame moves them.
+ * Returns the number of shapes moved.
+ */
+export function nudgeSelection(dx, dy, win) {
+    const w = getWin(win);
+    if (!dx && !dy) return 0;
+    const movable = getMovableTargets(w);
+    if (!movable.length) return 0;
+    return applyMoves(movable.map((shape) => ({ shape, dx, dy })), 'nudge', w);
+}
+
+// ── Align & distribute ──────────────────────────────────────────────
+
+export const ALIGN_MODES = ['left', 'center', 'right', 'top', 'middle', 'bottom'];
+export const DISTRIBUTE_AXES = ['horizontal', 'vertical'];
+
+function isValidBounds(b) {
+    return Boolean(
+        b &&
+        Number.isFinite(b.x) &&
+        Number.isFinite(b.y) &&
+        Number.isFinite(b.width) &&
+        Number.isFinite(b.height)
+    );
+}
+
+/** Resolve world-space bounds for any shape, falling back to geometry fields when headless. */
+export function getCommandShapeBounds(shape, win) {
+    if (!shape) return null;
+    const w = getWin(win);
+    if (typeof w.multiSelection?.getShapeBounds === 'function') {
+        try {
+            const b = w.multiSelection.getShapeBounds(shape);
+            if (isValidBounds(b)) return { x: b.x, y: b.y, width: b.width, height: b.height };
+        } catch {}
+    }
+
+    if (shape.shapeName === 'circle' && Number.isFinite(shape.x) && Number.isFinite(shape.y) &&
+        Number.isFinite(shape.rx) && Number.isFinite(shape.ry)) {
+        return {
+            x: shape.x - shape.rx,
+            y: shape.y - shape.ry,
+            width: shape.rx * 2,
+            height: shape.ry * 2,
+        };
+    }
+
+    if ((shape.shapeName === 'line' || shape.shapeName === 'arrow') &&
+        shape.startPoint && shape.endPoint &&
+        Number.isFinite(shape.startPoint.x) && Number.isFinite(shape.startPoint.y) &&
+        Number.isFinite(shape.endPoint.x) && Number.isFinite(shape.endPoint.y)) {
+        const minX = Math.min(shape.startPoint.x, shape.endPoint.x);
+        const minY = Math.min(shape.startPoint.y, shape.endPoint.y);
+        return {
+            x: minX,
+            y: minY,
+            width: Math.abs(shape.endPoint.x - shape.startPoint.x),
+            height: Math.abs(shape.endPoint.y - shape.startPoint.y),
+        };
+    }
+
+    if (Number.isFinite(shape.x) && Number.isFinite(shape.y)) {
+        const width = Number.isFinite(shape.width) ? shape.width : 0;
+        const height = Number.isFinite(shape.height) ? shape.height : 0;
+        return { x: shape.x, y: shape.y, width, height };
+    }
+    return null;
+}
+
+function unionUnitBounds(items) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const { bounds } of items) {
+        minX = Math.min(minX, bounds.x);
+        minY = Math.min(minY, bounds.y);
+        maxX = Math.max(maxX, bounds.x + bounds.width);
+        maxY = Math.max(maxY, bounds.y + bounds.height);
+    }
+    return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * Group shapes by `groupId` only when the selection spans multiple groups or
+ * a mix of grouped and ungrouped shapes. If every selected shape shares one
+ * `groupId`, align/distribute the individual shapes within that group.
+ */
+function partitionAlignmentUnits(items) {
+    const byGroup = new Map();
+    const ungrouped = [];
+    for (const item of items) {
+        const gid = item.shape.groupId;
+        if (gid) {
+            if (!byGroup.has(gid)) byGroup.set(gid, []);
+            byGroup.get(gid).push(item);
+        } else {
+            ungrouped.push(item);
+        }
+    }
+    const unitCount = byGroup.size + ungrouped.length;
+    if (byGroup.size > 0 && unitCount >= 2) {
+        const units = [];
+        const emittedGroups = new Set();
+        for (const item of items) {
+            const gid = item.shape.groupId;
+            if (gid) {
+                if (emittedGroups.has(gid)) continue;
+                emittedGroups.add(gid);
+                const members = byGroup.get(gid);
+                units.push({ shapes: members.map((m) => m.shape), bounds: unionUnitBounds(members) });
+            } else {
+                units.push({ shapes: [item.shape], bounds: item.bounds });
+            }
+        }
+        return units;
+    }
+    return items.map((item) => ({ shapes: [item.shape], bounds: item.bounds }));
+}
+
+function getAlignmentUnits(win) {
+    const w = getWin(win);
+    const items = [];
+    for (const shape of getMovableTargets(w)) {
+        const bounds = getCommandShapeBounds(shape, w);
+        if (bounds) items.push({ shape, bounds });
+    }
+    return partitionAlignmentUnits(items);
+}
+
+/**
+ * Align 2+ selected shapes (or groups) to a collective edge or center.
+ * Mode: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'.
+ * Returns the number of shapes moved.
+ */
+export function alignSelection(mode, win) {
+    if (!ALIGN_MODES.includes(mode)) return 0;
+    const w = getWin(win);
+    const units = getAlignmentUnits(w);
+    if (units.length < 2) return 0;
+
+    const minX = Math.min(...units.map((u) => u.bounds.x));
+    const maxX = Math.max(...units.map((u) => u.bounds.x + u.bounds.width));
+    const minY = Math.min(...units.map((u) => u.bounds.y));
+    const maxY = Math.max(...units.map((u) => u.bounds.y + u.bounds.height));
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    const moves = [];
+    for (const unit of units) {
+        const b = unit.bounds;
+        let dx = 0;
+        let dy = 0;
+        if (mode === 'left') dx = minX - b.x;
+        else if (mode === 'center') dx = centerX - (b.x + b.width / 2);
+        else if (mode === 'right') dx = maxX - (b.x + b.width);
+        else if (mode === 'top') dy = minY - b.y;
+        else if (mode === 'middle') dy = centerY - (b.y + b.height / 2);
+        else if (mode === 'bottom') dy = maxY - (b.y + b.height);
+
+        for (const shape of unit.shapes) moves.push({ shape, dx, dy });
+    }
+    return applyMoves(moves, `align-${mode}`, w);
+}
+
+/**
+ * Evenly distribute 3+ selected shapes (or groups) along 'horizontal' or 'vertical'
+ * while keeping the outermost shapes anchored.
+ * Returns the number of shapes moved.
+ */
+export function distributeSelection(axis, win) {
+    const normalizedAxis = axis === 'x' ? 'horizontal' : axis === 'y' ? 'vertical' : axis;
+    if (!DISTRIBUTE_AXES.includes(normalizedAxis)) return 0;
+    const w = getWin(win);
+    const units = getAlignmentUnits(w);
+    if (units.length < 3) return 0;
+
+    const isHorizontal = normalizedAxis === 'horizontal';
+    const entries = units.map((unit) => {
+        const start = isHorizontal ? unit.bounds.x : unit.bounds.y;
+        const size = isHorizontal ? unit.bounds.width : unit.bounds.height;
+        return { unit, start, size, end: start + size, center: start + size / 2 };
+    });
+    entries.sort((a, b) => (a.start - b.start) || (a.center - b.center));
+
+    const first = entries[0];
+    const last = entries[entries.length - 1];
+    const totalSpan = last.end - first.start;
+    const sumSizes = entries.reduce((acc, entry) => acc + entry.size, 0);
+    const gap = (totalSpan - sumSizes) / (entries.length - 1);
+
+    const moves = [];
+    let cursor = first.start + first.size + gap;
+    for (let i = 1; i < entries.length - 1; i++) {
+        const entry = entries[i];
+        const delta = cursor - entry.start;
+        const dx = isHorizontal ? delta : 0;
+        const dy = isHorizontal ? 0 : delta;
+        for (const shape of entry.unit.shapes) moves.push({ shape, dx, dy });
+        cursor += entry.size + gap;
+    }
+    return applyMoves(moves, `distribute-${normalizedAxis}`, w);
 }
 
 // ── Layer order ─────────────────────────────────────────────────────
@@ -362,6 +576,8 @@ export function initCanvasCommands() {
     window.__canvasCommands = {
         getSelectionTargets: () => getSelectionTargets(window),
         nudgeSelection: (dx, dy) => nudgeSelection(dx, dy, window),
+        alignSelection: (mode) => alignSelection(mode, window),
+        distributeSelection: (axis) => distributeSelection(axis, window),
         applyLayerAction: (action) => applyLayerAction(action, window),
         copyStyles: () => copyStyles(window),
         pasteStyles: () => pasteStyles(window),

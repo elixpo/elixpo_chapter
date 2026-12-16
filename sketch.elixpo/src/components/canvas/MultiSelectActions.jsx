@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { showToast } from '@/utils/toast'
 import { OpacityControl } from '@/components/sidebars/AppearanceControls'
+import AlignDistributeGroup from './AlignDistributeGroup'
 
 export default function MultiSelectActions() {
   const [count, setCount] = useState(0)
@@ -85,6 +86,8 @@ export default function MultiSelectActions() {
         <div className="w-px h-4 bg-border-light" />
         {/* Applies to every selected shape as one undo step. */}
         <OpacityControl />
+        <div className="w-px h-4 bg-border-light" />
+        <AlignDistributeGroup canDistribute={count >= 3} />
         <div className="w-px h-4 bg-border-light" />
 
         {/* Frame is only useful when shapes aren't already grouped — a

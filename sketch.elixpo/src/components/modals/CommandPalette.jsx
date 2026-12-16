@@ -35,6 +35,14 @@ const CANVAS_COMMANDS = [
   { label: 'Toggle grid', icon: 'bx-grid-alt', section: 'Editor', shortcut: "Ctrl+'", action: 'toggleGrid' },
   { label: 'Toggle rulers', icon: 'bx-ruler', section: 'Editor', shortcut: 'Shift+R', action: 'toggleRulers' },
   { label: 'Select all', icon: 'bx-select-multiple', section: 'Editor', shortcut: 'Ctrl+A', action: 'selectAll' },
+  { label: 'Align left', icon: 'bx-align-left', section: 'Selection', action: 'align:left' },
+  { label: 'Align center horizontally', icon: 'bx-align-middle', section: 'Selection', action: 'align:center' },
+  { label: 'Align right', icon: 'bx-align-right', section: 'Selection', action: 'align:right' },
+  { label: 'Align top', icon: 'bx-vertical-top', section: 'Selection', action: 'align:top' },
+  { label: 'Align middle vertically', icon: 'bx-vertical-center', section: 'Selection', action: 'align:middle' },
+  { label: 'Align bottom', icon: 'bx-vertical-bottom', section: 'Selection', action: 'align:bottom' },
+  { label: 'Distribute horizontally', icon: 'bx-horizontal-center', section: 'Selection', action: 'distribute:horizontal' },
+  { label: 'Distribute vertically', icon: 'bx-vertical-center', section: 'Selection', action: 'distribute:vertical' },
   { label: 'Reset canvas', icon: 'bx-trash', section: 'Editor', shortcut: 'Ctrl+Delete', action: 'resetCanvas' },
   { label: 'Canvas background', icon: 'bx-palette', section: 'Editor', action: 'openMenu' },
 
@@ -194,6 +202,15 @@ export default function CommandPalette() {
     if (action.startsWith('tool:')) {
       const tool = TOOL_ACTION_MAP[action]
       if (tool) useSketchStore.getState().setActiveTool(tool)
+      return
+    }
+
+    if (action.startsWith('align:')) {
+      window.__canvasCommands?.alignSelection?.(action.slice(6))
+      return
+    }
+    if (action.startsWith('distribute:')) {
+      window.__canvasCommands?.distributeSelection?.(action.slice(11))
       return
     }
 

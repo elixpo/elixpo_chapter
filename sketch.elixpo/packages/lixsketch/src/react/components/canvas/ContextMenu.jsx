@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import useSketchStore from '../../store/useSketchStore'
 import useUIStore from '../../store/useUIStore'
 import { showToast } from '../../utils/toast'
+import AlignDistributeGroup from './AlignDistributeGroup'
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -446,6 +447,16 @@ export default function ContextMenu() {
           <Separator />
           <MenuItem label="Flip horizontal" onClick={() => handleFlip('h')} />
           <MenuItem label="Flip vertical" onClick={() => handleFlip('v')} />
+
+          {selectionShapes.length >= 2 && (
+            <>
+              <Separator />
+              <div className="px-3 py-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-text-dim">Align</span>
+                <AlignDistributeGroup canDistribute={selectionShapes.length >= 3} onAction={close} compact />
+              </div>
+            </>
+          )}
 
           <Separator />
           <MenuItem label="Duplicate" shortcut="Ctrl+D" onClick={handleDuplicate} />

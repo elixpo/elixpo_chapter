@@ -473,3 +473,110 @@ describe('line arrowhead undo', () => {
     expect(line.endArrowhead).toBe('arrow')
   })
 })
+
+describe('undo/redo keyboard shortcuts', () => {
+  const keydown = document.addEventListener.mock.calls.find(([type]) => type === 'keydown')?.[1]
+
+  function event(overrides = {}) {
+    return {
+      key: 'z',
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      target: { tagName: 'DIV', isContentEditable: false },
+      preventDefault: vi.fn(),
+      ...overrides,
+    }
+  }
+
+  beforeEach(() => {
+    clearUndoHistory()
+    shapes.length = 0
+    currentShape = null
+    window.multiSelection = null
+  })
+
+  function createdShape() {
+    const shape = rectangle('shortcut-shape', 10, 20)
+    shapes.push(shape)
+    pushCreateAction(shape)
+    return shape
+  }
+
+  it('undoes the canvas on Ctrl+Z', () => {
+    createdShape()
+    const e = event()
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+
+  it('leaves Ctrl+Z to native text undo inside a textarea', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'TEXTAREA', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
+  it('undoes the canvas on Ctrl+Z from a range input', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type: 'range', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+
+  it.each(['checkbox', 'color'])('undoes the canvas on Ctrl+Z from an %s input', (type) => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type, isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+
+  it('leaves Ctrl+Z to native text undo inside a text input', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'INPUT', type: 'text', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
+  it('leaves Ctrl+Z to native text undo inside a contenteditable', () => {
+    createdShape()
+    const e = event({ target: { tagName: 'DIV', isContentEditable: true } })
+    keydown(e)
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
+  it('redoes on Ctrl+Shift+Z even though the key is uppercase', () => {
+    createdShape()
+    keydown(event())
+    expect(shapes).toHaveLength(0)
+    const e = event({ key: 'Z', shiftKey: true })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
+  it('still redoes on Ctrl+Y', () => {
+    createdShape()
+    keydown(event())
+    const e = event({ key: 'y' })
+    keydown(e)
+    expect(e.preventDefault).toHaveBeenCalled()
+    expect(shapes).toHaveLength(1)
+  })
+
+  it('does not hijack Ctrl+Shift+Z inside a text field', () => {
+    createdShape()
+    keydown(event())
+    const e = event({ key: 'Z', shiftKey: true, target: { tagName: 'TEXTAREA', isContentEditable: false } })
+    keydown(e)
+    expect(e.preventDefault).not.toHaveBeenCalled()
+    expect(shapes).toHaveLength(0)
+  })
+})

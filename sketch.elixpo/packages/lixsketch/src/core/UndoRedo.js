@@ -2,6 +2,7 @@
 // Undo/Redo system - copied from undoAndRedo.js
 import { appearanceEquals, applyAppearance, captureAppearance, initNewShapeAppearance } from './ShapeAppearance.js';
 import { normalizeArrowhead, readArrowheads } from './ArrowHeads.js';
+import { isTypingTarget } from '../EngineShortcuts.js';
 
 // Stacks for undo/redo
 const undoStack = [];
@@ -1797,11 +1798,21 @@ export function redo() {
 
 // Optional: Keyboard shortcuts
 document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+    // Text fields keep their own undo stack: Ctrl/Cmd+Z there must edit the
+    // text, not the canvas. Same guard EngineShortcuts uses for tool keys.
+    if (isTypingTarget(e.target)) return;
+
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = (e.key || '').toLowerCase();
+
+    if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
+        return;
     }
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+    // Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y both redo. `key` is lowercased above
+    // because Shift turns the reported key into 'Z'.
+    if (key === 'y' || (key === 'z' && e.shiftKey)) {
         e.preventDefault();
         redo();
     }

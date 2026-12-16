@@ -15,7 +15,12 @@ import {
   beginAppearanceEdit,
   previewAppearance,
   commitAppearanceEdit,
+  alignSelection,
+  distributeSelection,
+  ALIGN_MODES,
+  DISTRIBUTE_AXES,
 } from '../../src/core/CanvasCommands.js'
+import { ALIGN_BUTTONS, DISTRIBUTE_BUTTONS } from '../../src/core/AlignDistributeMeta.js'
 import { getNextShapeOpacity, setNextShapeOpacity } from '../../src/core/ShapeAppearance.js'
 
 function shape(id, extra = {}) {
@@ -296,5 +301,135 @@ describe('copy / paste styles onto lines', () => {
     expect([line.startArrowhead, line.endArrowhead]).toEqual(['dot', 'arrow'])
     const change = win.undo.find(u => u.type === 'options')
     expect(change.before).toMatchObject({ startArrowhead: 'none', endArrowhead: 'none' })
+  })
+})
+
+describe('align selection', () => {
+  it('ignores unknown modes or selections with fewer than 2 shapes', () => {
+    const a = shape('a', { x: 10, y: 20, width: 40, height: 20 })
+    const b = shape('b', { x: 80, y: 50, width: 60, height: 30 })
+    expect(alignSelection('diagonal', fakeWindow({ selected: [a, b] }))).toBe(0)
+    expect(alignSelection('left', fakeWindow({ current: a }))).toBe(0)
+    expect(alignSelection('left', fakeWindow())).toBe(0)
+  })
+
+  it('aligns left, center, and right edges in a single undo batch without moving already-aligned shapes', () => {
+    const a = shape('a', { x: 10, y: 0, width: 40, height: 20, finalizeMove: vi.fn(), updateAttachedArrows: vi.fn() })
+    const b = shape('b', { x: 70, y: 30, width: 60, height: 40 })
+    const win = fakeWindow({ selected: [a, b] })
+
+    // Left: minX = 10 -> only b moves (-60)
+    expect(alignSelection('left', win)).toBe(1)
+    expect([a.x, b.x]).toEqual([10, 10])
+    expect(win.undo).toHaveLength(1)
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'align-left')
+    expect(win.multiSelection.updateControls).toHaveBeenCalled()
+
+    // Center: a=[10..50], b=[10..70] -> collective [10..70], centerX=40 -> a moves +10, b stays
+    expect(alignSelection('center', win)).toBe(1)
+    expect(a.x).toBe(20)
+    expect(b.x).toBe(10)
+
+    // Right: a=[20..60], b=[10..70] -> maxX=70 -> a moves +10
+    expect(alignSelection('right', win)).toBe(1)
+    expect(a.x).toBe(30)
+    expect(a.finalizeMove).toHaveBeenCalled()
+    expect(a.updateAttachedArrows).toHaveBeenCalled()
+  })
+
+  it('aligns top, middle, and bottom across rectangles, circles, and lines', () => {
+    const rect = shape('r', { x: 0, y: 10, width: 20, height: 20 })
+    const circle = shape('c', { shapeName: 'circle', x: 50, y: 100, rx: 10, ry: 20 }) // bounds y: [80..120]
+    const line = {
+      shapeID: 'l',
+      shapeName: 'line',
+      isSelected: true,
+      startPoint: { x: 90, y: 40 },
+      endPoint: { x: 110, y: 60 },
+      move: vi.fn(function move(dx, dy) {
+        this.startPoint.x += dx
+        this.startPoint.y += dy
+        this.endPoint.x += dx
+        this.endPoint.y += dy
+      }),
+    }
+    const win = fakeWindow({ selected: [rect, circle, line] })
+
+    expect(alignSelection('top', win)).toBe(2)
+    expect(rect.y).toBe(10)
+    expect(circle.y).toBe(30) // top=10 -> center y=30
+    expect(line.startPoint.y).toBe(10)
+
+    // Middle: rect [10..30], circle [10..50], line [10..30] -> middleY = 30
+    expect(alignSelection('middle', win)).toBe(2)
+    expect(rect.y).toBe(20)
+    expect(line.startPoint.y).toBe(20)
+
+    // Bottom: maxY = 50 -> rect moves to y=30, line moves to startY=30
+    expect(alignSelection('bottom', win)).toBe(2)
+    expect(rect.y).toBe(30)
+    expect(line.endPoint.y).toBe(50)
+  })
+
+  it('skips children of a selected parentFrame and keeps multi-group items intact', () => {
+    const frame = shape('frame', { shapeName: 'frame', x: 0, y: 0, width: 100, height: 100 })
+    const child = shape('child', { x: 20, y: 20, width: 30, height: 30, parentFrame: frame })
+    const g1a = shape('g1a', { x: 50, y: 0, width: 40, height: 20, groupId: 'g1' })
+    const g1b = shape('g1b', { x: 60, y: 25, width: 20, height: 10, groupId: 'g1' })
+
+    const win = fakeWindow({ selected: [frame, child, g1a, g1b] })
+    // Align left: frame left=0, group g1 left=50 -> g1 moves -50 keeping relative offset between g1a & g1b
+    expect(alignSelection('left', win)).toBe(2)
+    expect(child.move).not.toHaveBeenCalled()
+    expect(g1a.x).toBe(0)
+    expect(g1b.x).toBe(10)
+  })
+
+  it('aligns individual shapes when every selected shape shares one groupId', () => {
+    const a = shape('a', { x: 10, y: 0, width: 20, height: 20, groupId: 'solo' })
+    const b = shape('b', { x: 50, y: 30, width: 20, height: 20, groupId: 'solo' })
+    expect(alignSelection('left', fakeWindow({ selected: [a, b] }))).toBe(1)
+    expect(b.x).toBe(10)
+  })
+})
+
+describe('distribute selection', () => {
+  it('requires at least 3 units and a valid axis', () => {
+    const a = shape('a', { x: 0, y: 0, width: 20, height: 20 })
+    const b = shape('b', { x: 50, y: 0, width: 20, height: 20 })
+    expect(distributeSelection('horizontal', fakeWindow({ selected: [a, b] }))).toBe(0)
+    expect(distributeSelection('diagonal', fakeWindow({ selected: [a, b, shape('c', { x: 100, width: 20, height: 20 })] }))).toBe(0)
+  })
+
+  it('distributes shapes evenly horizontally regardless of selection order and supports x/y aliases', () => {
+    const first = shape('1', { x: 0, y: 0, width: 20, height: 20 })
+    const middle = shape('2', { x: 30, y: 0, width: 40, height: 20 })
+    const last = shape('3', { x: 120, y: 0, width: 20, height: 20 })
+    // Total span 0..140 = 140, sumWidths = 20+40+20 = 80 -> gap = 30 -> middle starts at 20+30 = 50
+    const win = fakeWindow({ selected: [last, first, middle] })
+    expect(distributeSelection('x', win)).toBe(1)
+    expect(first.x).toBe(0)
+    expect(middle.x).toBe(50)
+    expect(last.x).toBe(120)
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'distribute-horizontal')
+  })
+
+  it('distributes shapes evenly vertically and supports groups as single units', () => {
+    const top = shape('top', { x: 0, y: 0, width: 30, height: 20 })
+    const gA = shape('gA', { x: 0, y: 25, width: 30, height: 20, groupId: 'mid' })
+    const gB = shape('gB', { x: 0, y: 45, width: 30, height: 10, groupId: 'mid' }) // group height = 30 (25..55)
+    const bottom = shape('bottom', { x: 0, y: 110, width: 30, height: 20 }) // span 0..130=130, sizes=20+30+20=70 -> gap=30 -> mid starts at 50
+    const win = fakeWindow({ selected: [top, gA, gB, bottom] })
+    expect(distributeSelection('y', win)).toBe(2)
+    expect(top.y).toBe(0)
+    expect(gA.y).toBe(50)
+    expect(gB.y).toBe(70)
+    expect(bottom.y).toBe(110)
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'distribute-vertical')
+  })
+
+  it('exposes UI metadata matching every supported mode and axis', () => {
+    expect(ALIGN_BUTTONS.map((b) => b.mode)).toEqual(ALIGN_MODES)
+    expect(DISTRIBUTE_BUTTONS.map((b) => b.axis)).toEqual(DISTRIBUTE_AXES)
   })
 })

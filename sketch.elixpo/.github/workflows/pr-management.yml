@@ -3,6 +3,13 @@ name: PR Management
 on:
   workflow_call:
 
+# On `pull_request` runs from a fork, GitHub downgrades GITHUB_TOKEN to
+# read-only and ignores the permissions block below (no secrets are exposed
+# either). Write calls then fail with 403 "Resource not accessible by
+# integration", which is expected for outside contributors rather than an
+# error: every write in this workflow is best-effort, logged and never fatal.
+# Would need `pull_request_target` (and no checkout of PR code) to get write
+# access on fork PRs.
 permissions:
   pull-requests: write
   issues: write
@@ -38,6 +45,7 @@ jobs:
               });
               console.log(`Successfully assigned ${author}`);
             } catch (error) {
+              // Read-only token on fork PRs — see the header note.
               console.log(`Could not assign ${author}: ${error.message}`);
             }
 
@@ -151,13 +159,21 @@ jobs:
               }
             }
 
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              labels: [...labelsToAdd],
-            });
-            console.log('Labels applied successfully.');
+            // Labeling is best-effort: a fork PR has a read-only token, so the
+            // request below returns 403 and must not fail the job (see the
+            // header note). The label still lands when the PR is from a branch
+            // in this repo, and reviewers can label fork PRs by hand.
+            try {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: [...labelsToAdd],
+              });
+              console.log('Labels applied successfully.');
+            } catch (error) {
+              console.log(`Could not apply labels: ${error.message}`);
+            }
 
       - name: Link to issue from branch name
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
