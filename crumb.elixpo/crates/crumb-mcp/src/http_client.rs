@@ -812,38 +812,7 @@ mod tests {
         };
         let _ = fixture.requests.send(method.to_owned());
 
-        if let FixtureBehavior::DropFirst(drop_method) = behavior
-            && method == drop_method
-            && attempt == 1
-        {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
-            return;
-        }
-        if let FixtureBehavior::ExpireSessionOnFirst(expired_method) = behavior
-            && method == expired_method
-            && attempt == 1
-        {
-            let _ = stream.write_all(
-                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-            );
-            return;
-        }
-        if let FixtureBehavior::HoldHeaders(held_method) = behavior
-            && method == held_method
-        {
-            report_connection_close(stream, fixture.connections_closed);
-            return;
-        }
-        if let FixtureBehavior::StreamThenHold(held_method) = behavior
-            && method == held_method
-        {
-            let body = b"{\"jsonrpc\":\"2.0\",";
-            let response = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 256\r\nConnection: close\r\n\r\n";
-            let _ = stream.write_all(response);
-            let _ = stream.write_all(body);
-            let _ = stream.flush();
-            let _ = fixture.chunks_sent.send(());
-            report_connection_close(stream, fixture.connections_closed);
+        if answer_with_behavior(stream, fixture, behavior, method, attempt) {
             return;
         }
         if let Some((redirect_method, location)) = redirect
@@ -908,6 +877,52 @@ mod tests {
         );
         let _ = stream.write_all(response.as_bytes());
         let _ = stream.write_all(&encoded);
+    }
+
+    /// Applies a fixture behavior that replaces the normal answer; `true`
+    /// when the request has been answered.
+    fn answer_with_behavior(
+        stream: &mut TcpStream,
+        fixture: &FixtureSignals<'_>,
+        behavior: FixtureBehavior,
+        method: &str,
+        attempt: usize,
+    ) -> bool {
+        if let FixtureBehavior::DropFirst(drop_method) = behavior
+            && method == drop_method
+            && attempt == 1
+        {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+            return true;
+        }
+        if let FixtureBehavior::ExpireSessionOnFirst(expired_method) = behavior
+            && method == expired_method
+            && attempt == 1
+        {
+            let _ = stream.write_all(
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+            return true;
+        }
+        if let FixtureBehavior::HoldHeaders(held_method) = behavior
+            && method == held_method
+        {
+            report_connection_close(stream, fixture.connections_closed);
+            return true;
+        }
+        if let FixtureBehavior::StreamThenHold(held_method) = behavior
+            && method == held_method
+        {
+            let body = b"{\"jsonrpc\":\"2.0\",";
+            let response = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 256\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(response);
+            let _ = stream.write_all(body);
+            let _ = stream.flush();
+            let _ = fixture.chunks_sent.send(());
+            report_connection_close(stream, fixture.connections_closed);
+            return true;
+        }
+        false
     }
 
     fn report_connection_close(stream: &mut TcpStream, closed: &mpsc::SyncSender<bool>) {

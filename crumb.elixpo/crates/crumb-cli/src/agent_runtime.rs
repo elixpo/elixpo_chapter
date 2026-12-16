@@ -1977,23 +1977,7 @@ impl AgentRuntime {
         config.validate()?;
         let mut tools = self.turn_tool_host(&workspace, config, interaction.questions)?;
         let mut on_activity = on_activity;
-        // Other Harnesses reach these servers through `crumb mcp serve`.
-        if matches!(config.harness, Some(HarnessConfig::Native))
-            && config.mcp_servers.iter().any(|server| server.enabled)
-        {
-            on_activity(HarnessActivity::Progress {
-                label: "Connecting MCP servers".to_owned(),
-            })?;
-            for diagnostic in crate::register_external_mcp_servers(&mut tools, &workspace, config)?
-            {
-                on_activity(HarnessActivity::Progress {
-                    label: format!(
-                        "MCP {} unavailable · {}",
-                        diagnostic.server_id, diagnostic.message
-                    ),
-                })?;
-            }
-        }
+        connect_native_mcp_servers(&mut tools, &workspace, config, &mut on_activity)?;
         let approvals = turn_approvals(config, interaction.interactive, &workspace);
         self.ensure_session(&workspace, config.mode)?;
         let background = self.background_jobs(&workspace, config)?;
@@ -2026,7 +2010,7 @@ impl AgentRuntime {
         }
         let skill_context = self.load_skill_context_for_turn(config, &workspace, request)?;
         let prepared_request = attach_skill_context(&memory.request, &skill_context.instructions);
-        let trusted_context = runtime_context(
+        let mut trusted_context = runtime_context(
             memory.context,
             request,
             self.token_usage(),
@@ -2036,7 +2020,6 @@ impl AgentRuntime {
             context_token_budget(config, route),
             &workspace,
         );
-        let mut trusted_context = trusted_context;
         trusted_context.extend(background.context_summary());
         trusted_context.extend(self.resume_brief.take());
         trusted_context.extend(crate::permission_mode::turn_context());
@@ -2064,11 +2047,7 @@ impl AgentRuntime {
             TurnResources { tools, approvals },
             &mut on_activity,
         );
-        let status = match &result {
-            Ok(_) => TurnStatus::Complete,
-            Err(_) if cancellation.is_cancelled() => TurnStatus::Cancelled,
-            Err(_) => TurnStatus::Failed,
-        };
+        let status = turn_status(&result, cancellation);
         let compacted = self.record_token_estimate(
             &prepared_request,
             result.as_ref().ok(),
@@ -3504,6 +3483,42 @@ fn new_session_id() -> Result<SessionId> {
 /// The task list lives with the session so a resumed session keeps it.
 fn session_task_board(workspace: &Path, session_id: &str) -> crumb_agent::TaskBoard {
     crumb_agent::TaskBoard::persisted(session_root(workspace).join(session_id).join("tasks.json"))
+}
+
+fn turn_status<T>(result: &Result<T>, cancellation: &CancellationToken) -> TurnStatus {
+    match result {
+        Ok(_) => TurnStatus::Complete,
+        Err(_) if cancellation.is_cancelled() => TurnStatus::Cancelled,
+        Err(_) => TurnStatus::Failed,
+    }
+}
+
+/// Adds the project's enabled MCP servers to a native turn and reports each
+/// one that is unavailable. Other harnesses reach these servers through
+/// `crumb mcp serve`.
+fn connect_native_mcp_servers(
+    tools: &mut ToolHost,
+    workspace: &Path,
+    config: &AgentConfig,
+    on_activity: &mut impl FnMut(HarnessActivity) -> Result<()>,
+) -> Result<()> {
+    if !matches!(config.harness, Some(HarnessConfig::Native))
+        || !config.mcp_servers.iter().any(|server| server.enabled)
+    {
+        return Ok(());
+    }
+    on_activity(HarnessActivity::Progress {
+        label: "Connecting MCP servers".to_owned(),
+    })?;
+    for diagnostic in crate::register_external_mcp_servers(tools, workspace, config)? {
+        on_activity(HarnessActivity::Progress {
+            label: format!(
+                "MCP {} unavailable · {}",
+                diagnostic.server_id, diagnostic.message
+            ),
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
