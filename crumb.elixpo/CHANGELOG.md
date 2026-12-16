@@ -3,6 +3,37 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.8.0 - 2026-12-16
+
+### MCP
+
+- Remote MCP servers can sign in with OAuth. `crumb mcp add <id> <url>` adds
+  one, `crumb mcp login <id>` signs in through the browser, and
+  `crumb mcp list`, `logout` and `remove` manage them. Crumb follows the MCP
+  authorization spec (PKCE, resource indicators, dynamic or metadata-document
+  client registration) and keeps tokens only in the OS keyring, never in
+  `.crumb/agent.json`. Tokens refresh on their own; a server that needs a new
+  sign-in is skipped with a note that names `crumb mcp login`.
+- The native agent now loads the project's MCP servers. Before, they reached
+  only editors and other harnesses through `crumb mcp serve`. A server that
+  fails to start is reported in the turn and skipped.
+
+### Agent
+
+- OpenCode joins Codex and Claude Code as a coding backend
+  (`"backend": "opencode"`). Each run gets its own throwaway OpenCode config:
+  OpenCode's own tools are denied, only Crumb's MCP tools are allowed, and
+  your global OpenCode settings and plugins are not loaded, while your
+  OpenCode provider logins still work. See
+  `docs/examples/agent-config-opencode.json`.
+
+### Pollinations
+
+- The built-in model packs now use `~/.crumb/pollinations.key` too. In 1.7.1
+  and 1.7.2 only a provider with an explicit `env:POLLINATIONS_API_KEY`
+  credential read the file, so with the default config Crumb still showed
+  "run /auth login" after `polli harness crumb on`.
+
 ## 1.7.2 - 2026-12-14
 
 ### Security

@@ -13007,15 +13007,29 @@ fn pollinations_environment_key() -> Option<String> {
         })
 }
 
+/// The Pollinations key in the order Crumb documents: the environment, then
+/// `~/.crumb/pollinations.key` (written by `polli harness crumb on`), then the
+/// `/auth login` connection. The default agent config names no credential, so
+/// this is the lookup every built-in pack uses.
 fn pollinations_runtime_key() -> Option<String> {
-    pollinations_environment_key().or_else(|| {
-        OsCredentialStore::new()
-            .ok()?
-            .get()
-            .ok()?
-            .map(|secret| secret.expose().to_owned())
-            .filter(|value| !value.trim().is_empty())
-    })
+    pollinations_environment_key()
+        .or_else(harness_runtime_key)
+        .or_else(|| {
+            OsCredentialStore::new()
+                .ok()?
+                .get()
+                .ok()?
+                .map(|secret| secret.expose().to_owned())
+                .filter(|value| !value.trim().is_empty())
+        })
+}
+
+fn harness_runtime_key() -> Option<String> {
+    provider_projection::harness_key()
+        .ok()
+        .flatten()
+        .map(|secret| secret.expose().to_owned())
+        .filter(|value| !value.trim().is_empty())
 }
 
 fn configured_pollinations_runtime_key(config: &AgentConfig) -> Option<String> {

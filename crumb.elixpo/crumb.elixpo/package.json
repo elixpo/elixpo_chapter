@@ -16,8 +16,8 @@
     "dev:seed": "npm run db:migrate:local && npm run db:seed:local"
   },
   "dependencies": {
-    "@opennextjs/cloudflare": "1.20.13",
-    "next": "16.5.1",
+    "@opennextjs/cloudflare": "1.21.1",
+    "next": "16.5.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -28,7 +28,7 @@
     "@types/react-dom": "^19.0.0",
     "esbuild": "0.28.2",
     "typescript": "^5.5.0",
-    "wrangler": "4.151.1"
+    "wrangler": "4.174.0"
   },
   "overrides": {
     "postcss": "8.5.26",

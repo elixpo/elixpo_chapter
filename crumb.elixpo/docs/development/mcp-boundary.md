@@ -32,6 +32,10 @@ third-party annotations never change Crumb's risk class or approval decision.
   reject the server instead of replacing an existing capability.
 - STDIO tools are classified as process execution. Streamable HTTP tools are
   classified as network access. Publisher annotations cannot lower either risk.
+- Remote discovery follows `nextCursor` pages (at most 64, no repeated
+  cursor); the tool limit counts every page.
+- A remote `404` to a request carrying `Mcp-Session-Id` means the session is
+  gone: the client initializes a new session and sends the request once more.
 - Discovery count, schema, frame, response, startup, request, and shutdown
   limits are enforced before results reach the model.
 - Cancellation reaches active local and remote requests. Local children are
@@ -72,8 +76,11 @@ HTTP server. The configuration never holds tokens; a server cannot combine
 
 At runtime the access token is refreshed shortly before it expires and once
 after a `401`. A server whose sign-in is missing or revoked is skipped with the
-diagnostic `external MCP sign-in required · run crumb mcp login <id>`; it never
+diagnostic ``external MCP sign-in required · run `crumb mcp login <id>` ``; it never
 blocks the terminal or the rest of the turn.
+
+Which servers Crumb supports, and how a new one is added, is tracked in
+[mcp-connectors.md](mcp-connectors.md).
 
 ## Workspace reads
 

@@ -252,7 +252,7 @@ fn resolve_environment_credential(name: &str) -> Result<SecretString> {
 /// `/auth login` connection, and must be readable by its owner only.
 const HARNESS_KEY_FILE: &str = ".crumb/pollinations.key";
 
-fn harness_key() -> Result<Option<SecretString>> {
+pub(crate) fn harness_key() -> Result<Option<SecretString>> {
     match directories::BaseDirs::new() {
         Some(dirs) => harness_key_at(&dirs.home_dir().join(HARNESS_KEY_FILE)),
         None => Ok(None),
