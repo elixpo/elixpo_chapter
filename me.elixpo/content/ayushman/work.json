@@ -1,5 +1,15 @@
 [
   {
+    "jobTitle": "Debian packager, Debian Rust team contributor",
+    "timeline": "October 2026 - Present",
+    "description": "Packaged Crumb from ITP to Debian testing, co-maintain rust-reedline, and fix release-critical bugs in Rust packages with the Debian Rust team through Salsa merge requests and upstream patches."
+  },
+  {
+    "jobTitle": "Product Engineer at Myceli AI",
+    "timeline": "May 2025 - Present",
+    "description": "Release engineering and deployment work on pollinations.ai for Myceli AI (Tallinn, Estonia; remote)."
+  },
+  {
     "jobTitle": "Developer Relations Intern at Myceli.ai OÜ",
     "timeline": "June 2026 - Present",
     "description": "Joined Myceli.ai OÜ — the company operating Pollinations.ai — as a Developer Relations Intern. Driving developer advocacy, contributor onboarding, Discord and issue moderation, app-submission review, and growing the contributor and developer community across the open-source generative-AI platform."
@@ -13,6 +23,11 @@
     "jobTitle": "Maintainer at Pollinations",
     "timeline": "Jan 2024 - Present",
     "description": "Maintainer at Pollinations.ai — building the contributor pipeline infrastructure: Pollen-Quest payouts, project-manager bot, app-submission workflows, model curation, AI-assisted PR review, and the Polli CLI. Also contributed backend and community-app work across the platform."
+  },
+  {
+    "jobTitle": "Hacktoberfest Project Admin",
+    "timeline": "October 2024 - Present",
+    "description": "Project administrator for Hacktoberfest for two years, including for pollinations.ai; Hacktoberfest Super Contributor 2025."
   },
   {
     "jobTitle": "GitHub Maintainer Advisory",

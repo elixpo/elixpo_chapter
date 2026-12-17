@@ -5,23 +5,50 @@
     {
       "name": "pollinations",
       "description": "An open-source generative AI platform where I maintain contributor rewards, triage automation, application workflows, model curation, and developer tooling.",
-      "stars": 5247,
+      "stars": 5382,
       "url": "https://github.com/pollinations/pollinations",
       "owner": "pollinations",
       "ownerLogo": "https://avatars.githubusercontent.com/u/86964862?v=4",
-      "topics": ["generative-ai", "open-source", "developer-experience", "automation"],
+      "topics": [
+        "generative-ai",
+        "open-source",
+        "developer-experience",
+        "automation"
+      ],
       "language": "TypeScript"
     },
     {
       "name": "crumb.elixpo",
       "displayName": "Crumb",
-      "description": "A self-hosted Rust terminal agent with explicit permissions, isolated tools, supervised MCP execution, signed skill distribution, rollback, and revocation. Debian packaging is in progress on Salsa (ITP #1151280); its execution-receipt workflow remains under validation.",
-      "stars": 3,
+      "description": "A self-hosted Rust terminal agent with explicit permissions, isolated tools, supervised MCP execution, signed skill distribution, rollback, and revocation. Packaged in Debian (in testing) and published on winget; its execution-receipt workflow remains under validation.",
+      "stars": 4,
       "url": "https://github.com/elixpo/crumb.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["rust", "developer-tools", "agent-infrastructure", "security", "debian"],
+      "topics": [
+        "rust",
+        "developer-tools",
+        "agent-infrastructure",
+        "security",
+        "debian"
+      ],
       "language": "Rust"
+    },
+    {
+      "name": "plumlang",
+      "displayName": "Plumlang",
+      "description": "A small, memory-safe programming language with a plain-English syntax: static types, OOP, tasks, networking, TLS and HTTP in one dependency-free binary. Its language server is listed on Microsoft's LSP site.",
+      "stars": 4,
+      "url": "https://github.com/plumlang/plumlang",
+      "owner": "plumlang",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/313988062?v=4",
+      "topics": [
+        "programming-language",
+        "compiler",
+        "lsp",
+        "developer-tools"
+      ],
+      "language": "C"
     },
     {
       "name": "search.elixpo",
@@ -31,7 +58,13 @@
       "url": "https://github.com/pollinations/search.elixpo",
       "owner": "pollinations",
       "ownerLogo": "https://avatars.githubusercontent.com/u/86964862?v=4",
-      "topics": ["ai-memory", "semantic-cache", "deep-research", "redis", "mcp-server"],
+      "topics": [
+        "ai-memory",
+        "semantic-cache",
+        "deep-research",
+        "redis",
+        "mcp-server"
+      ],
       "language": "Python"
     },
     {
@@ -42,7 +75,12 @@
       "url": "https://github.com/elixpo/packages.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["release-engineering", "apt-repository", "ci-cd", "software-supply-chain"],
+      "topics": [
+        "release-engineering",
+        "apt-repository",
+        "ci-cd",
+        "software-supply-chain"
+      ],
       "language": "Python"
     },
     {
@@ -53,7 +91,12 @@
       "url": "https://github.com/elixpo/agent.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["developer-experience", "github-actions", "project-automation", "open-source-maintenance"],
+      "topics": [
+        "developer-experience",
+        "github-actions",
+        "project-automation",
+        "open-source-maintenance"
+      ],
       "language": "Python"
     },
     {
@@ -64,7 +107,12 @@
       "url": "https://github.com/elixpo/status.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["observability", "reliability", "cloudflare", "service-health"],
+      "topics": [
+        "observability",
+        "reliability",
+        "cloudflare",
+        "service-health"
+      ],
       "language": "TypeScript"
     },
     {
@@ -75,7 +123,12 @@
       "url": "https://github.com/elixpo/qfabric",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["linux", "zephyr", "real-time-systems", "systems-research"],
+      "topics": [
+        "linux",
+        "zephyr",
+        "real-time-systems",
+        "systems-research"
+      ],
       "language": "Python"
     },
     {
@@ -86,7 +139,12 @@
       "url": "https://github.com/elixpo/blogs.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["publishing", "collaboration", "cloudflare", "open-source-community"],
+      "topics": [
+        "publishing",
+        "collaboration",
+        "cloudflare",
+        "open-source-community"
+      ],
       "language": "JavaScript"
     },
     {
@@ -97,7 +155,12 @@
       "url": "https://github.com/elixpo/sketch.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["canvas", "svg", "react", "developer-tools"],
+      "topics": [
+        "canvas",
+        "svg",
+        "react",
+        "developer-tools"
+      ],
       "language": "JavaScript"
     },
     {
@@ -108,18 +171,44 @@
       "url": "https://github.com/elixpo/accounts.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["identity", "oidc", "cloudflare", "security"],
+      "topics": [
+        "identity",
+        "oidc",
+        "cloudflare",
+        "security"
+      ],
       "language": "TypeScript"
     },
     {
       "name": "oreo",
       "displayName": "Falera",
       "description": "An open hardware badge, operated site, and research platform running FaleraOS: a MicroPython OS for an ESP32-S3 with apps, OTA updates, device drivers, KiCad hardware, and a DMA-aware RGB565 video pipeline. Its RV565 video pipeline is described in arXiv:2610.35935.",
-      "stars": 8,
+      "stars": 14,
       "url": "https://github.com/elixpo/falera",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["open-hardware", "micropython", "esp32", "embedded"],
+      "topics": [
+        "open-hardware",
+        "micropython",
+        "esp32",
+        "embedded"
+      ],
+      "language": "Python"
+    },
+    {
+      "name": "rv565",
+      "displayName": "RV565",
+      "description": "Frame-independent RGB565 video for ESP32-S3 and RP2350 SPI displays, with a dual-core decode and DMA pipeline (arXiv:2610.35935). Available on PyPI, the Arduino Library Manager and the Espressif Component Registry, with a CircuitPython port in the Community Bundle.",
+      "stars": 6,
+      "url": "https://github.com/elixpo/rv565",
+      "owner": "elixpo",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
+      "topics": [
+        "embedded",
+        "video",
+        "micropython",
+        "esp32"
+      ],
       "language": "Python"
     },
     {
@@ -130,7 +219,12 @@
       "url": "https://github.com/elixpo/lixrl.com",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["url-shortener", "cloudflare", "cli", "analytics"],
+      "topics": [
+        "url-shortener",
+        "cloudflare",
+        "cli",
+        "analytics"
+      ],
       "language": "TypeScript"
     },
     {
@@ -141,7 +235,12 @@
       "url": "https://github.com/elixpo/mails.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["email", "cloudflare", "webhooks", "infrastructure"],
+      "topics": [
+        "email",
+        "cloudflare",
+        "webhooks",
+        "infrastructure"
+      ],
       "language": "TypeScript"
     },
     {
@@ -152,7 +251,11 @@
       "url": "https://github.com/elixpo/payouts.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["payments", "operations", "automation"],
+      "topics": [
+        "payments",
+        "operations",
+        "automation"
+      ],
       "language": "TypeScript"
     },
     {
@@ -163,7 +266,11 @@
       "url": "https://github.com/elixpo/admin.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["operations", "administration", "infrastructure"],
+      "topics": [
+        "operations",
+        "administration",
+        "infrastructure"
+      ],
       "language": "TypeScript"
     },
     {
@@ -174,7 +281,12 @@
       "url": "https://github.com/elixpo/me.elixpo",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["portfolio", "nextjs", "static-site", "community"],
+      "topics": [
+        "portfolio",
+        "nextjs",
+        "static-site",
+        "community"
+      ],
       "language": "JavaScript"
     },
     {
@@ -185,7 +297,12 @@
       "url": "https://github.com/elixpo/monodiffuse",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["research", "diffusion", "binary-networks", "edge-ai"],
+      "topics": [
+        "research",
+        "diffusion",
+        "binary-networks",
+        "edge-ai"
+      ],
       "language": "Python"
     },
     {
@@ -196,7 +313,12 @@
       "url": "https://github.com/elixpo/flappy6502",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["6502", "open-hardware", "assembly", "retrocomputing"],
+      "topics": [
+        "6502",
+        "open-hardware",
+        "assembly",
+        "retrocomputing"
+      ],
       "language": "Python"
     },
     {
@@ -207,7 +329,12 @@
       "url": "https://github.com/elixpo/octabit",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["open-hardware", "computer-architecture", "ttl", "eeprom"],
+      "topics": [
+        "open-hardware",
+        "computer-architecture",
+        "ttl",
+        "eeprom"
+      ],
       "language": "C++"
     },
     {
@@ -218,7 +345,12 @@
       "url": "https://github.com/elixpo/wozformer",
       "owner": "elixpo",
       "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
-      "topics": ["research", "6502", "inference", "constrained-hardware"],
+      "topics": [
+        "research",
+        "6502",
+        "inference",
+        "constrained-hardware"
+      ],
       "language": "Jupyter Notebook"
     }
   ]

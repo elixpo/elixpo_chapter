@@ -17,6 +17,7 @@ import {
   commitAppearanceEdit,
   alignSelection,
   distributeSelection,
+  flipSelection,
   ALIGN_MODES,
   DISTRIBUTE_AXES,
 } from '../../src/core/CanvasCommands.js'
@@ -431,5 +432,165 @@ describe('distribute selection', () => {
   it('exposes UI metadata matching every supported mode and axis', () => {
     expect(ALIGN_BUTTONS.map((b) => b.mode)).toEqual(ALIGN_MODES)
     expect(DISTRIBUTE_BUTTONS.map((b) => b.axis)).toEqual(DISTRIBUTE_AXES)
+  })
+})
+
+describe('flip selection geometry', () => {
+  it('ignores invalid axes or empty selections', () => {
+    expect(flipSelection('z', fakeWindow({ current: shape('a') }))).toBe(0)
+    expect(flipSelection('h', fakeWindow())).toBe(0)
+  })
+
+  it('mirrors arrow/line endpoints and curve control points horizontally and vertically with undo', () => {
+    const arrow = {
+      shapeID: 'arr',
+      shapeName: 'arrow',
+      isSelected: true,
+      startPoint: { x: 10, y: 20 },
+      endPoint: { x: 50, y: 60 },
+      controlPoint1: { x: 20, y: 10 },
+      controlPoint2: { x: 40, y: 70 },
+      draw: vi.fn(),
+      updateAttachedArrows: vi.fn(),
+    }
+    const win = fakeWindow({ current: arrow })
+    // center = (30, 40) -> horizontal flip swaps x across 30
+    expect(flipSelection('h', win)).toBe(1)
+    expect(arrow.startPoint).toEqual({ x: 50, y: 20 })
+    expect(arrow.endPoint).toEqual({ x: 10, y: 60 })
+    expect(arrow.controlPoint1).toEqual({ x: 40, y: 10 })
+    expect(arrow.controlPoint2).toEqual({ x: 20, y: 70 })
+    expect(arrow.draw).toHaveBeenCalledTimes(1)
+    expect(win.undo[0]).toMatchObject({
+      type: 'transform',
+      before: { startPoint: { x: 10, y: 20 }, endPoint: { x: 50, y: 60 } },
+      after: { startPoint: { x: 50, y: 20 }, endPoint: { x: 10, y: 60 } },
+    })
+    expect(win.endUndoBatch).toHaveBeenCalledWith(expect.anything(), 'flip-h')
+
+    expect(flipSelection('vertical', win)).toBe(1)
+    expect(arrow.startPoint).toEqual({ x: 50, y: 60 })
+    expect(arrow.endPoint).toEqual({ x: 10, y: 20 })
+  })
+
+  it('mirrors freehand points and calls updateBoundingBox and draw', () => {
+    const stroke = {
+      shapeID: 'fh',
+      shapeName: 'freehandStroke',
+      isSelected: true,
+      points: [[0, 0, 0.5], [10, 30, 0.7], [40, 10, 0.4]],
+      finalizeMove: vi.fn(),
+      updateBoundingBox: vi.fn(),
+      draw: vi.fn(),
+    }
+    const win = fakeWindow({ current: stroke })
+    // bounds x: [0..40], y: [0..30] -> center=(20, 15)
+    expect(flipSelection('horizontal', win)).toBe(1)
+    expect(stroke.points).toEqual([[40, 0, 0.5], [30, 30, 0.7], [0, 10, 0.4]])
+    expect(stroke.updateBoundingBox).toHaveBeenCalled()
+    expect(stroke.draw).toHaveBeenCalled()
+  })
+
+  it('mirrors multi-selected boxes around collective center and negates rotation without mirroring labels', () => {
+    const left = shape('l', { x: 0, y: 0, width: 20, height: 20, rotation: 15 })
+    const right = shape('r', { x: 80, y: 40, width: 20, height: 20, rotation: -30 })
+    const win = fakeWindow({ selected: [left, right] })
+    // collective x: [0..100] centerX=50; left cx=10->90 (x=80), right cx=90->10 (x=0)
+    expect(flipSelection('h', win)).toBe(2)
+    expect([left.x, right.x]).toEqual([80, 0])
+    expect([left.rotation, right.rotation]).toEqual([-15, 30])
+    expect(win.multiSelection.updateControls).toHaveBeenCalled()
+  })
+
+  it('flips frames and contained shapes together without double-flipping selected children', () => {
+    const child = shape('ch', { x: 10, y: 10, width: 20, height: 20 })
+    const frame = shape('fr', {
+      shapeName: 'frame',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 80,
+      containedShapes: [child],
+      updateClipPath: vi.fn(),
+    })
+    child.parentFrame = frame
+    const win = fakeWindow({ selected: [frame, child] })
+    // center=(50, 40); child cx=20->80 (x=70)
+    expect(flipSelection('h', win)).toBe(1)
+    expect(frame.x).toBe(0)
+    expect(child.x).toBe(70)
+    expect(frame.updateClipPath).toHaveBeenCalled()
+  })
+
+  it('keeps bound arrows connected and swaps attachment sides across all target orderings', () => {
+    const calcPoint = (att) => {
+      const s = att.shape
+      if (att.side === 'right') return { x: s.x + s.width, y: s.y + (att.offset?.y ?? s.height / 2) }
+      if (att.side === 'left') return { x: s.x, y: s.y + (att.offset?.y ?? s.height / 2) }
+      if (att.side === 'top') return { x: s.x + (att.offset?.x ?? s.width / 2), y: s.y }
+      if (att.side === 'bottom') return { x: s.x + (att.offset?.x ?? s.width / 2), y: s.y + s.height }
+      return { x: s.x, y: s.y }
+    }
+
+    for (const order of ['arrow-first', 'arrow-middle', 'arrow-last']) {
+      const leftBox = shape('leftBox', { x: 0, y: 10, width: 40, height: 20 })
+      const rightBox = shape('rightBox', { x: 100, y: 10, width: 40, height: 20 })
+      const arrow = {
+        shapeID: 'boundArr',
+        shapeName: 'arrow',
+        isSelected: true,
+        startPoint: { x: 40, y: 20 },
+        endPoint: { x: 100, y: 20 },
+        attachedToStart: { shape: leftBox, side: 'right', offset: { x: 40, y: 10 } },
+        attachedToEnd: { shape: rightBox, side: 'left', offset: { x: 0, y: 10 } },
+        calculateAttachedPoint: calcPoint,
+        updateAttachments() {
+          this.startPoint = calcPoint(this.attachedToStart)
+          this.endPoint = calcPoint(this.attachedToEnd)
+        },
+        getAttachmentState() {
+          return {
+            attachedToStart: { shapeId: this.attachedToStart.shape.shapeID, side: this.attachedToStart.side, offset: { ...this.attachedToStart.offset } },
+            attachedToEnd: { shapeId: this.attachedToEnd.shape.shapeID, side: this.attachedToEnd.side, offset: { ...this.attachedToEnd.offset } },
+          }
+        },
+        draw: vi.fn(),
+      }
+      for (const box of [leftBox, rightBox]) {
+        box.updateAttachedArrows = () => arrow.updateAttachments()
+        const origMove = box.move
+        box.move = function moveWithArrows(dx, dy) {
+          origMove.call(this, dx, dy)
+          box.updateAttachedArrows()
+        }
+      }
+
+      const selected = order === 'arrow-first'
+        ? [arrow, leftBox, rightBox]
+        : order === 'arrow-middle'
+          ? [leftBox, arrow, rightBox]
+          : [leftBox, rightBox, arrow]
+
+      const win = fakeWindow({ selected })
+      expect(flipSelection('h', win)).toBe(3)
+      expect(leftBox.x).toBe(100)
+      expect(rightBox.x).toBe(0)
+      expect(arrow.attachedToStart.side).toBe('left')
+      expect(arrow.attachedToEnd.side).toBe('right')
+      expect(arrow.startPoint).toEqual({ x: 100, y: 20 })
+      expect(arrow.endPoint).toEqual({ x: 40, y: 20 })
+      const arrowUndo = win.undo.find((u) => u.s === arrow)
+      expect(arrowUndo.before.attachments.attachedToStart.side).toBe('right')
+      expect(arrowUndo.after.attachments.attachedToStart.side).toBe('left')
+
+      arrow.attachedToStart = { shape: leftBox, side: 'top', offset: { x: 10, y: 0 } }
+      arrow.attachedToEnd = { shape: rightBox, side: 'bottom', offset: { x: 30, y: 20 } }
+      arrow.updateAttachments()
+      expect(flipSelection('v', win)).toBe(3)
+      expect(arrow.attachedToStart.side).toBe('bottom')
+      expect(arrow.attachedToEnd.side).toBe('top')
+      expect(arrow.startPoint).toEqual({ x: 110, y: 30 })
+      expect(arrow.endPoint).toEqual({ x: 30, y: 10 })
+    }
   })
 })

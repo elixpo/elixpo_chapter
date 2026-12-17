@@ -321,20 +321,11 @@ export default function ContextMenu() {
     close()
   }
 
-  // Flip (transform via scale)
+  // Flip geometry around selection center (undoable and persisted)
   const handleFlip = (axis) => {
-    const shape = targetShape || window.currentShape
-    if (!shape) { close(); return }
-    const el = shape.group || shape.element
-    if (!el) { close(); return }
-    const current = el.getAttribute('transform') || ''
-    const bbox = el.getBBox()
-    const cx = bbox.x + bbox.width / 2
-    const cy = bbox.y + bbox.height / 2
-    const scaleStr = axis === 'h'
-      ? `translate(${cx * 2}, 0) scale(-1, 1)`
-      : `translate(0, ${cy * 2}) scale(1, -1)`
-    el.setAttribute('transform', current + ' ' + scaleStr)
+    if (window.__canvasCommands?.flipSelection) {
+      window.__canvasCommands.flipSelection(axis, targetShape ? [targetShape] : null)
+    }
     close()
   }
 

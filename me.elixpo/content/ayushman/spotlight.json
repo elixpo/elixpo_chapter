@@ -1,5 +1,50 @@
 [
   {
+    "title": "Crumb on winget",
+    "date": "2026-12-14",
+    "description": "Crumb, my Rust terminal agent, is now published on winget, the Windows Package Manager, alongside its Debian package."
+  },
+  {
+    "title": "FOSDEM 2027 talk accepted",
+    "date": "2026-12-14",
+    "description": "My RV565 talk, \"From 0.5 to 24 FPS on the ESP32-S3, and What MicroPython Had to Do with It\", was accepted as a lightning talk in FOSDEM's Embedded & Resource-Constrained OS devroom. I couldn't fund the trip this year, so I withdrew it and plan to submit again."
+  },
+  {
+    "title": "DevConf.IN 2027 talk accepted",
+    "date": "2026-12-13",
+    "description": "\"Anatomy of a GitHub Actions Run: Events, Jobs, Runners, and Trust\" was accepted through DevConf.IN's blind review."
+  },
+  {
+    "title": "FaleraOS copyright registered",
+    "date": "2026-12-09",
+    "description": "FaleraOS (registered as oreoOS), my MicroPython operating system, was registered with the Copyright Office, Government of India. The code stays MIT-licensed."
+  },
+  {
+    "title": "Plumlang on Microsoft's LSP list",
+    "date": "2026-12-08",
+    "description": "The language server for Plumlang, my plain-English programming language, is now listed on Microsoft's Language Server Protocol site."
+  },
+  {
+    "title": "Full Circle Magazine",
+    "date": "2026-12-06",
+    "description": "Full Circle Magazine accepted my article \"Getting Into Ubuntu: The Long Way Through Debian\" for a future issue."
+  },
+  {
+    "title": "Falera at ABP Infocom 2026",
+    "date": "2026-11-28",
+    "description": "Demoed the Falera open hardware badge at the JIS University stall at ABP Infocom 2026, Hyatt Regency Kolkata."
+  },
+  {
+    "title": "Crumb in Debian testing",
+    "date": "2026-10-31",
+    "description": "Crumb, packaged from ITP to upload, entered Debian testing. I also co-maintain rust-reedline with the Debian Rust team."
+  },
+  {
+    "title": "RV565 video for microcontrollers",
+    "date": "2026-10-22",
+    "description": "Posted the RV565 preprint (arXiv:2610.35935): frame-independent RGB565 video reaching 24 FPS on the ESP32-S3 firmware path. The library is on PyPI, the Arduino Library Manager and the Espressif Component Registry."
+  },
+  {
     "title": "Three-Layer Caching Research",
     "date": "2026-08-12",
     "description": "Co-authored arXiv:2609.05463 on the caching architecture behind OreoLook, with a linked Hugging Face Space and open evaluation dataset."

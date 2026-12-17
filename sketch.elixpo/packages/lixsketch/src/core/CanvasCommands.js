@@ -152,6 +152,22 @@ export function getCommandShapeBounds(shape, win) {
         };
     }
 
+    if (shape.shapeName === 'freehandStroke' && Array.isArray(shape.points) && shape.points.length > 0) {
+        const ox = shape._moveOffsetX || 0;
+        const oy = shape._moveOffsetY || 0;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const p of shape.points) {
+            minX = Math.min(minX, p[0] + ox);
+            minY = Math.min(minY, p[1] + oy);
+            maxX = Math.max(maxX, p[0] + ox);
+            maxY = Math.max(maxY, p[1] + oy);
+        }
+        return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    }
+
     if (Number.isFinite(shape.x) && Number.isFinite(shape.y)) {
         const width = Number.isFinite(shape.width) ? shape.width : 0;
         const height = Number.isFinite(shape.height) ? shape.height : 0;
@@ -571,6 +587,271 @@ export function clearSelection(win) {
     if (typeof w.disableAllSideBars === 'function') w.disableAllSideBars();
 }
 
+// ── Flip geometry ───────────────────────────────────────────────────
+
+function captureFlipState(shape, w) {
+    if (typeof w.multiSelection?._captureShapeState === 'function') {
+        const base = w.multiSelection._captureShapeState(shape);
+        if (shape.shapeName === 'line') {
+            return {
+                ...base,
+                startPoint: { ...shape.startPoint },
+                endPoint: { ...shape.endPoint },
+                controlPoint: shape.controlPoint ? { ...shape.controlPoint } : null,
+                isCurved: !!shape.isCurved,
+            };
+        }
+        if (shape.shapeName === 'arrow') {
+            return {
+                ...base,
+                startPoint: { ...shape.startPoint },
+                endPoint: { ...shape.endPoint },
+                controlPoint1: shape.controlPoint1 ? { ...shape.controlPoint1 } : null,
+                controlPoint2: shape.controlPoint2 ? { ...shape.controlPoint2 } : null,
+                ...(typeof shape.getAttachmentState === 'function' ? { attachments: shape.getAttachmentState() } : {}),
+            };
+        }
+        if (shape.shapeName === 'freehandStroke' && Array.isArray(shape.points)) {
+            return {
+                ...base,
+                points: shape.points.map((p) => (Array.isArray(p) ? [...p] : p)),
+                rotation: shape.rotation || 0,
+            };
+        }
+        return base;
+    }
+    if (shape.shapeName === 'line' || shape.shapeName === 'arrow') {
+        return {
+            startPoint: { ...shape.startPoint },
+            endPoint: { ...shape.endPoint },
+            ...(shape.controlPoint ? { controlPoint: { ...shape.controlPoint } } : {}),
+            ...(shape.controlPoint1 ? { controlPoint1: { ...shape.controlPoint1 } } : {}),
+            ...(shape.controlPoint2 ? { controlPoint2: { ...shape.controlPoint2 } } : {}),
+            ...(shape.shapeName === 'line' ? { isCurved: !!shape.isCurved } : {}),
+            ...(shape.shapeName === 'arrow' && typeof shape.getAttachmentState === 'function'
+                ? { attachments: shape.getAttachmentState() }
+                : {}),
+        };
+    }
+    if (shape.shapeName === 'freehandStroke' && Array.isArray(shape.points)) {
+        return {
+            x: shape.x,
+            y: shape.y,
+            width: shape.width,
+            height: shape.height,
+            rotation: shape.rotation || 0,
+            points: shape.points.map((p) => (Array.isArray(p) ? [...p] : p)),
+        };
+    }
+    return { x: shape.x, y: shape.y, width: shape.width, height: shape.height, rotation: shape.rotation || 0 };
+}
+
+function mirrorPoint(pt, axis, center) {
+    if (!pt) return;
+    if (axis === 'h') pt.x = 2 * center.x - pt.x;
+    else pt.y = 2 * center.y - pt.y;
+}
+
+function mirrorArrowAttachment(att, axis, w) {
+    if (!att?.shape) return;
+    const isH = axis === 'h';
+    if (isH) {
+        if (att.side === 'left') att.side = 'right';
+        else if (att.side === 'right') att.side = 'left';
+    } else {
+        if (att.side === 'top') att.side = 'bottom';
+        else if (att.side === 'bottom') att.side = 'top';
+    }
+
+    if (!att.offset) return;
+    if (att.side === 'perimeter' && typeof att.offset.angle === 'number') {
+        att.offset.angle = isH ? Math.PI - att.offset.angle : -att.offset.angle;
+        return;
+    }
+    const b = getCommandShapeBounds(att.shape, w);
+    if (!b) return;
+    if (isH && (att.side === 'top' || att.side === 'bottom') && typeof att.offset.x === 'number') {
+        att.offset.x = b.width - att.offset.x;
+    } else if (!isH && (att.side === 'left' || att.side === 'right') && typeof att.offset.y === 'number') {
+        att.offset.y = b.height - att.offset.y;
+    }
+}
+
+function flipArrowGeometry(arrow, axis, center, flippedShapes, w) {
+    const startBoundToFlipped = Boolean(arrow.attachedToStart?.shape && flippedShapes.has(arrow.attachedToStart.shape));
+    const endBoundToFlipped = Boolean(arrow.attachedToEnd?.shape && flippedShapes.has(arrow.attachedToEnd.shape));
+
+    if (startBoundToFlipped) {
+        mirrorArrowAttachment(arrow.attachedToStart, axis, w);
+    } else if (!arrow.attachedToStart) {
+        mirrorPoint(arrow.startPoint, axis, center);
+    }
+
+    if (endBoundToFlipped) {
+        mirrorArrowAttachment(arrow.attachedToEnd, axis, w);
+    } else if (!arrow.attachedToEnd) {
+        mirrorPoint(arrow.endPoint, axis, center);
+    }
+
+    if (!(startBoundToFlipped || endBoundToFlipped) || !arrow.arrowCurved) {
+        if (arrow.controlPoint1) mirrorPoint(arrow.controlPoint1, axis, center);
+        if (arrow.controlPoint2) mirrorPoint(arrow.controlPoint2, axis, center);
+    }
+
+    if (typeof arrow.updateAttachments === 'function') {
+        arrow.updateAttachments();
+    } else if (typeof arrow.calculateAttachedPoint === 'function') {
+        if (arrow.attachedToStart?.shape) arrow.startPoint = arrow.calculateAttachedPoint(arrow.attachedToStart);
+        if (arrow.attachedToEnd?.shape) arrow.endPoint = arrow.calculateAttachedPoint(arrow.attachedToEnd);
+    }
+    if (typeof arrow.draw === 'function') arrow.draw();
+    return true;
+}
+
+function flipSingleShapeGeometry(shape, axis, center, flippedShapes, w) {
+    if (!shape) return false;
+    const isH = axis === 'h';
+
+    if (shape.shapeName === 'arrow') {
+        return flipArrowGeometry(shape, axis, center, flippedShapes, w);
+    }
+
+    if (shape.shapeName === 'line') {
+        mirrorPoint(shape.startPoint, axis, center);
+        mirrorPoint(shape.endPoint, axis, center);
+        if (shape.controlPoint) mirrorPoint(shape.controlPoint, axis, center);
+        if (typeof shape.draw === 'function') shape.draw();
+        return true;
+    }
+
+    if (shape.shapeName === 'freehandStroke' && Array.isArray(shape.points)) {
+        if (typeof shape.finalizeMove === 'function') shape.finalizeMove();
+        shape.points = shape.points.map((p) => {
+            const nx = isH ? 2 * center.x - p[0] : p[0];
+            const ny = isH ? p[1] : 2 * center.y - p[1];
+            return p.length > 2 ? [nx, ny, p[2]] : [nx, ny];
+        });
+        if (typeof shape.rotation === 'number' && shape.rotation !== 0) {
+            shape.rotation = -shape.rotation;
+        }
+        if (typeof shape.updateBoundingBox === 'function') shape.updateBoundingBox();
+        if (typeof shape.draw === 'function') shape.draw();
+        return true;
+    }
+
+    if (shape.shapeName === 'frame') {
+        const b = getCommandShapeBounds(shape, w);
+        if (!b) return false;
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+        const dx = isH ? (2 * center.x - cx) - cx : 0;
+        const dy = isH ? 0 : (2 * center.y - cy) - cy;
+        shape.x += dx;
+        shape.y += dy;
+        if (typeof shape.rotation === 'number' && shape.rotation !== 0) {
+            shape.rotation = -shape.rotation;
+        }
+        for (const child of shape.containedShapes || []) {
+            if (!child || child === shape) continue;
+            child.isBeingMovedByFrame = true;
+            flipSingleShapeGeometry(child, axis, center, flippedShapes, w);
+            delete child.isBeingMovedByFrame;
+        }
+        if (typeof shape.draw === 'function') shape.draw();
+        if (typeof shape.updateClipPath === 'function') shape.updateClipPath();
+        return true;
+    }
+
+    const b = getCommandShapeBounds(shape, w);
+    if (!b) return false;
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    const dx = isH ? (2 * center.x - cx) - cx : 0;
+    const dy = isH ? 0 : (2 * center.y - cy) - cy;
+    if ((dx !== 0 || dy !== 0) && typeof shape.move === 'function') {
+        shape.move(dx, dy);
+        if (typeof shape.finalizeMove === 'function') shape.finalizeMove();
+    }
+    if (typeof shape.rotation === 'number' && shape.rotation !== 0) {
+        shape.rotation = -shape.rotation;
+        if (typeof shape.draw === 'function') shape.draw();
+    }
+    return true;
+}
+
+function collectFlippedShapes(targets) {
+    const flipped = new Set();
+    for (const shape of targets) {
+        flipped.add(shape);
+        if (shape.shapeName === 'frame' && Array.isArray(shape.containedShapes)) {
+            for (const child of shape.containedShapes) {
+                if (child) flipped.add(child);
+            }
+        }
+    }
+    return flipped;
+}
+
+/**
+ * Mirror selected shape(s) across the selection bounding-box center without
+ * appending raw SVG `scale(-1, 1)` transforms (preserves labels, persistence,
+ * bound arrow connections, and undo/redo). Axis: 'h' | 'horizontal' | 'v' | 'vertical'.
+ */
+export function flipSelection(axis, win, explicitTargets = null) {
+    const normalized = axis === 'horizontal' ? 'h' : axis === 'vertical' ? 'v' : axis;
+    if (normalized !== 'h' && normalized !== 'v') return 0;
+
+    const w = getWin(win);
+    const selectedTargets = getSelectionTargets(w);
+    const allTargets = selectedTargets.length
+        ? selectedTargets
+        : (Array.isArray(explicitTargets) ? explicitTargets.filter(Boolean) : []);
+    if (!allTargets.length) return 0;
+    const selectedSet = new Set(allTargets);
+    const targets = allTargets.filter((shape) => !(shape.parentFrame && selectedSet.has(shape.parentFrame)));
+
+    const boundsList = targets.map((shape) => getCommandShapeBounds(shape, w)).filter(Boolean);
+    if (!boundsList.length) return 0;
+
+    const minX = Math.min(...boundsList.map((b) => b.x));
+    const maxX = Math.max(...boundsList.map((b) => b.x + b.width));
+    const minY = Math.min(...boundsList.map((b) => b.y));
+    const maxY = Math.max(...boundsList.map((b) => b.y + b.height));
+    const center = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+
+    const flippedShapes = collectFlippedShapes(targets);
+    const beforeStates = new Map(targets.map((shape) => [shape, captureFlipState(shape, w)]));
+
+    // Flip non-arrow shapes first so bound arrows in the selection can swap their
+    // attachment sides and recompute endpoints against final shape positions.
+    const nonArrows = targets.filter((shape) => shape.shapeName !== 'arrow');
+    const arrows = targets.filter((shape) => shape.shapeName === 'arrow');
+    const ordered = [...nonArrows, ...arrows];
+
+    const batch = typeof w.beginUndoBatch === 'function' ? w.beginUndoBatch() : null;
+    let flipped = 0;
+    for (const shape of ordered) {
+        if (flipSingleShapeGeometry(shape, normalized, center, flippedShapes, w)) {
+            flipped++;
+        }
+    }
+    for (const shape of nonArrows) {
+        if (typeof shape.updateAttachedArrows === 'function') shape.updateAttachedArrows();
+    }
+    if (typeof w.pushTransformAction === 'function') {
+        for (const shape of targets) {
+            w.pushTransformAction(shape, beforeStates.get(shape), captureFlipState(shape, w));
+        }
+    }
+    if (batch !== null && typeof w.endUndoBatch === 'function') {
+        w.endUndoBatch(batch, `flip-${normalized}`);
+    }
+
+    const ms = w.multiSelection;
+    if (ms?.selectedShapes?.size > 0 && typeof ms.updateControls === 'function') ms.updateControls();
+    return flipped;
+}
+
 export function initCanvasCommands() {
     if (typeof window === 'undefined') return;
     window.__canvasCommands = {
@@ -584,6 +865,7 @@ export function initCanvasCommands() {
         hasCopiedStyles,
         editSelectedLabel: () => editSelectedLabel(window),
         clearSelection: () => clearSelection(window),
+        flipSelection: (axis, targets) => flipSelection(axis, window, targets),
         setAppearance: (changes) => setSelectionAppearance(changes, window),
         getAppearance: () => getSelectionAppearance(window),
         beginAppearanceEdit: () => beginAppearanceEdit(window),

@@ -43,6 +43,8 @@ const CANVAS_COMMANDS = [
   { label: 'Align bottom', icon: 'bx-vertical-bottom', section: 'Selection', action: 'align:bottom' },
   { label: 'Distribute horizontally', icon: 'bx-horizontal-center', section: 'Selection', action: 'distribute:horizontal' },
   { label: 'Distribute vertically', icon: 'bx-vertical-center', section: 'Selection', action: 'distribute:vertical' },
+  { label: 'Flip horizontal', icon: 'bx-reflect-vertical', section: 'Selection', action: 'flip:h' },
+  { label: 'Flip vertical', icon: 'bx-reflect-horizontal', section: 'Selection', action: 'flip:v' },
   { label: 'Reset canvas', icon: 'bx-trash', section: 'Editor', shortcut: 'Ctrl+Delete', action: 'resetCanvas' },
   { label: 'Canvas background', icon: 'bx-palette', section: 'Editor', action: 'openMenu' },
 
@@ -202,6 +204,10 @@ export default function CommandPalette() {
     if (action.startsWith('tool:')) {
       const tool = TOOL_ACTION_MAP[action]
       if (tool) useSketchStore.getState().setActiveTool(tool)
+      return
+    }
+    if (action.startsWith('flip:')) {
+      window.__canvasCommands?.flipSelection?.(action.slice(5))
       return
     }
 

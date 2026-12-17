@@ -13,9 +13,18 @@
       "year": "2026",
       "isNew": true,
       "links": [
-        { "label": "arXiv", "url": "https://arxiv.org/abs/2611.01598" },
-        { "label": "Code", "url": "https://github.com/elixpo/qfabric" },
-        { "label": "Zenodo", "url": "https://doi.org/10.5281/zenodo.23692354" }
+        {
+          "label": "arXiv",
+          "url": "https://arxiv.org/abs/2611.01598"
+        },
+        {
+          "label": "Code",
+          "url": "https://github.com/elixpo/qfabric"
+        },
+        {
+          "label": "Zenodo",
+          "url": "https://doi.org/10.5281/zenodo.23692354"
+        }
       ]
     },
     {
@@ -25,10 +34,22 @@
       "year": "2026",
       "isNew": true,
       "links": [
-        { "label": "arXiv", "url": "https://arxiv.org/abs/2610.35935" },
-        { "label": "Artifact (Zenodo)", "url": "https://doi.org/10.5281/zenodo.23543367" },
-        { "label": "Source", "url": "https://github.com/elixpo/falera/tree/main/paper" },
-        { "label": "Code", "url": "https://github.com/elixpo/falera" }
+        {
+          "label": "arXiv",
+          "url": "https://arxiv.org/abs/2610.35935"
+        },
+        {
+          "label": "Artifact (Zenodo)",
+          "url": "https://doi.org/10.5281/zenodo.23543367"
+        },
+        {
+          "label": "Source",
+          "url": "https://github.com/elixpo/falera/tree/main/paper"
+        },
+        {
+          "label": "Code",
+          "url": "https://github.com/elixpo/falera"
+        }
       ]
     },
     {
@@ -38,11 +59,29 @@
       "year": "2026",
       "isNew": false,
       "links": [
-        { "label": "arXiv", "url": "https://arxiv.org/abs/2609.05463" },
-        { "label": "Hugging Face", "url": "https://huggingface.co/papers/2609.05463" },
-        { "label": "Live Space", "url": "https://huggingface.co/spaces/Elixpo/OreoLook" },
-        { "label": "Dataset", "url": "https://huggingface.co/datasets/p-research/oreolook-research-evals" }
+        {
+          "label": "arXiv",
+          "url": "https://arxiv.org/abs/2609.05463"
+        },
+        {
+          "label": "Hugging Face",
+          "url": "https://huggingface.co/papers/2609.05463"
+        },
+        {
+          "label": "Live Space",
+          "url": "https://huggingface.co/spaces/Elixpo/OreoLook"
+        },
+        {
+          "label": "Dataset",
+          "url": "https://huggingface.co/datasets/p-research/oreolook-research-evals"
+        }
       ]
+    },
+    {
+      "title": "Getting Into Ubuntu: The Long Way Through Debian",
+      "status": "Full Circle Magazine · accepted for a future issue",
+      "year": "2026",
+      "isNew": true
     },
     {
       "title": "Exploring Microcode CPU Instructions with a RISC 8-Bit Breadboard Computer",
