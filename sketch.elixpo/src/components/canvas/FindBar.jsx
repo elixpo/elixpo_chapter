@@ -126,50 +126,64 @@ export default function FindBar() {
   return (
     <div className="fixed top-14 right-4 z-[1000] font-[lixFont]">
       <div className="flex items-center gap-2 bg-surface-card/95 backdrop-blur-lg border border-border-light rounded-xl px-3 py-2 shadow-xl min-w-[300px]">
-        <i className="bx bx-search text-text-muted text-sm" />
+        <i className="bx bx-search text-text-muted text-sm" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"
           value={query}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
+          aria-label="Find text on canvas"
           placeholder="Find text on canvas..."
           className="flex-1 bg-transparent text-text-primary text-xs outline-none placeholder:text-text-dim font-[lixFont]"
         />
 
-        {results.length > 0 && (
-          <span className="text-text-dim text-xs whitespace-nowrap">
-            {activeIndex + 1}/{results.length}
-          </span>
-        )}
-        {query && results.length === 0 && (
-          <span className="text-red-400/70 text-xs whitespace-nowrap">
-            No results
-          </span>
-        )}
+        <span role="status" aria-live="polite" aria-atomic="true">
+          {results.length > 0 && (
+            <>
+              <span className="sr-only">
+                Match {activeIndex + 1} of {results.length}
+              </span>
+              <span className="text-text-dim text-xs whitespace-nowrap" aria-hidden="true">
+                {activeIndex + 1}/{results.length}
+              </span>
+            </>
+          )}
+          {query && results.length === 0 && (
+            <span className="text-red-400/70 text-xs whitespace-nowrap">
+              No results
+            </span>
+          )}
+        </span>
 
         {results.length > 1 && (
           <div className="flex items-center gap-0.5">
             <button
+              type="button"
+              aria-label="Previous match"
               onClick={() => goToResult((activeIndex - 1 + results.length) % results.length)}
               className="w-5 h-5 flex items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
             >
-              <i className="bx bx-chevron-up text-sm" />
+              <i className="bx bx-chevron-up text-sm" aria-hidden="true" />
             </button>
             <button
+              type="button"
+              aria-label="Next match"
               onClick={() => goToResult((activeIndex + 1) % results.length)}
               className="w-5 h-5 flex items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
             >
-              <i className="bx bx-chevron-down text-sm" />
+              <i className="bx bx-chevron-down text-sm" aria-hidden="true" />
             </button>
           </div>
         )}
 
         <button
+          type="button"
+          aria-label="Close find bar"
           onClick={closeFindBar}
           className="w-5 h-5 flex items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors"
         >
-          <i className="bx bx-x text-sm" />
+          <i className="bx bx-x text-sm" aria-hidden="true" />
         </button>
       </div>
     </div>
