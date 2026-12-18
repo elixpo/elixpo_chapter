@@ -108,32 +108,38 @@ The `onEvent` callback receives:
 ```javascript
 import { TOOLS } from '@elixpo/lixsketch';
 
-TOOLS.SELECT      // Selection/move tool
-TOOLS.PAN         // Pan/hand tool
-TOOLS.RECTANGLE   // Rectangle drawing
-TOOLS.CIRCLE      // Circle/ellipse drawing
-TOOLS.LINE        // Line drawing
-TOOLS.ARROW       // Arrow drawing
-TOOLS.FREEHAND    // Freehand brush
-TOOLS.TEXT        // Text placement
-TOOLS.CODE        // Code block
-TOOLS.ERASER      // Eraser
-TOOLS.LASER       // Laser pointer
-TOOLS.IMAGE       // Image insertion
-TOOLS.FRAME       // Frame/artboard
-TOOLS.ICON        // Icon insertion
+TOOLS.SELECT        // Selection/move tool
+TOOLS.PAN           // Pan/hand tool
+TOOLS.RECTANGLE     // Rectangle drawing
+TOOLS.CIRCLE        // Circle/ellipse drawing
+TOOLS.LINE          // Line drawing
+TOOLS.ARROW         // Arrow drawing
+TOOLS.FREEHAND      // Freehand brush
+TOOLS.TEXT          // Text placement
+TOOLS.CODE          // Code block
+TOOLS.ERASER        // Eraser
+TOOLS.LASER         // Laser pointer
+TOOLS.IMAGE         // Image insertion
+TOOLS.FRAME         // Frame/artboard
+TOOLS.ICON          // Icon insertion
+TOOLS.DRAW_SHAPE    // Freehand-to-shape recognition
+TOOLS.PAINT_BUCKET  // Fill/paint bucket
+TOOLS.LASSO         // Lasso freeform selection
+TOOLS.WEB_EMBED     // Web embed frame
 ```
 
 ### Shape Classes
 
-All shape classes are exported for advanced use:
+Shape classes depend on globals (`rough`, `svg`) created during `engine.init()`, so they cannot be statically imported from `@elixpo/lixsketch`. After `await engine.init()`, access them via `engine._modules.shapes` or `window` (`Rectangle`, `Circle`, `Arrow`, `Line`, `TextShape`, `CodeShape`, `ImageShape`, `IconShape`, `Frame`, `FreehandStroke`):
 
 ```javascript
-import {
+await engine.init();
+
+const {
   Rectangle, Circle, Arrow, Line,
   TextShape, CodeShape, ImageShape,
-  IconShape, Frame, FreehandStroke
-} from '@elixpo/lixsketch';
+  IconShape, Frame, FreehandStroke,
+} = engine._modules.shapes;
 ```
 
 ## Fonts
@@ -146,18 +152,28 @@ import '@elixpo/lixsketch/fonts';
 
 ## File Format
 
-The `.lixsketch` format is JSON:
+`.lixsketch` files use a LixScript-based plain-text format starting with a `lixsketch 1` header:
 
-```json
-{
-  "format": "lixsketch",
-  "version": 1,
-  "name": "My Diagram",
-  "shapes": [...]
+```lixsketch
+lixsketch 1
+@name "My Diagram"
+
+rect start at 200, 60 size 200x65 {
+  stroke: #4A90D9
+  label: "Start"
 }
+
+rect end at start.x, start.bottom + 150 size 200x65 {
+  stroke: #2ECC71
+  label: "End"
+}
+
+arrow a1 from start.bottom to end.top
 ```
 
-Files are fully interoperable between the web app, VS Code extension, and any custom integration.
+Use `compileLixSketch()`, `lixSketchToScene()`, and `sceneToLixSketch()` (exported from `@elixpo/lixsketch`) to compile and serialize `.lixsketch` text. Legacy v1 scene JSON (`.lixjson` / `.json`) still loads through `sceneFromFileText()`, which detects both formats automatically.
+
+See the full grammar and property reference in [`src/content/docs/lixsketch-dsl.md`](../../src/content/docs/lixsketch-dsl.md). Files are fully interoperable between the web app, VS Code extension, and any custom integration.
 
 ## MCP server (coming soon)
 

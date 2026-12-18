@@ -26,6 +26,42 @@ export function formatMermaidErrors(errors) {
   return message
 }
 
+function getAiActorPayload() {
+  const authState = useAuthStore.getState()
+  if (authState.isAuthenticated && authState.user?.id) {
+    return { userId: authState.user.id }
+  }
+  return { guestId: localStorage.getItem('lixsketch-guest-session') || 'anonymous' }
+}
+
+function syncAiUsageAfterGeneration(data, mode, setAiQuota) {
+  if (data?.usageRecorded && data?.quota) {
+    setAiQuota({
+      used: data.quota.used,
+      limit: data.quota.limit === 'unlimited' ? Infinity : data.quota.limit,
+      remaining: data.quota.remaining === 'unlimited' ? Infinity : data.quota.remaining,
+    })
+    return
+  }
+
+  fetch(`${WORKER_URL}/api/ai/usage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...getAiActorPayload(), mode }),
+  })
+    .then(r => r.json())
+    .then(d => {
+      if (d.used !== undefined) {
+        setAiQuota({
+          used: d.used,
+          limit: d.limit === 'unlimited' ? Infinity : d.limit,
+          remaining: d.remaining === 'unlimited' ? Infinity : d.remaining,
+        })
+      }
+    })
+    .catch(() => {})
+}
+
 function DiagramLoadingAnimation({ color = '#4A90D9' }) {
   const c2 = color === '#4A90D9' ? '#9B59B6' : '#4A90D9'
   const c3 = '#2ECC71'
@@ -554,6 +590,7 @@ export default function AIModal() {
           mode: 'lixscript',
           history: chatHistory.length > 0 ? chatHistory : undefined,
           previousLixCode: lixCode || undefined,
+          ...getAiActorPayload(),
         }),
         signal: controller.signal,
       })
@@ -575,30 +612,8 @@ export default function AIModal() {
         return
       }
 
-      // Record usage after successful generation
-      const authState = useAuthStore.getState()
-      const usageBody = { mode: 'lixscript' }
-      if (authState.isAuthenticated && authState.user?.id) {
-        usageBody.userId = authState.user.id
-      } else {
-        usageBody.guestId = localStorage.getItem('lixsketch-guest-session') || 'anonymous'
-      }
-      fetch(`${WORKER_URL}/api/ai/usage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(usageBody),
-      })
-        .then(r => r.json())
-        .then(d => {
-          if (d.used !== undefined) {
-            setAiQuota({
-              used: d.used,
-              limit: d.limit === 'unlimited' ? Infinity : d.limit,
-              remaining: d.remaining === 'unlimited' ? Infinity : d.remaining,
-            })
-          }
-        })
-        .catch(() => {})
+      // Record usage after successful generation (server already recorded if usageRecorded)
+      syncAiUsageAfterGeneration(data, 'lixscript', setAiQuota)
 
       // AI returned LixScript code — switch to code tab and populate
       if (data.lixscript) {
@@ -647,6 +662,7 @@ export default function AIModal() {
           mode: 'research-lixscript',
           history: chatHistory.length > 0 ? chatHistory : undefined,
           previousLixCode: researchLixCode || undefined,
+          ...getAiActorPayload(),
         }),
         signal: controller.signal,
       })
@@ -669,29 +685,7 @@ export default function AIModal() {
       }
 
       // Record usage
-      const authState = useAuthStore.getState()
-      const usageBody = { mode: 'research-lixscript' }
-      if (authState.isAuthenticated && authState.user?.id) {
-        usageBody.userId = authState.user.id
-      } else {
-        usageBody.guestId = localStorage.getItem('lixsketch-guest-session') || 'anonymous'
-      }
-      fetch(`${WORKER_URL}/api/ai/usage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(usageBody),
-      })
-        .then(r => r.json())
-        .then(d => {
-          if (d.used !== undefined) {
-            setAiQuota({
-              used: d.used,
-              limit: d.limit === 'unlimited' ? Infinity : d.limit,
-              remaining: d.remaining === 'unlimited' ? Infinity : d.remaining,
-            })
-          }
-        })
-        .catch(() => {})
+      syncAiUsageAfterGeneration(data, 'research-lixscript', setAiQuota)
 
       if (data.lixscript) {
         setResearchLixCode(data.lixscript)
@@ -737,8 +731,11 @@ export default function AIModal() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: text, mode: 'text',
-          history: chatHistory, previousDiagram: previewDiagram,
+          prompt: text,
+          mode: 'text',
+          history: chatHistory,
+          previousDiagram: previewDiagram,
+          ...getAiActorPayload(),
         }),
       })
       let data

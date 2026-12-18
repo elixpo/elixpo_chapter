@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import useUIStore from '../../store/useUIStore'
+import { getCommandShapeBounds } from '../../../core/CanvasCommands.js'
 
 export default function FindBar() {
   const open = useUIStore((s) => s.findBarOpen)
@@ -36,10 +37,13 @@ export default function FindBar() {
     if (!result || !window.svg) return
 
     const shape = result.shape
-    const x = shape.x || 0
-    const y = shape.y || 0
-    const w = shape.width || 100
-    const h = shape.height || 30
+    const bounds = getCommandShapeBounds(shape, window) || result.bounds || {
+      x: shape.x || 0,
+      y: shape.y || 0,
+      width: shape.width || 100,
+      height: shape.height || 30,
+    }
+    const { x, y, width: w, height: h } = bounds
 
     // Create highlight rect
     const ns = 'http://www.w3.org/2000/svg'

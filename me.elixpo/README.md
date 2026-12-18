@@ -154,21 +154,24 @@ source is MIT.
 
 ---
 
-### Adding a new member
+### Add your portfolio
 
-1. Create a new directory under `content/` with the member's name.
-2. Add the required JSON files: `profile.json`, `home.json`, `about.json`, `projects.json`, `publications.json`, `spotlight.json`, `recommendations.json`, `work.json`, `connect.json`.
-   In `profile.json`, `birthday` is optional: `"MM-DD"` (no year), or `null`. On that day, in
-   India time, the member's pages show a birthday banner and the landing page points to them.
-   Also add the date to `birthdays` in agent.elixpo's `config/festivals.yaml` so every Elixpo
-   site celebrates. Preview with `?birthday=preview` or `?birthday=<name>`.
-   The banner's "Send a wish" counter is served by `functions/api/wishes/[slug].js`. Wishes are
-   stored on the member's Elixpo account (`users.birthday_wishes` in the accounts database), so
-   the member needs an account with `member = 1` and `portfolio_slug` set (accounts.elixpo
-   migration 0028). Locally, point `NEXT_PUBLIC_WISHES_API` at a `wrangler pages dev` server.
-3. Add assets under `public/assets/{name}/`.
-4. The member's portfolio will be available at `/{name}`.
-5. Submit a PR with the new content and assets, and we'll review it for deployment.
+Everyone with a portfolio is listed in [MEMBERS.md](MEMBERS.md), which updates itself when a portfolio is merged.
+
+Anyone can add a page with one pull request: me.elixpo.com is built in the
+open, and adding your portfolio is a contribution in itself. Follow
+[CONTRIBUTING.md](CONTRIBUTING.md#add-your-portfolio) or the guide at
+[me.elixpo.com/build](https://me.elixpo.com/build). Only `profile.json` is
+required; `home`, `about`, `connect`, `projects`, `publications`, `blogs`,
+`talks` and `work` are optional.
+
+**Birthdays (optional).** In `profile.json`, `birthday` is `"MM-DD"` (no year)
+or `null`. On that day, in India time, the member's pages show a birthday
+banner. Also add the date to `birthdays` in agent.elixpo's
+`config/festivals.yaml`. Preview with `?birthday=preview` or `?birthday=<name>`.
+The "Send a wish" counter (`functions/api/wishes/[slug].js`) needs an Elixpo
+account with `member = 1` and `portfolio_slug` set; locally, point
+`NEXT_PUBLIC_WISHES_API` at a `wrangler pages dev` server.
 
 <p align="center">
   <sub>Made in the open, together. © 2023-2026 Elixpo.</sub>

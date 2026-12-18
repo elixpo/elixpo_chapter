@@ -7,7 +7,11 @@ export default async function sitemap() {
     // Static routes
     const staticRoutes = [
         "",
+        "/templates",
         "/docs",
+        "/docs/lixsketch-dsl",
+        "/docs/mermaid",
+        "/docs/connectors",
         ...(PAID_PLANS_ENABLED ? ["/pricing"] : []),
         "/teams",
         "/resources/blog",

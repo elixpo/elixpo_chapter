@@ -204,6 +204,7 @@ function applyCanvasTheme(resolved) {
 const useUIStore = create((set, get) => ({
   // --- Modals ---
   saveModalOpen: false,
+  saveModalTab: 'save',
   aiModalOpen: false,
   commandPaletteOpen: false,
   exportImageModalOpen: false,
@@ -212,7 +213,9 @@ const useUIStore = create((set, get) => ({
   imageGenerateModalOpen: false,
 
   toggleSaveModal: () =>
-    set((s) => ({ saveModalOpen: !s.saveModalOpen })),
+    set((s) => ({ saveModalOpen: !s.saveModalOpen, ...(!s.saveModalOpen ? { saveModalTab: 'save' } : {}) })),
+  openSaveModal: (tab = 'save') =>
+    set({ saveModalOpen: true, saveModalTab: tab }),
   toggleAIModal: () =>
     set((s) => ({ aiModalOpen: !s.aiModalOpen })),
   toggleCommandPalette: () =>

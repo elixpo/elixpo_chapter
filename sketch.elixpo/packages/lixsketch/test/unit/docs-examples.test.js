@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
+import { TOOLS } from '../../src/index.js'
 import { compileLixSketch, lixSketchToScene, sceneToLixSketch } from '../../src/core/LixSketchFormat.js'
 import { parseMermaid, unsupportedMermaidType } from '../../src/core/AIRenderer.js'
 import { parseSequenceDiagram } from '../../src/core/MermaidSequenceParser.js'
@@ -15,6 +16,7 @@ const DOCS = [
     '../../../../src/content/docs/lixsketch-dsl.md',
     '../../../../src/content/docs/mermaid.md',
     '../../../../LIXSCRIPT.md',
+    '../../README.md',
 ]
 
 function codeBlocks(path) {
@@ -105,5 +107,15 @@ describe('Mermaid behaviour documented in mermaid.md', () => {
         const d = parseMermaid('flowchart LR\n  classDef hot fill:#E74C3C,stroke:#922B21,stroke-width:3px,color:#ffffff\n  A[Alert] --> B\n  class A hot\n  style B stroke-width:4px')
         expect(d.nodes.find(n => n.id === 'A')).toMatchObject({ fill: '#E74C3C', stroke: '#922B21', strokeWidth: 3, labelColor: '#ffffff' })
         expect(d.nodes.find(n => n.id === 'B')).toMatchObject({ strokeWidth: 4 })
+    })
+})
+
+describe('packages/lixsketch/README.md', () => {
+    it('documents every key in TOOLS under Available Tools', () => {
+        const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8')
+        const sectionMatch = readme.match(/### Available Tools\r?\n([\s\S]*?)\r?\n### /)
+        expect(sectionMatch).toBeTruthy()
+        const documented = Array.from(sectionMatch[1].matchAll(/TOOLS\.([A-Z0-9_]+)/g), m => m[1]).sort()
+        expect(documented).toEqual(Object.keys(TOOLS).sort())
     })
 })

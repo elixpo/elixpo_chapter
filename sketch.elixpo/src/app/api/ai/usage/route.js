@@ -1,21 +1,20 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
+import { checkAiQuota, formatPostUsageQuota, recordAiUsage } from '@/lib/aiQuota'
 
 export const runtime = 'edge'
-
-const AI_LIMITS = {
-  guest: 5,
-  free: 10,
-  pro: 50,
-  team: -1,
-}
 
 export async function POST(request) {
   try {
     const { DB } = getCloudflareBindings()
-    const body = await request.json()
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    }
 
-    if (!body.userId && !body.guestId) {
+    if (!body?.userId && !body?.guestId) {
       return NextResponse.json({ error: 'Missing userId or guestId' }, { status: 400 })
     }
 
@@ -28,43 +27,29 @@ export async function POST(request) {
       })
     }
 
-    let tier = 'guest'
-    if (body.userId) {
-      const user = await DB.prepare(
-        `SELECT tier FROM users WHERE id = ?`
-      ).bind(body.userId).first()
-      tier = user?.tier || 'free'
-    }
+    const quota = await checkAiQuota(DB, {
+      userId: body.userId || null,
+      guestId: body.guestId || null,
+    })
 
-    const limit = AI_LIMITS[tier] ?? 10
-    const col = body.userId ? 'user_id' : 'guest_id'
-    const identifier = body.userId || body.guestId
-
-    // Check current usage
-    const result = await DB.prepare(
-      `SELECT COUNT(*) as count FROM ai_usage
-       WHERE ${col} = ? AND used_at >= date('now')`
-    ).bind(identifier).first()
-
-    const used = result?.count || 0
-
-    if (limit !== -1 && used >= limit) {
+    if (!quota.allowed) {
       return NextResponse.json(
-        { error: 'Daily AI limit reached', quotaExceeded: true, used, limit },
+        { error: 'Daily AI limit reached', quotaExceeded: true, used: quota.used, limit: quota.rawLimit },
         { status: 429 }
       )
     }
 
-    // Record usage
-    const id = crypto.randomUUID()
-    await DB.prepare(
-      `INSERT INTO ai_usage (id, user_id, guest_id, mode) VALUES (?, ?, ?, ?)`
-    ).bind(id, body.userId || null, body.guestId || null, body.mode || 'lixscript').run()
+    await recordAiUsage(DB, {
+      userId: body.userId || null,
+      guestId: body.guestId || null,
+      mode: body.mode || 'lixscript',
+    })
 
+    const updated = formatPostUsageQuota(quota)
     return NextResponse.json({
-      used: used + 1,
-      limit: limit === -1 ? 'unlimited' : limit,
-      remaining: limit === -1 ? 'unlimited' : Math.max(0, limit - used - 1),
+      used: updated.used,
+      limit: updated.limit,
+      remaining: updated.remaining,
     })
   } catch (err) {
     console.error('[api/ai/usage] Error:', err)

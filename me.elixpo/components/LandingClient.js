@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { LandingBirthday } from "@/components/BirthdayCelebration";
+import RegistryNav from "@/components/RegistryNav";
 
 export default function LandingClient({ profiles }) {
   const [query, setQuery] = useState("");
@@ -17,15 +18,7 @@ export default function LandingClient({ profiles }) {
 
   return (
     <main className="registry-page">
-      <header className="registry-nav">
-        <a className="registry-brand" href="https://elixpo.com">
-          <img src="/icon.png" alt="" width="34" height="34" />
-          <span><strong>Elixpo</strong><small>Member portfolios</small></span>
-        </a>
-        <a className="portfolio-button portfolio-button-dark" href="https://elixpo.com/people">
-          Organization directory <span aria-hidden="true">↗</span>
-        </a>
-      </header>
+      <RegistryNav />
 
       <LandingBirthday profiles={profiles} />
 

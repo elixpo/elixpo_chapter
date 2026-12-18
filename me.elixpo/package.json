@@ -40,7 +40,8 @@
     "deploy": "./deploy.sh build deploy",
     "optimize:media": "node scripts/optimize-deploy-media.mjs out",
     "gen:asset": "node scripts/generate-asset.mjs",
-    "gen:members": "node scripts/generate-asset.mjs members"
+    "gen:members": "node scripts/generate-asset.mjs members",
+    "members:list": "node scripts/generate-members.mjs"
   },
   "dependencies": {
     "express": "^5.2.1",

@@ -1,4 +1,5 @@
-import Link from "next/link";
+import RegistryNav from "@/components/RegistryNav";
+import CopyAgentPrompt from "@/components/CopyAgentPrompt";
 
 const REPO = "https://github.com/elixpo/me.elixpo";
 const DISCORD = "https://discord.gg/PpUYZy65G8";
@@ -83,30 +84,49 @@ const rules = [
 export default function BuildPage() {
   return (
     <main className="registry-page">
-      <header className="registry-nav">
-        <Link className="registry-brand" href="/">
-          <img src="/icon.png" alt="" width="34" height="34" />
-          <span><strong>Elixpo</strong><small>Member portfolios</small></span>
-        </Link>
-        <a className="portfolio-button portfolio-button-dark" href={REPO}>
-          Open the repository <span aria-hidden="true">↗</span>
-        </a>
-      </header>
+      <RegistryNav ctaHref={`${REPO}/fork`} ctaLabel="Fork me.elixpo" />
 
-      <section className="portfolio-page-hero">
+      <section className="portfolio-page-hero build-hero">
         <div className="portfolio-geometry" aria-hidden="true"><i /><i /><i /><i /></div>
         <div className="portfolio-page-hero-copy">
           <p className="portfolio-eyebrow">Guide / one pull request</p>
           <h1>Build your own <em>portfolio.</em></h1>
           <p className="portfolio-lede">
-            Every page on me.elixpo.com is a folder of JSON files and a few photos in a public repository. Add yours
-            with one pull request, and it sits next to the people you build with.
+            Every page on me.elixpo.com is a folder of JSON files and a few photos in a public repository. Anyone
+            can add theirs with one pull request, and it sits next to the people building Elixpo.
           </p>
           <div className="portfolio-actions">
             <a className="portfolio-button portfolio-button-dark" href={`${REPO}/fork`}>Fork me.elixpo <span aria-hidden="true">↗</span></a>
             <a className="portfolio-button portfolio-button-outline" href={`${REPO}/tree/main/content/souvik`}>See an example folder <span aria-hidden="true">↗</span></a>
           </div>
+          <div className="build-agent">
+            <CopyAgentPrompt />
+            <p>Using Claude Code, Cursor, Copilot or another coding agent? Copy these instructions, paste them in, and it walks you through every step.</p>
+          </div>
         </div>
+
+        <aside className="build-preview" aria-label="What you add">
+          <div className="build-preview-bar"><i /><i /><i /><span>your pull request</span></div>
+          <ul className="build-tree">
+            <li><b>content/</b></li>
+            <li className="is-new">yourname/ <em>new</em></li>
+            <li className="is-file">profile.json <small>required</small></li>
+            <li className="is-file">home.json · about.json</li>
+            <li className="is-file">projects.json · connect.json</li>
+            <li><b>public/assets/</b></li>
+            <li className="is-new">yourname/ <em>photos</em></li>
+            <li className="is-file">about/landing-card.webp</li>
+            <li><b>content/portfolio-order.json</b> <em>+1 line</em></li>
+          </ul>
+          <pre className="build-code"><code>{`{
+  "name": "Your Name",
+  "siteName": "Yourname",
+  "siteDescription": "What you build",
+  "location": "Your city",
+  "socials": [{ "platform": "GitHub", ... }]
+}`}</code></pre>
+          <p className="build-preview-url">me.elixpo.com/<strong>yourname</strong></p>
+        </aside>
       </section>
 
       <section className="portfolio-section build-guide">

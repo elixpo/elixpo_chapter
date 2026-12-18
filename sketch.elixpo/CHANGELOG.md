@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### @elixpo/lixsketch
+- Cap both width and height in `compressImage()`, keep JPEG quality at or above `0.4`, and reject when `canvas.toBlob` returns `null` (#288)
+
 ## v5.5.4 (2026-06-08)
 
 ### Other

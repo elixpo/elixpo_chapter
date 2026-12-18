@@ -1,21 +1,36 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings } from '@/lib/cloudflare'
 import { getPlanLimits, normalizePlanTier } from '@/lib/planLimits'
+import { validateImageSignPayload } from '@/lib/sceneValidation'
 
 export const runtime = 'edge'
 
 export async function POST(request) {
   try {
-    const body = await request.json()
-
-    if (!body.sessionId || !Number(body.sizeBytes)) {
-      return NextResponse.json({ error: 'Missing sessionId or image size' }, { status: 400 })
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
 
+    const validation = validateImageSignPayload(body, process.env)
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: validation.status })
+    }
+    const {
+      sessionId,
+      requestedBytes,
+      timestamp,
+      folder,
+      publicId,
+      apiSecret,
+      apiKey,
+    } = validation
+
     const { DB } = getCloudflareBindings()
-    const requestedBytes = Math.max(0, Math.floor(Number(body.sizeBytes)))
     const scene = await DB.prepare(`SELECT created_by, owner_type FROM scenes WHERE session_id = ?`)
-      .bind(body.sessionId).first()
+      .bind(sessionId).first()
     let tier = 'guest'
     if (scene?.owner_type === 'user' && scene.created_by) {
       const user = await DB.prepare(`SELECT tier FROM users WHERE id = ?`).bind(scene.created_by).first()
@@ -26,7 +41,7 @@ export async function POST(request) {
       `SELECT COALESCE(SUM(size_bytes), 0) AS total FROM image_assets
        WHERE session_id = ? AND storage_provider = 'platform_cloudinary'
          AND (status = 'complete' OR created_at >= datetime('now', '-1 hour'))`
-    ).bind(body.sessionId).first()
+    ).bind(sessionId).first()
     if ((usage?.total || 0) + requestedBytes > limitBytes) {
       return NextResponse.json({
         error: 'IMAGE_LIMIT',
@@ -36,18 +51,11 @@ export async function POST(request) {
       }, { status: 429 })
     }
 
-    const timestamp = Math.floor(Date.now() / 1000)
-    const folder = `lixsketch/${body.sessionId}`
-    const publicId = `${folder}/${body.filename || `img_${timestamp}`}`
-
     await DB.prepare(
       `INSERT INTO image_assets (public_id, session_id, size_bytes, status, storage_provider)
        VALUES (?, ?, ?, 'pending', 'platform_cloudinary')
        ON CONFLICT(public_id) DO UPDATE SET size_bytes = excluded.size_bytes, updated_at = datetime('now')`
-    ).bind(publicId, body.sessionId, requestedBytes).run()
-
-    const apiSecret = process.env.CLOUDINARY_KEY_SECRET
-    const apiKey = process.env.CLOUDINARY_KEY_
+    ).bind(publicId, sessionId, requestedBytes).run()
 
     // Generate Cloudinary signature (SHA-256 HMAC)
     const paramsToSign = `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}`

@@ -19,6 +19,7 @@ import { ImageShape } from '../shapes/ImageShape.js';
 import { IconShape } from '../shapes/IconShape.js';
 import { clearUndoHistory, pushCanvasResetAction } from './UndoRedo.js';
 import { applyContainerLabel, serializeContainerLabel } from './ShapeLabelState.js';
+import { getCommandShapeBounds } from './CanvasCommands.js';
 import { applySerializedAppearance, serializeAppearance } from './ShapeAppearance.js';
 import { readArrowheads, readLineArrowheads, serializeLineArrowheads } from './ArrowHeads.js';
 import { LIXSKETCH_EXTENSION, LIXSKETCH_MIME_TYPE, formatDiagnostic, sceneFromFileText, sceneToLixSketch } from './LixSketchFormat.js';
@@ -1223,18 +1224,25 @@ export function findTextOnCanvas(query) {
                     if (el.textContent) textContent += el.textContent + ' ';
                 });
             }
+            if (!textContent.trim() && typeof shape.text === 'string') {
+                textContent = shape.text;
+            }
         } else if (shape.shapeName === 'frame') {
             textContent = shape.frameName || '';
+        } else if (typeof shape.label === 'string' && shape.label.trim()) {
+            textContent = shape.label;
         }
 
         textContent = textContent.trim();
         if (textContent && textContent.toLowerCase().includes(lowerQuery)) {
+            const bounds = getCommandShapeBounds(shape);
             results.push({
                 shape,
                 text: textContent,
                 type: shape.shapeName,
-                x: shape.x || 0,
-                y: shape.y || 0,
+                x: bounds?.x ?? shape.x ?? 0,
+                y: bounds?.y ?? shape.y ?? 0,
+                bounds,
             });
         }
     }

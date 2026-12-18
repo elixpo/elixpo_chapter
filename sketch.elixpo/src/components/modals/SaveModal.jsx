@@ -60,6 +60,7 @@ const MODAL_TABS = [
 export default function SaveModal() {
   const { tier, limits } = usePlanEntitlements()
   const saveModalOpen = useUIStore((s) => s.saveModalOpen)
+  const saveModalTab = useUIStore((s) => s.saveModalTab)
   const toggleSaveModal = useUIStore((s) => s.toggleSaveModal)
   const workspaceName = useUIStore((s) => s.workspaceName)
   const setWorkspaceName = useUIStore((s) => s.setWorkspaceName)
@@ -147,6 +148,10 @@ export default function SaveModal() {
     generate()
     return () => { cancelled = true }
   }, [saveModalOpen, bgMode, resolvedTheme, canvasBackground])
+
+  useEffect(() => {
+    if (saveModalOpen && saveModalTab) setActiveTab(saveModalTab)
+  }, [saveModalOpen, saveModalTab])
 
   useEffect(() => {
     if (saveModalOpen && !publishTitle) setPublishTitle(workspaceName || '')

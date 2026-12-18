@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getCloudflareBindings, generateToken } from '@/lib/cloudflare'
 import { getPlanLimits, normalizePlanTier } from '@/lib/planLimits'
+import { validateSceneSavePayload } from '@/lib/sceneValidation'
 
 export const runtime = 'edge'
 
@@ -21,18 +22,26 @@ export async function POST(request) {
       return NextResponse.json({ sceneId: 'local-dev-mock-scene', token: 'local-dev-mock-token' }, { status: 200 })
     }
     
-    const body = await request.json()
-
-    if (!body.sessionId || !body.encryptedData) {
-      return NextResponse.json({ error: 'Missing sessionId or encryptedData' }, { status: 400 })
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
+
+    const validation = validateSceneSavePayload(body)
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: validation.status })
+    }
+    const { sessionId, encryptedData, sizeBytes, permission } = validation
 
     const workspaceName = String(body.workspaceName || 'Untitled').slice(0, MAX_WORKSPACE_NAME_LENGTH)
 
-    const ownerType = body.createdBy && !body.createdBy.startsWith('guest-') ? 'user' : 'guest'
+    const createdBy = typeof body.createdBy === 'string' ? body.createdBy : null
+    const ownerType = createdBy && !createdBy.startsWith('guest-') ? 'user' : 'guest'
     let tier = 'guest'
     if (ownerType === 'user') {
-      const user = await DB.prepare(`SELECT tier FROM users WHERE id = ?`).bind(body.createdBy).first()
+      const user = await DB.prepare(`SELECT tier FROM users WHERE id = ?`).bind(createdBy).first()
       tier = normalizePlanTier(user?.tier, true)
     }
     const maxWorkspaces = getPlanLimits(tier).workspaces
@@ -40,11 +49,10 @@ export async function POST(request) {
     // Check if this is an update to an existing workspace (same session_id)
     const existing = await DB.prepare(
       `SELECT id FROM scenes WHERE session_id = ?`
-    ).bind(body.sessionId).first()
+    ).bind(sessionId).first()
 
     if (existing) {
-      // Update existing workspace — no limit check needed
-      const sizeBytes = new Blob([body.encryptedData]).size
+      // Update existing workspace — no payload limit bypass; size validated above
       const expectedRevision = Number(body.expectedRevision)
       const conditional = Number.isInteger(expectedRevision) && expectedRevision >= 0
       const update = await DB.prepare(
@@ -53,7 +61,7 @@ export async function POST(request) {
          agent_revision = agent_revision + 1
          WHERE id = ?${conditional ? ' AND agent_revision = ?' : ''}`
       ).bind(
-        body.encryptedData,
+        encryptedData,
         workspaceName,
         sizeBytes,
         ownerType,
@@ -75,10 +83,10 @@ export async function POST(request) {
     }
 
     // New workspace — enforce limit
-    if (body.createdBy) {
+    if (createdBy) {
       const count = await DB.prepare(
         `SELECT COUNT(*) as count FROM scenes WHERE created_by = ? AND owner_type = ?`
-      ).bind(body.createdBy, ownerType).first()
+      ).bind(createdBy, ownerType).first()
 
       if (count && count.count >= maxWorkspaces) {
         return NextResponse.json({
@@ -93,7 +101,6 @@ export async function POST(request) {
     const sceneId = crypto.randomUUID()
     const token = generateToken()
     const permissionId = crypto.randomUUID()
-    const sizeBytes = new Blob([body.encryptedData]).size
 
     await DB.batch([
       DB.prepare(
@@ -101,11 +108,11 @@ export async function POST(request) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
       ).bind(
         sceneId,
-        body.sessionId,
+        sessionId,
         workspaceName,
-        body.encryptedData,
-        body.permission || 'view',
-        body.createdBy || null,
+        encryptedData,
+        permission,
+        createdBy,
         sizeBytes,
         ownerType
       ),
@@ -116,7 +123,7 @@ export async function POST(request) {
         permissionId,
         sceneId,
         token,
-        body.permission || 'view'
+        permission
       ),
     ])
 

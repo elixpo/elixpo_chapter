@@ -6,10 +6,8 @@ import useSketchStore, { TOOLS } from '../../store/useSketchStore'
 
 const CANVAS_COMMANDS = [
   // --- App ---
-  { label: 'Library', icon: 'bx-library', section: 'App' },
+  { label: 'Icon library', icon: 'bx-wink-smile', section: 'App', shortcut: 'I', action: 'tool:icon' },
   { label: 'Find on canvas', icon: 'bx-search', section: 'App', shortcut: 'Ctrl+F', action: 'findOnCanvas' },
-  { label: 'Live collaboration...', icon: 'bx-group', section: 'App' },
-  { label: 'Share', icon: 'bx-share-alt', section: 'App' },
   { label: 'Toggle theme', icon: 'bx-sun', section: 'App', action: 'toggleTheme' },
 
   // --- Export ---
@@ -22,10 +20,10 @@ const CANVAS_COMMANDS = [
   // --- Editor ---
   { label: 'Undo', icon: 'bx-undo', section: 'Editor', shortcut: 'Ctrl+Z', action: 'undo' },
   { label: 'Redo', icon: 'bx-redo', section: 'Editor', shortcut: 'Ctrl+Shift+Z', action: 'redo' },
-  { label: 'Zoom in', icon: 'bx-plus', section: 'Editor', shortcut: 'Ctrl++' },
-  { label: 'Zoom out', icon: 'bx-minus', section: 'Editor', shortcut: 'Ctrl+-' },
-  { label: 'Reset zoom', icon: 'bx-reset', section: 'Editor', shortcut: 'Ctrl+0' },
-  { label: 'Zoom to fit all elements', icon: 'bx-fullscreen', section: 'Editor', shortcut: 'Shift+1' },
+  { label: 'Zoom in', icon: 'bx-plus', section: 'Editor', shortcut: 'Ctrl++', action: 'zoomIn' },
+  { label: 'Zoom out', icon: 'bx-minus', section: 'Editor', shortcut: 'Ctrl+-', action: 'zoomOut' },
+  { label: 'Reset zoom', icon: 'bx-reset', section: 'Editor', shortcut: 'Ctrl+0', action: 'zoomReset' },
+  { label: 'Zoom to fit all elements', icon: 'bx-fullscreen', section: 'Editor', shortcut: 'Shift+1', action: 'zoomFit' },
   { label: 'Zoom to selection', icon: 'bx-zoom-in', section: 'Editor', shortcut: 'Shift+2', action: 'zoomToSelection' },
   { label: 'Toggle grid', icon: 'bx-grid-alt', section: 'Editor', shortcut: "Ctrl+'", action: 'toggleGrid' },
   { label: 'Toggle rulers', icon: 'bx-ruler', section: 'Editor', shortcut: 'Shift+R', action: 'toggleRulers' },
@@ -134,6 +132,7 @@ const TOOL_ACTION_MAP = {
   'tool:webEmbed': TOOLS.WEB_EMBED,
   'tool:text': TOOLS.TEXT,
   'tool:image': TOOLS.IMAGE,
+  'tool:icon': TOOLS.ICON,
   'tool:eraser': TOOLS.ERASER,
   'tool:laser': TOOLS.LASER,
   'tool:frame': TOOLS.FRAME,
@@ -264,6 +263,18 @@ export default function CommandPalette() {
         break
       case 'zoomToSelection':
         if (typeof window.zoomToSelection === 'function') window.zoomToSelection()
+        break
+      case 'zoomIn':
+        if (typeof window.zoomFromCenter === 'function') window.zoomFromCenter(1)
+        break
+      case 'zoomOut':
+        if (typeof window.zoomFromCenter === 'function') window.zoomFromCenter(-1)
+        break
+      case 'zoomReset':
+        if (typeof window.zoomReset === 'function') window.zoomReset()
+        break
+      case 'zoomFit':
+        if (typeof window.zoomFit === 'function') window.zoomFit()
         break
       case 'selectAll':
         useSketchStore.getState().setActiveTool(TOOLS.SELECT)

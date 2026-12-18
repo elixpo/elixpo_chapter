@@ -1,6 +1,14 @@
 export const runtime = 'edge'
 
 import { NextResponse } from 'next/server'
+import { getCloudflareBindings } from '@/lib/cloudflare'
+import { getAuthenticatedUser } from '@/lib/serverAuth'
+import {
+  checkAiQuota,
+  formatPostUsageQuota,
+  recordAiUsage,
+  validateAiGeneratePayload,
+} from '@/lib/aiQuota'
 import {
   SYSTEM_PROMPT,
   USER_PROMPT_TEXT,
@@ -23,15 +31,49 @@ const POLLINATIONS_URL = 'https://gen.pollinations.ai/v1/chat/completions'
 
 export async function POST(request) {
   try {
-    const { prompt, mode, history, previousDiagram, previousLixCode } = await request.json()
-
-    if (!prompt || !prompt.trim()) {
-      return NextResponse.json({ error: 'Prompt is required' }, { status: 400 })
+    let body
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     }
+
+    const validation = validateAiGeneratePayload(body)
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: validation.status })
+    }
+    const { prompt, mode, history, previousDiagram, previousLixCode } = validation
 
     const apiKey = process.env.POLLINATIONS_TEXT_API
     if (!apiKey) {
       return NextResponse.json({ error: 'API key not configured' }, { status: 500 })
+    }
+
+    const authUser = await getAuthenticatedUser(request)
+    const userId = authUser?.id || (typeof body.userId === 'string' && body.userId.trim()) || null
+    const guestId = !userId && typeof body.guestId === 'string' && body.guestId.trim() ? body.guestId.trim() : null
+
+    let DB = null
+    try {
+      DB = getCloudflareBindings()?.DB || null
+    } catch {
+      DB = null
+    }
+
+    let quotaState = null
+    if (DB && (userId || guestId)) {
+      quotaState = await checkAiQuota(DB, { userId, guestId })
+      if (!quotaState.allowed) {
+        return NextResponse.json(
+          {
+            error: 'Daily AI limit reached',
+            quotaExceeded: true,
+            used: quotaState.used,
+            limit: quotaState.rawLimit,
+          },
+          { status: 429 }
+        )
+      }
     }
 
     // Determine generation mode
@@ -94,13 +136,8 @@ export async function POST(request) {
     const messages = [{ role: 'system', content: systemPrompt }]
 
     // Include relevant history for multi-turn edits
-    if (history && Array.isArray(history) && history.length > 0) {
-      const recentHistory = history.slice(-4)
-      recentHistory.forEach(msg => {
-        if (msg.role === 'user' || msg.role === 'assistant') {
-          messages.push({ role: msg.role, content: msg.content })
-        }
-      })
+    if (history.length > 0) {
+      messages.push(...history.slice(-4))
     }
 
     messages.push({ role: 'user', content: userMessage })
@@ -140,6 +177,28 @@ export async function POST(request) {
 
     console.log('[AI Generate] Model output:', content.slice(0, 200))
 
+    let usageRecorded = false
+    let updatedQuota = null
+
+    const finalizeSuccess = async (payload) => {
+      if (DB && (userId || guestId)) {
+        try {
+          await recordAiUsage(DB, { userId, guestId, mode })
+          usageRecorded = true
+          if (quotaState) {
+            updatedQuota = formatPostUsageQuota(quotaState)
+          }
+        } catch (usageErr) {
+          console.error('[AI Generate] Usage recording failed:', usageErr)
+        }
+      }
+      return NextResponse.json({
+        ...payload,
+        ...(usageRecorded ? { usageRecorded: true } : {}),
+        ...(updatedQuota ? { quota: updatedQuota } : {}),
+      })
+    }
+
     // LixScript mode (including research-lixscript) — return the code directly
     if (isLixScript || isResearchLixScript) {
       // Strip markdown fences if the model wrapped it
@@ -153,7 +212,7 @@ export async function POST(request) {
       }
 
       console.log('[AI Generate] LixScript success:', cleaned.length, 'chars')
-      return NextResponse.json({ lixscript: cleaned })
+      return finalizeSuccess({ lixscript: cleaned })
     }
 
     // JSON diagram mode (including research paper) — parse and validate
@@ -180,7 +239,7 @@ export async function POST(request) {
       edges: diagram.edges?.length || 0,
     })
 
-    return NextResponse.json({ diagram })
+    return finalizeSuccess({ diagram })
   } catch (err) {
     if (err.name === 'AbortError') {
       console.error('[AI Generate] Request timed out')
