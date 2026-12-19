@@ -1,7 +1,7 @@
 # MCP connectors
 
 Crumb reaches third-party services through their own remote MCP servers and
-signs in to them with OAuth (`crumb mcp add|login|logout|list|remove`; see
+signs in to them with OAuth (`crumb mcp add|login|logout|enable|disable|list|remove`, or `/mcp` inside the terminal; see
 [mcp-boundary.md](mcp-boundary.md#signing-in-to-remote-mcp-servers)). Crumb
 runs no proxy and holds no shared client secret: each user signs in to the
 provider directly, and tokens stay in their OS keyring.
@@ -11,9 +11,11 @@ provider directly, and tokens stay in their OS keyring.
 - Only services a terminal coding agent needs, and that fit the Elixpo
   ecosystem. No catch-all integration hubs.
 - Only providers whose MCP server supports the MCP authorization spec with
-  dynamic client registration or client ID metadata documents. Providers that
-  need a registered OAuth app, marketplace review or a sensitive-scope audit
-  are out of scope until there is a concrete need.
+  dynamic client registration or client ID metadata documents. GitHub is the
+  one exception: it signs in with the device flow and Crumb's own registered
+  GitHub OAuth app (public client ID only, no secret). Other providers that
+  need a registered app, marketplace review or a sensitive-scope audit are out
+  of scope until there is a concrete need.
 - Connectors are added one at a time, each after a live sign-in and tool call
   against the real service.
 
@@ -39,7 +41,9 @@ is filled in after a live sign-in and tool call.
 | Id | URL | Registration | Signed in |
 | --- | --- | --- | --- |
 | atlassian | `https://mcp.atlassian.com/v1/mcp` | dynamic (2025-03-26 style, no resource metadata) | |
+| cloudflare | `https://bindings.mcp.cloudflare.com/mcp` | dynamic, public (checked 2026-12-20) | |
 | context7 | `https://mcp.context7.com/mcp` | dynamic, public; sign-in optional | |
+| github | `https://api.githubcopilot.com/mcp/` | device flow, Crumb's GitHub OAuth app | 2026-12-20 (sign-in) |
 | gitlab | `https://gitlab.com/api/v4/mcp` | dynamic, confidential only | |
 | huggingface | `https://huggingface.co/mcp` | dynamic, confidential only; sign-in optional | |
 | linear | `https://mcp.linear.app/mcp` | dynamic, public | |
@@ -49,9 +53,49 @@ is filled in after a live sign-in and tool call.
 | supabase | `https://mcp.supabase.com/mcp` | dynamic, confidential only | |
 | vercel | `https://mcp.vercel.com` | dynamic, public | |
 
-Not supported: GitHub (`api.githubcopilot.com/mcp/`) offers neither dynamic
-registration nor client ID metadata documents, so it needs a registered Crumb
-OAuth app; until then a personal access token works as a `credential`.
+## GitHub
+
+GitHub's server (`api.githubcopilot.com/mcp/`) names `github.com/login/oauth`
+as its authorization server, which offers neither dynamic registration nor
+client ID metadata documents. `crumb mcp login github` therefore uses the
+OAuth device flow (RFC 8628) with the public client ID of Crumb's GitHub OAuth
+app:
+
+1. Crumb asks `github.com/login/device/code` for a code, prints it with the
+   page `github.com/login/device`, and opens that page.
+2. It polls `github.com/login/oauth/access_token` at the interval GitHub
+   gives, slowing down when asked, until the code is approved, declined or
+   expires (15 minutes).
+3. The token is stored like every other MCP sign-in: keyring first,
+   `~/.crumb/mcp-oauth` otherwise. It never enters configuration, logs, the
+   model's context or agent commands (the sandbox hides `~/.crumb/mcp-oauth`).
+
+No client secret exists anywhere. The client ID is compiled in as
+`GITHUB_CLIENT_ID` in `crates/crumb-cli/src/mcp_command.rs`;
+`CRUMB_GITHUB_CLIENT_ID` overrides it for forks or other builds.
+
+OAuth app tokens do not expire and come without a refresh token. When GitHub
+rejects a token (revoked, or the app's access removed), the server reports
+"sign-in required" and `crumb mcp login github` signs in again.
+`crumb mcp logout github` deletes the local token; revoke the app itself under
+GitHub Settings → Applications → Authorized OAuth Apps.
+
+Scopes requested by default are `repo` and `read:org`: what the default
+toolsets need (repositories, issues, pull requests, users and their
+organizations). Narrow or widen them when adding the server, for example
+`crumb mcp add github --scope public_repo` for public repositories only, or add
+`notifications`, `gist`, `project` or `read:packages` for those toolsets.
+Organizations with OAuth app access restrictions must approve the app before
+their repositories are visible.
+
+Registering the app (maintainers): GitHub → Settings → Developer settings →
+OAuth Apps → New OAuth App. Name "Crumb", homepage
+`https://crumb.elixpo.com`, callback URL `https://crumb.elixpo.com` (unused by
+the device flow), then enable "Device Flow". Only the client ID goes into the
+code; do not generate a client secret.
+
+A personal access token as the server's `credential` still works instead of
+signing in.
 
 ## Open work
 

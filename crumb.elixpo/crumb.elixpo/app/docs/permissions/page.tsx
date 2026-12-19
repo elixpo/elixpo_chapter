@@ -26,6 +26,9 @@ export default function PermissionsPage() {
     <p>To make it the project default, set it in <Link href="/docs/configuration">.crumb/agent.json</Link>:</p>
     <Code title=".crumb/agent.json">{'{\n  "permissions": { "mode": "always-ask" }\n}'}</Code>
 
+    <h2 id="file-edits">File edits</h2>
+    <p>When the agent asks to create or edit a file, the approval prompt names the file and shows the change as a diff, worked out by Crumb from the request and the file on disk. Long diffs are cut to half the screen with a count of the rest. Binary, very large and credential files show the path only. After an edit runs, its <code>Edited</code> line in the conversation expands to the diff: click it or press <kbd>Ctrl</kbd>+<kbd>O</kbd>.</p>
+
     <h2 id="grants">Per-tool grants</h2>
     <p>Allow or deny single tools without changing the mode:</p>
     <OptionTable head={['Command', 'Tools']} rows={[

@@ -31,6 +31,7 @@ compare the value as written, so `OFF` or `False` counts as on.
 | Variable | What it does | Accepted values | Default | Read in |
 | --- | --- | --- | --- | --- |
 | `CRUMB_ACCOUNT_URL` | Base URL of the Crumb account site used by `crumb auth login`. Use it to test against a local web app. | An `https://` URL, or `http://` only for `localhost` or `127.0.0.1`. Anything else is rejected. | `https://crumb.elixpo.com` | `crates/crumb-cli/src/device_auth.rs` (`connect`, `trusted_origin`) |
+| `CRUMB_GITHUB_CLIENT_ID` | Client ID of the GitHub OAuth app used by `crumb mcp login github`, for forks and builds with their own app. It is public; no client secret is used. | A GitHub OAuth app client ID with device flow enabled. Blank counts as unset. | The client ID built into Crumb. | `crates/crumb-cli/src/mcp_command.rs` (`github_client_id`) |
 
 ### `crumb exec` custom endpoint
 

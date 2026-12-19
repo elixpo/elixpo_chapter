@@ -38,12 +38,22 @@ export default function McpPage() {
       [<code key="6">enabled</code>, <>Whether the server starts. Turn it on with <code>/plugins enable</code>.</>, <code key="f">false</code>],
     ]} />
 
+    <h2 id="panel">Manage servers inside Crumb</h2>
+    <p><code>/mcp</code> opens a panel with every server in the project and its status: connected (with how many tools it offers), needs sign-in, failed (with the error), disabled, or connecting on the next request. Pick a server with the arrow keys or the mouse and press <kbd>Enter</kbd> for its actions, or use <kbd>l</kbd> sign in, <kbd>o</kbd> sign out, <kbd>e</kbd> enable or disable, and <kbd>x</kbd> remove. Signing in opens your browser. Servers connect at the start of each request, so a change applies from the next one without restarting Crumb. The panel never shows tokens; with a screen reader, or when output is not a terminal, <code>/mcp</code> prints the same list as text.</p>
+    <Code>{'/mcp\n/mcp add linear\n/mcp login linear\n/mcp list'}</Code>
+    <p>The same commands work outside the terminal as <code>crumb mcp add|login|logout|enable|disable|remove|list</code>.</p>
+
     <h2 id="enable">Turn it on and grant tools</h2>
     <Code>{'/plugins enable files\n/plugins allow mcp__files__read_file\n/plugins deny mcp__files__write_file'}</Code>
     <p>Adding a server turns nothing on by itself. Under <code>sensitive-only</code> and <code>always-ask</code>, MCP tools ask for approval unless you grant them; local servers count as running a program, HTTP servers as network access. See <Link href="/docs/permissions">Approvals</Link>.</p>
 
     <h2 id="isolation">How servers are started</h2>
     <p>Local servers start in the project folder with a cleared environment: only <code>PATH</code> (and <code>SYSTEMROOT</code>, <code>WINDIR</code> on Windows) is passed through, so a server never sees your other environment variables or secrets.</p>
+
+    <h2 id="sign-in">Sign in to a hosted server</h2>
+    <p>Many services run their own MCP server that you sign in to instead of pasting a token. Add one by name and sign in from your shell:</p>
+    <Code>{'crumb mcp add github\ncrumb mcp login github'}</Code>
+    <p>Most servers open your browser and come back to Crumb on their own. GitHub shows a short code instead: enter it on <code>github.com/login/device</code> and approve Crumb. It asks for <code>repo</code> and <code>read:org</code>; add the server with <code>--scope public_repo</code> to limit it to public repositories. Sign-ins are kept in your system keyring, never in <code>.crumb/agent.json</code>, and agent commands can&apos;t read them. <code>crumb mcp logout github</code> removes it. <code>crumb mcp list</code> shows which servers are signed in.</p>
 
     <h2 id="marketplace">From the marketplace</h2>
     <Code>{'/marketplace install crumb/workspace-mcp'}</Code>

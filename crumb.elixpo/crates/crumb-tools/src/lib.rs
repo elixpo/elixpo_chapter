@@ -40,7 +40,8 @@ pub use rewind::{
     restore_code,
 };
 pub use sandbox::{
-    SANDBOX_EXEC_ARG, SandboxExec, parse_sandbox_exec, restrict_current_thread, writable_paths,
+    ReadGrants, SANDBOX_EXEC_ARG, SandboxExec, hidden_paths, parse_sandbox_exec, read_grants,
+    restrict_current_thread, sandbox_available, writable_paths,
 };
 pub use shell::{
     AgentShellConfig, RUN_SHELL_OUTSIDE_SANDBOX, register_shell_tool,

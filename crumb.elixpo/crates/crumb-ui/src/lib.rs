@@ -13,6 +13,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crumb_platform::Platform;
 
+mod streaming;
+
+pub use streaming::{LiveUpdate, StreamingResponse};
+
+mod diff;
+
+pub use diff::{DiffRow, change_counts, unified_diff};
+
 const WORDMARK: &str = r"░█████╗░██████╗░██╗░░░██╗███╗░░░███╗██████╗░
 ██╔══██╗██╔══██╗██║░░░██║████╗░████║██╔══██╗
 ██║░░╚═╝██████╔╝██║░░░██║██╔████╔██║██████╦╝
@@ -563,11 +571,11 @@ impl Renderer {
         agents: usize,
     ) -> String {
         let guide = if terminal_width < 52 {
-            "↵ steer · ^↵ queue · ^C cancel"
+            "↵ steer · ^↵ queue · Esc stop"
         } else if terminal_width < 80 {
-            "Enter steer · PgUp/PgDn scroll · Ctrl+C cancel"
+            "Enter steer · PgUp/PgDn scroll · Esc stop"
         } else {
-            "Type a follow-up · Enter steer · Ctrl+Enter queue · PgUp/PgDn scroll · /pause · Ctrl+C cancel"
+            "Type a follow-up · Enter steer · Ctrl+Enter queue · PgUp/PgDn scroll · /pause · Esc stop"
         };
         let available = usize::from(terminal_width.saturating_sub(2));
         if agents == 0 {
@@ -583,6 +591,13 @@ impl Renderer {
             self.paint(&count, "35;1"),
             self.paint(&format!("· {guide}"), "2")
         )
+    }
+
+    /// Whether output is for a screen reader, which gets plain lists
+    /// instead of drawn panels.
+    #[must_use]
+    pub fn is_screen_reader(&self) -> bool {
+        self.settings.output == OutputMode::ScreenReader
     }
 
     /// Renders the persistent state row immediately below the composer.
@@ -1071,6 +1086,132 @@ impl Renderer {
         }
     }
 
+    /// Renders a finished tool on the turn rail. A failure is marked and
+    /// shown in red so it stands out from the grey of finished work.
+    #[must_use]
+    pub fn agent_tool_finished(&self, label: &str, success: bool) -> String {
+        if success {
+            return self.agent_activity(label);
+        }
+        if self.settings.output == OutputMode::ScreenReader {
+            return format!("Failed: {label}");
+        }
+        format!(
+            "  {}  {} {}",
+            self.paint("│", "35"),
+            self.paint("✗", "31;1"),
+            self.paint(label, "31")
+        )
+    }
+
+    /// Styles the plain-text output of a slash command for the transcript.
+    /// A `◆ Title · details` header gets a cyan marker and a bold title,
+    /// `◇` notices match the turn notices, and the indented body moves under
+    /// the title with dim keys, coloured `●`/`○` markers and highlighted
+    /// `code`. Lines that already carry their own styling are left alone.
+    #[must_use]
+    pub fn command_output(&self, output: &str) -> String {
+        if self.settings.output == OutputMode::ScreenReader {
+            return output.to_owned();
+        }
+        output
+            .split('\n')
+            .map(|line| self.command_output_line(line))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn command_output_line(self, line: &str) -> String {
+        if line.trim().is_empty() || line.contains('\x1b') {
+            return line.to_owned();
+        }
+        if let Some(header) = line.strip_prefix("◆ ") {
+            let (title, details) = header
+                .split_once(FOOTER_SEPARATOR)
+                .map_or((header, None), |(title, details)| (title, Some(details)));
+            let details = details.map_or_else(String::new, |details| {
+                self.paint(&format!("{FOOTER_SEPARATOR}{details}"), "2")
+            });
+            return format!(
+                "  {} {}{details}",
+                self.paint("◆", "36;1"),
+                self.paint(title, "1")
+            );
+        }
+        if let Some(notice) = line.strip_prefix("◇ ") {
+            return format!(
+                "  {} {}",
+                self.paint("◇", "36;1"),
+                self.paint(notice, "38;5;250")
+            );
+        }
+        // The body sits under the title; a bare message keeps the gutter.
+        line.strip_prefix("  ").map_or_else(
+            || format!("  {}", self.inline_code(line)),
+            |body| format!("    {}", self.command_body(body)),
+        )
+    }
+
+    fn command_body(self, body: &str) -> String {
+        for (marker, style) in [("● ", "32;1"), ("○ ", "2")] {
+            if let Some(rest) = body.strip_prefix(marker) {
+                return format!(
+                    "{} {}",
+                    self.paint(marker.trim_end(), style),
+                    self.inline_code(rest)
+                );
+            }
+        }
+        // `key      value` rows: the key and its padding are dimmed.
+        if let Some(split) = body.find("  ")
+            && (1..=24).contains(&split)
+            && !body[..split].contains(FOOTER_SEPARATOR)
+        {
+            let value_start = body[split..]
+                .find(|character: char| character != ' ')
+                .map_or(body.len(), |offset| split + offset);
+            return format!(
+                "{}{}",
+                self.paint(&body[..value_start], "2"),
+                self.inline_code(&body[value_start..])
+            );
+        }
+        self.inline_code(body)
+    }
+
+    /// Highlights text between backticks and drops the backticks. Text with
+    /// an unmatched backtick is returned as it is.
+    fn inline_code(self, text: &str) -> String {
+        if !text.matches('`').count().is_multiple_of(2) {
+            return text.to_owned();
+        }
+        text.split('`')
+            .enumerate()
+            .map(|(index, part)| {
+                if index % 2 == 1 {
+                    self.paint(part, "36")
+                } else {
+                    part.to_owned()
+                }
+            })
+            .collect()
+    }
+
+    /// Renders a turn notice, such as a queued follow-up or a pause, on the
+    /// same rail as the turn's tool activity.
+    #[must_use]
+    pub fn agent_notice(&self, message: &str) -> String {
+        if self.settings.output == OutputMode::ScreenReader {
+            return format!("Notice: {message}");
+        }
+        format!(
+            "  {}  {} {}",
+            self.paint("│", "35"),
+            self.paint("◇", "36;1"),
+            self.paint(message, "38;5;250")
+        )
+    }
+
     /// Renders one edited-file activity with semantic diff colors.
     #[must_use]
     pub fn agent_file_change(&self, path: &str, additions: u64, deletions: u64) -> String {
@@ -1315,32 +1456,119 @@ impl Renderer {
         digest: &str,
         detail: Option<&str>,
     ) -> String {
+        self.agent_approval_prompt_with_preview(name, risk, digest, detail, None)
+    }
+
+    /// An approval prompt with a preview, such as a file edit's diff from
+    /// [`Renderer::diff_block`], between the action and the keys.
+    #[must_use]
+    pub fn agent_approval_prompt_with_preview(
+        &self,
+        name: &str,
+        risk: &str,
+        digest: &str,
+        detail: Option<&str>,
+        preview: Option<&str>,
+    ) -> String {
         let short_digest = digest.get(..12).unwrap_or(digest);
         if self.settings.output == OutputMode::ScreenReader {
             let mut prompt = format!(
-                "Approval required for {name}, risk {risk}, request {short_digest}. Enter or y allows once; a always allows this tool; s selects sensitive-only mode; f selects full access; n or escape denies."
+                "Approval required for {name}, risk {risk}, request {short_digest}. Enter or y allows once; n or escape denies. Saved for this project: a always allows this tool; s asks only for sensitive actions; f gives full access."
             );
             if let Some(detail) = detail {
                 let _ = write!(prompt, " Requested action: {detail}.");
             }
+            if let Some(preview) = preview {
+                let _ = write!(prompt, " Changes:\n{preview}");
+            }
             return prompt;
         }
-        let detail_line = detail.map_or_else(String::new, |detail| {
-            format!("\n     {}", self.paint(detail, "36;1"))
-        });
+        let mut prompt = self.approval_header("Allow", name, &format!("{risk} · {short_digest}"));
+        if let Some(detail) = detail {
+            prompt.push_str(&self.approval_detail(detail));
+        }
+        if let Some(preview) = preview {
+            let _ = write!(prompt, "\n{preview}");
+        }
+        prompt.push_str(&self.approval_keys(APPROVAL_KEYS_SAVING));
+        prompt
+    }
+
+    /// The first row of an approval prompt: the question, the tool and what
+    /// identifies the request, on a yellow rail that sets it apart from the
+    /// turn's activity.
+    fn approval_header(self, question: &str, name: &str, meta: &str) -> String {
         format!(
-            "  {}  {}\n  {} {}{}\n     {}\n     {}",
-            self.paint("[ CRUMB ]", "38;2;255;255;204;48;5;53;1"),
-            self.paint("Allow this tool once?", "33;1"),
-            self.paint("╰──▶", "33;1"),
-            self.paint(name, "1"),
-            detail_line,
-            self.paint(&format!("risk {risk} · request {short_digest}"), "2"),
-            self.paint(
-                "Enter/y once · a always allow tool · s sensitive · f full access · n/Esc deny",
-                "2",
-            )
+            "  {}  {} {} {}",
+            self.paint("│", "33"),
+            self.paint("?", "33;1"),
+            self.paint(&format!("{question} {name}"), "1"),
+            self.paint(&format!("· {meta}"), "2")
         )
+    }
+
+    fn approval_detail(self, detail: &str) -> String {
+        format!(
+            "\n  {}    {}",
+            self.paint("│", "33"),
+            self.paint(detail, "36;1")
+        )
+    }
+
+    fn approval_keys(self, keys: &str) -> String {
+        format!("\n  {}    {}", self.paint("│", "33"), self.paint(keys, "2"))
+    }
+
+    /// The fixed bottom row while an approval waits: every choice and its
+    /// key, cut down to fit `terminal_width`. `saving` offers the choices
+    /// that are saved for the project.
+    #[must_use]
+    pub fn approval_choice_bar(&self, terminal_width: u16, saving: bool) -> String {
+        let tiers: &[&[(&str, &str)]] = if saving {
+            &[
+                &[
+                    ("Enter/y", "once"),
+                    ("a", "always this tool"),
+                    ("s", "ask only when sensitive"),
+                    ("f", "full access"),
+                    ("n/Esc", "deny"),
+                    ("PgUp/PgDn", "scroll"),
+                ],
+                &[
+                    ("y", "once"),
+                    ("a", "always"),
+                    ("s", "sensitive only"),
+                    ("f", "full access"),
+                    ("n", "deny"),
+                ],
+                &[("y", "once"), ("n", "deny"), ("a/s/f", "save")],
+            ]
+        } else {
+            &[
+                &[
+                    ("Enter/y", "allow once"),
+                    ("n/Esc", "deny"),
+                    ("PgUp/PgDn", "scroll"),
+                ],
+                &[("y", "allow"), ("n", "deny")],
+            ]
+        };
+        let available = usize::from(terminal_width.saturating_sub(2));
+        let Some(tier) = tiers
+            .iter()
+            .find(|tier| approval_choices_text(tier).chars().count() <= available)
+        else {
+            let last = tiers.last().copied().unwrap_or_default();
+            let text = fit_terminal_text(&approval_choices_text(last), available);
+            return format!("  {}", self.paint(&text, "33"));
+        };
+        let separator = self.paint(FOOTER_SEPARATOR, "2");
+        let choices = tier
+            .iter()
+            .map(|(key, label)| format!("{} {}", self.paint(key, "33;1"), self.paint(label, "2")))
+            .collect::<Vec<_>>()
+            .join(&separator);
+        format!("  {choices}")
     }
 
     /// Renders a one-shot approval for an action other people will see. The
@@ -1354,22 +1582,15 @@ impl Renderer {
                 "Approval required for {name}, which posts publicly as you, request {short_digest}. {preview}. Enter or y allows this once; n or escape denies."
             );
         }
-        let mut prompt = format!(
-            "  {}  {}\n  {} {}",
-            self.paint("[ CRUMB ]", "38;2;255;255;204;48;5;53;1"),
-            self.paint("Post this as you?", "33;1"),
-            self.paint("╰──▶", "33;1"),
-            self.paint(name, "1"),
+        let mut prompt = self.approval_header(
+            "Post as you ·",
+            name,
+            &format!("always asks · {short_digest}"),
         );
         for line in preview.lines() {
-            let _ = write!(prompt, "\n     {}", self.paint(line, "36;1"));
+            prompt.push_str(&self.approval_detail(line));
         }
-        let _ = write!(
-            prompt,
-            "\n     {}\n     {}",
-            self.paint(&format!("always asks · request {short_digest}"), "2"),
-            self.paint("Enter/y once · n/Esc deny", "2"),
-        );
+        prompt.push_str(&self.approval_keys(APPROVAL_KEYS_ONCE));
         prompt
     }
 
@@ -1387,22 +1608,16 @@ impl Renderer {
             }
             return prompt;
         }
-        let peer_line = peer.map_or_else(String::new, |peer| {
-            format!("\n     {}", self.paint(&format!("peer {peer}"), "36;1"))
-        });
-        format!(
-            "  {}  {}\n  {} {}{}\n     {}\n     {}",
-            self.paint("[ CRUMB ]", "38;2;255;255;204;48;5;53;1"),
-            self.paint("Allow this peer exchange once?", "33;1"),
-            self.paint("╰──▶", "33;1"),
-            self.paint(name, "1"),
-            peer_line,
-            self.paint(
-                &format!("risk peer communication · request {short_digest}"),
-                "2"
-            ),
-            self.paint("Enter/y once · n/Esc deny", "2"),
-        )
+        let mut prompt = self.approval_header(
+            "Allow",
+            name,
+            &format!("peer communication · {short_digest}"),
+        );
+        if let Some(peer) = peer {
+            prompt.push_str(&self.approval_detail(&format!("peer {peer}")));
+        }
+        prompt.push_str(&self.approval_keys(APPROVAL_KEYS_ONCE));
+        prompt
     }
 
     /// Starts a single-line terminal activity animation.
@@ -1596,6 +1811,22 @@ fn compact_tokens(tokens: u64) -> String {
 }
 
 const FOOTER_SEPARATOR: &str = " · ";
+
+/// The keys an approval prompt lists when its answer can be saved.
+const APPROVAL_KEYS_SAVING: &str =
+    "Enter/y once · a always this tool · s ask only when sensitive · f full access · n/Esc deny";
+
+/// The keys a one-shot approval prompt lists.
+const APPROVAL_KEYS_ONCE: &str = "Enter/y once · n/Esc deny";
+
+/// Approval choices as plain text, used to measure a choice-bar tier.
+fn approval_choices_text(choices: &[(&str, &str)]) -> String {
+    choices
+        .iter()
+        .map(|(key, label)| format!("{key} {label}"))
+        .collect::<Vec<_>>()
+        .join(FOOTER_SEPARATOR)
+}
 
 /// A clickable item in the fullscreen footer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2272,16 +2503,37 @@ fn expand_tabs(line: &str) -> std::borrow::Cow<'_, str> {
 
 fn render_terminal_markdown(ui: Renderer, markdown: &str, content_width: usize) -> String {
     let mut output_lines = Vec::new();
-    let mut fence: Option<String> = None;
-    let mut mermaid_source = Vec::new();
-
+    let mut state = MarkdownState::default();
     for line in markdown.lines() {
+        state.push_line(ui, line, content_width, &mut output_lines);
+    }
+    state.finish(ui, content_width, &mut output_lines);
+    output_lines.join("\n")
+}
+
+/// What one markdown source line's rendering depends on from the lines
+/// before it: whether a code fence is open, and a mermaid diagram's source
+/// so far. Every other construct renders from its own line.
+#[derive(Clone, Debug, Default)]
+struct MarkdownState {
+    fence: Option<String>,
+    mermaid_source: Vec<String>,
+}
+
+impl MarkdownState {
+    fn push_line(
+        &mut self,
+        ui: Renderer,
+        line: &str,
+        content_width: usize,
+        output_lines: &mut Vec<String>,
+    ) {
         let trimmed = line.trim_start();
         if let Some(info) = trimmed.strip_prefix("```") {
-            if let Some(language) = fence.take() {
+            if let Some(language) = self.fence.take() {
                 if language.eq_ignore_ascii_case("mermaid") {
-                    render_mermaid_block(ui, &mermaid_source, content_width, &mut output_lines);
-                    mermaid_source.clear();
+                    render_mermaid_block(ui, &self.mermaid_source, content_width, output_lines);
+                    self.mermaid_source.clear();
                 } else {
                     output_lines.push(ui.paint("└─", "2"));
                 }
@@ -2299,24 +2551,25 @@ fn render_terminal_markdown(ui: Renderer, markdown: &str, content_width: usize) 
                         ui.paint(&label, "35;1")
                     ));
                 }
-                fence = Some(language.to_owned());
+                self.fence = Some(language.to_owned());
             }
-            continue;
+            return;
         }
 
-        if fence
+        if self
+            .fence
             .as_deref()
             .is_some_and(|language| language.eq_ignore_ascii_case("mermaid"))
         {
-            mermaid_source.push(line.to_owned());
-            continue;
+            self.mermaid_source.push(line.to_owned());
+            return;
         }
 
-        if fence.is_some() {
+        if self.fence.is_some() {
             for chunk in wrap_terminal_line(line, content_width.saturating_sub(2).max(1)) {
                 output_lines.push(format!("{} {chunk}", ui.paint("│", "2")));
             }
-            continue;
+            return;
         }
 
         for line in wrap_markdown_source_line(line, content_width) {
@@ -2324,14 +2577,16 @@ fn render_terminal_markdown(ui: Renderer, markdown: &str, content_width: usize) 
         }
     }
 
-    if let Some(language) = fence {
-        if language.eq_ignore_ascii_case("mermaid") {
-            render_mermaid_block(ui, &mermaid_source, content_width, &mut output_lines);
-        } else {
-            output_lines.push(ui.paint("└─", "2"));
+    /// Closes a fence the text left open.
+    fn finish(self, ui: Renderer, content_width: usize, output_lines: &mut Vec<String>) {
+        if let Some(language) = self.fence {
+            if language.eq_ignore_ascii_case("mermaid") {
+                render_mermaid_block(ui, &self.mermaid_source, content_width, output_lines);
+            } else {
+                output_lines.push(ui.paint("└─", "2"));
+            }
         }
     }
-    output_lines.join("\n")
 }
 
 fn render_mermaid_block(
@@ -3027,6 +3282,127 @@ mod tests {
     }
 
     #[test]
+    fn turn_notices_and_failed_tools_sit_on_the_turn_rail() {
+        let plain = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        let activity = plain.agent_activity("Ran command");
+        let rail = &activity[..activity.find('↳').expect("activity has a marker")];
+
+        assert_eq!(
+            plain.agent_notice("Follow-up queued"),
+            format!("{rail}◇ Follow-up queued")
+        );
+        assert_eq!(plain.agent_tool_finished("Ran command", true), activity);
+        assert_eq!(
+            plain.agent_tool_finished("Command failed", false),
+            format!("{rail}✗ Command failed")
+        );
+
+        let colored = Renderer::new(UiSettings {
+            color: true,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert!(
+            colored
+                .agent_tool_finished("Command failed", false)
+                .contains("\x1b[31m")
+        );
+
+        let reader = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::ScreenReader,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert_eq!(reader.agent_notice("Turn paused"), "Notice: Turn paused");
+        assert_eq!(
+            reader.agent_tool_finished("Edit failed", false),
+            "Failed: Edit failed"
+        );
+    }
+
+    #[test]
+    fn approval_choice_bar_fits_the_terminal() {
+        let renderer = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+
+        assert_eq!(
+            renderer.approval_choice_bar(140, true),
+            "  Enter/y once · a always this tool · s ask only when sensitive · f full access · n/Esc deny · PgUp/PgDn scroll"
+        );
+        assert_eq!(
+            renderer.approval_choice_bar(80, true),
+            "  y once · a always · s sensitive only · f full access · n deny"
+        );
+        assert_eq!(
+            renderer.approval_choice_bar(40, true),
+            "  y once · n deny · a/s/f save"
+        );
+        assert_eq!(
+            renderer.approval_choice_bar(80, false),
+            "  Enter/y allow once · n/Esc deny · PgUp/PgDn scroll"
+        );
+        for width in [12, 20, 30, 50, 70, 100] {
+            for saving in [true, false] {
+                let bar = renderer.approval_choice_bar(width, saving);
+                assert!(bar.chars().count() <= usize::from(width), "{width}: {bar}");
+            }
+        }
+    }
+
+    #[test]
+    fn command_output_is_styled_by_shape() {
+        let plain = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        let output = "◆ Model packs · 2 configured\n  ● Balanced (balanced) · fast\n  ○ Deep (deep)\n  level      full access\n  Switch with `/pack use <id>`\n◇ Nothing changed\n";
+
+        assert_eq!(
+            plain.command_output(output),
+            "  ◆ Model packs · 2 configured\n    ● Balanced (balanced) · fast\n    ○ Deep (deep)\n    level      full access\n    Switch with /pack use <id>\n  ◇ Nothing changed\n"
+        );
+
+        let colored = Renderer::new(UiSettings {
+            color: true,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        let styled = colored.command_output(output);
+        assert!(styled.contains("\x1b[36;1m◆\x1b[0m \x1b[1mModel packs\x1b[0m"));
+        assert!(styled.contains("\x1b[32;1m●\x1b[0m"));
+        assert!(styled.contains("\x1b[2mlevel      \x1b[0mfull access"));
+        assert!(styled.contains("\x1b[36m/pack use <id>\x1b[0m"));
+        // Already styled lines and unmatched backticks are left as they are.
+        let raw = "\x1b[31mboom\x1b[0m\n  it`s fine";
+        assert_eq!(
+            colored.command_output(raw),
+            "\x1b[31mboom\x1b[0m\n    it`s fine"
+        );
+
+        let reader = Renderer::new(UiSettings {
+            color: true,
+            output: OutputMode::ScreenReader,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert_eq!(reader.command_output(output), output);
+    }
+
+    #[test]
     fn active_footer_keeps_steering_controls_visible() {
         let renderer = Renderer::new(UiSettings {
             color: false,
@@ -3040,10 +3416,10 @@ mod tests {
         assert!(wide.contains("Ctrl+Enter queue"));
         assert!(wide.contains("PgUp/PgDn scroll"));
         assert!(wide.contains("/pause"));
-        assert!(wide.contains("Ctrl+C cancel"));
+        assert!(wide.contains("Esc stop"));
         let narrow = renderer.composer_active_hotkeys(60);
         assert!(narrow.contains("Enter steer"));
-        assert!(narrow.contains("Ctrl+C cancel"));
+        assert!(narrow.contains("Esc stop"));
 
         let team = renderer.composer_active_hotkeys_with_agents(120, 4);
         assert!(team.contains("◆ 4 agents working"));
@@ -3391,7 +3767,7 @@ mod tests {
                 "0123456789abcdef",
                 None
             ),
-            "  [ CRUMB ]  Allow this tool once?\n  ╰──▶ write_file\n     risk workspace write · request 0123456789ab\n     Enter/y once · a always allow tool · s sensitive · f full access · n/Esc deny"
+            "  │  ? Allow write_file · workspace write · 0123456789ab\n  │    Enter/y once · a always this tool · s ask only when sensitive · f full access · n/Esc deny"
         );
         assert_eq!(
             renderer.agent_approval_prompt(
@@ -3400,7 +3776,7 @@ mod tests {
                 "0123456789abcdef",
                 Some("$ cargo test --workspace")
             ),
-            "  [ CRUMB ]  Allow this tool once?\n  ╰──▶ run_shell\n     $ cargo test --workspace\n     risk process execution · request 0123456789ab\n     Enter/y once · a always allow tool · s sensitive · f full access · n/Esc deny"
+            "  │  ? Allow run_shell · process execution · 0123456789ab\n  │    $ cargo test --workspace\n  │    Enter/y once · a always this tool · s ask only when sensitive · f full access · n/Esc deny"
         );
         assert_eq!(
             renderer.agent_tool_result("spawn_agents", true),
@@ -3412,7 +3788,7 @@ mod tests {
         );
         assert_eq!(
             renderer.peer_approval_prompt("send_peer_message", "0123456789abcdef", Some("Miso")),
-            "  [ CRUMB ]  Allow this peer exchange once?\n  ╰──▶ send_peer_message\n     peer Miso\n     risk peer communication · request 0123456789ab\n     Enter/y once · n/Esc deny"
+            "  │  ? Allow send_peer_message · peer communication · 0123456789ab\n  │    peer Miso\n  │    Enter/y once · n/Esc deny"
         );
         assert_eq!(
             renderer.outward_approval_prompt(
@@ -3420,7 +3796,7 @@ mod tests {
                 "0123456789abcdef",
                 "GitHub comment as you\nrepo   o/r\nbody:\n  │ Thanks"
             ),
-            "  [ CRUMB ]  Post this as you?\n  ╰──▶ github_write\n     GitHub comment as you\n     repo   o/r\n     body:\n       │ Thanks\n     always asks · request 0123456789ab\n     Enter/y once · n/Esc deny"
+            "  │  ? Post as you · github_write · always asks · 0123456789ab\n  │    GitHub comment as you\n  │    repo   o/r\n  │    body:\n  │      │ Thanks\n  │    Enter/y once · n/Esc deny"
         );
     }
 
@@ -3550,7 +3926,7 @@ mod tests {
                 "0123456789abcdef",
                 None
             ),
-            "Approval required for write_file, risk workspace write, request 0123456789ab. Enter or y allows once; a always allows this tool; s selects sensitive-only mode; f selects full access; n or escape denies."
+            "Approval required for write_file, risk workspace write, request 0123456789ab. Enter or y allows once; n or escape denies. Saved for this project: a always allows this tool; s asks only for sensitive actions; f gives full access."
         );
         assert_eq!(
             renderer.peer_approval_prompt("share_peer_file", "fedcba9876543210", Some("Oreo")),

@@ -20,7 +20,8 @@ pick a helper or background job and press Enter for its details, Esc to close.
 - `Ctrl+G` opens the current buffer in `$VISUAL`, then `$EDITOR`.
 - `PageUp` and `PageDown` scroll the fullscreen conversation half a screen;
   the mouse wheel scrolls three lines. `Ctrl+Home` and `Ctrl+End` jump to
-  the oldest and the latest output.
+  the oldest and the latest output; clicking the `↓ N new below` marker
+  also returns to the latest output.
 - `Ctrl+O` expands or collapses the latest tool output; clicking a tool
   output row toggles that one. Long lines wrap to the window and reflow
   when it is resized.
@@ -33,6 +34,14 @@ pick a helper or background job and press Enter for its details, Esc to close.
 - During an agent turn, `Esc` clears a follow-up being typed; with nothing
   typed it cancels the turn like `Ctrl+C`. Pressing either again returns to
   the prompt at once.
+- While a turn runs, the follow-up line edits like the prompt: `Left`,
+  `Right`, `Home`, `End`, `Ctrl+A`, `Ctrl+E`, word moves with `Ctrl` or
+  `Alt` and the arrows, `Ctrl+W`, `Ctrl+K`, `Ctrl+U`, `Up` and `Down` for
+  follow-ups sent earlier, and `Shift+Enter`, `Alt+Enter` or `Ctrl+J` for a
+  new line (shown as `↵`). Pasted text, new lines included, goes into the
+  follow-up instead of sending it.
+- Pasting at the prompt inserts the text whole; a large paste becomes an
+  attachment.
 - `Esc` twice within half a second on an empty composer opens `/rewind`
   (see [rewind.md](rewind.md)). A single `Esc` still closes menus.
 

@@ -144,11 +144,16 @@ the user trusted.
 ## Command sandbox
 
 On Linux, agent shell commands and background jobs start through
-`crumb __sandbox-exec --write <dir>… -- <shell> <args>…`. The helper applies a
+`crumb __sandbox-exec --write <dir>… --hide <path>… -- <shell> <args>…`. The helper applies a
 Landlock ruleset to itself while still single-threaded, then `exec`s the
 shell, so the restriction needs no `unsafe` code and covers every process the
-command starts. Reading and executing stay allowed everywhere; writing is
-limited to the workspace, the temporary directories, `/dev`, and toolchain
+command starts. Reading and executing stay allowed everywhere except the
+credential stores from `sandbox::hidden_paths` (`~/.ssh`, `~/.gnupg`,
+`~/.aws`, `~/.config/gh`, keyrings, `~/.crumb/mcp-oauth` and the like).
+Landlock has no deny rules, so `sandbox::read_grants` turns this into an
+allowlist: each directory leading to a hidden path gets only `ReadDir`, and
+its other entries get full read access, compared after resolving links.
+Writing is limited to the workspace, the temporary directories, `/dev`, and toolchain
 caches (`~/.cargo`, `~/.rustup`, `~/.cache`, `~/.npm`, `~/go`, plus
 `CARGO_HOME`, `RUSTUP_HOME`, `GOPATH`, `GOCACHE` and `XDG_CACHE_HOME`). A
 failed command whose error looks like a refused write gets a note pointing the
@@ -157,6 +162,12 @@ registered only while the sandbox is on, with the `SystemMutation` risk class.
 No policy allows it on its own, so every call shows the user an approval prompt
 ("Running outside the sandbox · $ …"); without an interactive user, as in
 `crumb exec`, it is denied.
+
+In every mode, agent shell commands, background jobs and the command
+rewriter drop environment variables that look like credentials (`*_TOKEN`,
+`*_API_KEY`, `*_SECRET`, `*PASSWORD`, cloud access keys); outside full access
+the environment is cleared anyway. `/permissions` reports whether the sandbox
+is enforced, probing Landlock on a short-lived thread.
 
 The sandbox is skipped in full-access mode, with
 `"permissions": {"sandbox": false}`, on kernels without Landlock, and on other

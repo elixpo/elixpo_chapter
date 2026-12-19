@@ -180,6 +180,26 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
         description: "list custom agent types from .crumb/agents and ~/.crumb/agents",
     },
     SlashCommand {
+        usage: "/mcp",
+        description: "MCP servers: status, sign in, sign out, enable, disable, remove",
+    },
+    SlashCommand {
+        usage: "/mcp add ",
+        description: "add an MCP server (/mcp add linear, or /mcp add <id> <url>)",
+    },
+    SlashCommand {
+        usage: "/mcp login ",
+        description: "sign in to an MCP server in your browser",
+    },
+    SlashCommand {
+        usage: "/mcp logout ",
+        description: "forget an MCP server's sign-in",
+    },
+    SlashCommand {
+        usage: "/mcp list",
+        description: "list MCP servers and their status",
+    },
+    SlashCommand {
         usage: "/sessions",
         description: "browse, resume, and rename sessions in this folder",
     },
@@ -298,6 +318,10 @@ pub const SLASH_COMMANDS: &[SlashCommand] = &[
     SlashCommand {
         usage: "/rewind",
         description: "go back to before an earlier message (or press Esc twice)",
+    },
+    SlashCommand {
+        usage: "/compact",
+        description: "summarise earlier turns to free context (add a focus to steer it)",
     },
     SlashCommand {
         usage: "/review",

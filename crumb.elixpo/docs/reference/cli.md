@@ -16,6 +16,7 @@ reason to standard error and exits with a non-zero status.
 | [`crumb auth`](#crumb-auth) | Sign in, check or sign out |
 | [`crumb acp`](#crumb-acp) | Serve editors over the Agent Client Protocol |
 | [`crumb mcp serve`](#crumb-mcp-serve) | Serve Crumb's tools over MCP |
+| [`crumb mcp add`, `login`, …](#crumb-mcp-add-login-logout-list-remove) | Add remote MCP servers and sign in to them |
 | [`crumb review export`](#crumb-review-export) | Export edit checkpoints as JSON |
 | [`crumb completions`](#crumb-completions) | Print a shell completion script |
 | [`crumb jobs`](#crumb-jobs) | List and start background jobs |
@@ -128,6 +129,33 @@ crumb mcp serve
 
 A client normally starts this itself. See
 [Crumb MCP boundary](../development/mcp-boundary.md).
+
+## `crumb mcp add`, `login`, `logout`, `list`, `remove`
+
+Manage the project's remote MCP servers and their sign-ins.
+
+```bash
+crumb mcp add <id> [<url>] [--scope <scope>]...
+crumb mcp login <id>
+crumb mcp logout <id>
+crumb mcp list
+crumb mcp remove <id>
+```
+
+`add` records the server in `.crumb/agent.json`. These ids need no URL:
+`atlassian`, `cloudflare`, `context7`, `github`, `gitlab`, `huggingface`,
+`linear`, `neon`, `notion`, `sentry`, `supabase` and `vercel`. `--scope`
+replaces the scopes requested at sign-in.
+
+`login` signs in. Most servers open the browser and return to Crumb. GitHub
+prints a code and opens `github.com/login/device`; enter the code there and
+approve Crumb. It asks for `repo` and `read:org` unless the server was added
+with `--scope`. Tokens go to the system keyring, or to owner-only files under
+`~/.crumb/mcp-oauth` where there is none, never to `.crumb/agent.json`.
+
+`logout` deletes the local token, `list` shows each server and whether it is
+signed in, and `remove` deletes the server and its token. See
+[MCP connectors](../development/mcp-connectors.md).
 
 ## `crumb review export`
 

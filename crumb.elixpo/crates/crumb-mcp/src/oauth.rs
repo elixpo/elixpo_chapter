@@ -563,6 +563,213 @@ pub fn login(
     })
 }
 
+/// A sign-in through the OAuth device authorization grant (RFC 8628), for
+/// servers whose authorization server allows neither dynamic registration
+/// nor client ID metadata documents, such as GitHub's. Crumb uses the public
+/// client ID of an app registered for it; no client secret exists.
+pub struct DeviceLoginRequest<'a> {
+    pub server_url: &'a str,
+    pub issuer: &'a str,
+    pub device_authorization_endpoint: &'a str,
+    pub token_endpoint: &'a str,
+    pub client_id: &'a str,
+    /// Scopes to request; empty requests none.
+    pub scopes: &'a [String],
+    /// Longest wait for approval; the code's own expiry may end it sooner.
+    pub timeout: Duration,
+}
+
+/// What the user has to do to approve a device sign-in. Codes are short-lived
+/// and only useful together with the user's own approval, so they may be
+/// shown.
+#[derive(Clone, Copy, Debug)]
+pub struct DevicePrompt<'a> {
+    pub user_code: &'a str,
+    pub verification_uri: &'a str,
+    /// The same page with the code filled in, when the server offers it.
+    pub verification_uri_complete: Option<&'a str>,
+}
+
+const DEVICE_CODE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+const DEFAULT_DEVICE_INTERVAL_SECONDS: u64 = 5;
+const MAX_DEVICE_INTERVAL_SECONDS: u64 = 60;
+const SLOW_DOWN_SECONDS: u64 = 5;
+
+struct DeviceAuthorization {
+    device_code: String,
+    user_code: String,
+    verification_uri: String,
+    verification_uri_complete: Option<String>,
+    expires_in: Option<u64>,
+    interval: u64,
+}
+
+enum DevicePoll {
+    Pending,
+    SlowDown(Option<u64>),
+    Granted(TokenResponse),
+}
+
+/// Signs in to one MCP server with the device flow and stores the grant.
+/// `show` receives the code and page to visit; it should show both and may
+/// open the page. Polling stops at approval, refusal, expiry or `timeout`.
+///
+/// # Errors
+///
+/// Returns an error when the request is refused, the user declines, the code
+/// expires, or the token response is malformed. Errors never include
+/// provider responses.
+pub fn device_login(
+    request: &DeviceLoginRequest<'_>,
+    store: &dyn OAuthTokenStore,
+    show: &mut dyn FnMut(&DevicePrompt<'_>),
+) -> Result<LoginOutcome> {
+    let resource = canonical_resource(request.server_url)?;
+    let device_endpoint = secure_url(request.device_authorization_endpoint)?;
+    let token_endpoint = secure_url(request.token_endpoint)?;
+    if request.client_id.trim().is_empty() {
+        bail!("no OAuth client is configured for this sign-in");
+    }
+    let http = http_client()?;
+    let scope = request.scopes.join(" ");
+    let mut form = vec![("client_id", request.client_id.to_owned())];
+    if !scope.is_empty() {
+        form.push(("scope", scope.clone()));
+    }
+    let response = http
+        .post(device_endpoint)
+        .header(ACCEPT, "application/json")
+        .form(&form)
+        .send()
+        .map_err(|_| anyhow!("the device sign-in request failed"))?;
+    if !response.status().is_success() {
+        bail!("the sign-in server refused the device sign-in request");
+    }
+    let document: Value = serde_json::from_slice(&read_limited(response)?).unwrap_or(Value::Null);
+    let device = parse_device_authorization(&document)?;
+    show(&DevicePrompt {
+        user_code: &device.user_code,
+        verification_uri: &device.verification_uri,
+        verification_uri_complete: device.verification_uri_complete.as_deref(),
+    });
+    let wait = device.expires_in.map_or(request.timeout, |seconds| {
+        request.timeout.min(Duration::from_secs(seconds))
+    });
+    let deadline = Instant::now() + wait;
+    let mut interval = device.interval;
+    let tokens = loop {
+        let pause = Duration::from_secs(interval);
+        if Instant::now() + pause > deadline {
+            bail!("the sign-in was not approved in time; run the sign-in again");
+        }
+        thread::sleep(pause);
+        match poll_device_token(
+            &http,
+            &token_endpoint,
+            request.client_id,
+            &device.device_code,
+        )? {
+            DevicePoll::Pending => {}
+            DevicePoll::SlowDown(asked) => {
+                interval = asked
+                    .unwrap_or(0)
+                    .max(interval.saturating_add(SLOW_DOWN_SECONDS))
+                    .min(MAX_DEVICE_INTERVAL_SECONDS);
+            }
+            DevicePoll::Granted(tokens) => break tokens,
+        }
+    };
+    let grant = OAuthGrant {
+        resource: resource.clone(),
+        resource_indicator: resource,
+        issuer: request.issuer.to_owned(),
+        token_endpoint: token_endpoint.to_string(),
+        client_id: request.client_id.to_owned(),
+        client_secret: None,
+        client_auth: ClientAuth::None,
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+        expires_at: tokens.expires_at,
+        scope: tokens
+            .scope
+            .or_else(|| (!scope.is_empty()).then_some(scope)),
+    };
+    store.save(&grant)?;
+    Ok(LoginOutcome {
+        issuer: grant.issuer,
+        scope: grant.scope,
+    })
+}
+
+fn secure_url(text: &str) -> Result<Url> {
+    let url = Url::parse(text).context("MCP authorization URL is invalid")?;
+    ensure_secure(&url)?;
+    Ok(url)
+}
+
+fn parse_device_authorization(document: &Value) -> Result<DeviceAuthorization> {
+    let text = |name: &str| {
+        document
+            .get(name)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let malformed = || anyhow!("the device sign-in response is malformed");
+    let device_code = text("device_code").ok_or_else(malformed)?;
+    let user_code = text("user_code")
+        .filter(|code| code.len() <= 64 && code.chars().all(|c| c.is_ascii_graphic()))
+        .ok_or_else(malformed)?;
+    // The page is shown and opened: it must be a plain HTTPS address.
+    let page = |name: &str| text(name).filter(|uri| secure_url(uri).is_ok());
+    let verification_uri = page("verification_uri")
+        .or_else(|| page("verification_url"))
+        .ok_or_else(malformed)?;
+    Ok(DeviceAuthorization {
+        device_code,
+        user_code,
+        verification_uri,
+        verification_uri_complete: page("verification_uri_complete"),
+        expires_in: document.get("expires_in").and_then(Value::as_u64),
+        interval: document
+            .get("interval")
+            .and_then(Value::as_u64)
+            .unwrap_or(DEFAULT_DEVICE_INTERVAL_SECONDS)
+            .min(MAX_DEVICE_INTERVAL_SECONDS),
+    })
+}
+
+fn poll_device_token(
+    http: &Client,
+    endpoint: &Url,
+    client_id: &str,
+    device_code: &str,
+) -> Result<DevicePoll> {
+    let response = http
+        .post(endpoint.clone())
+        .header(ACCEPT, "application/json")
+        .form(&[
+            ("grant_type", DEVICE_CODE_GRANT),
+            ("device_code", device_code),
+            ("client_id", client_id),
+        ])
+        .send()
+        .map_err(|_| anyhow!("MCP token request failed"))?;
+    let status = response.status();
+    let document: Value = serde_json::from_slice(&read_limited(response)?).unwrap_or(Value::Null);
+    // GitHub answers pending polls with 200 and an `error`; RFC 8628 uses 400.
+    match document.get("error").and_then(Value::as_str) {
+        Some("authorization_pending") => Ok(DevicePoll::Pending),
+        Some("slow_down") => Ok(DevicePoll::SlowDown(
+            document.get("interval").and_then(Value::as_u64),
+        )),
+        Some("access_denied") => bail!("the sign-in was declined"),
+        Some("expired_token") => bail!("the sign-in code expired; run the sign-in again"),
+        None if status.is_success() => parse_token_response(&document).map(DevicePoll::Granted),
+        Some(_) | None => bail!("MCP token request was rejected"),
+    }
+}
+
 fn http_client() -> Result<Client> {
     Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -1599,6 +1806,162 @@ mod tests {
             expires_at,
             scope: None,
         }
+    }
+
+    /// Serves the device endpoint once, then answers token polls with
+    /// `polls` in order. Returns the server origin and the request bodies.
+    fn device_fixture(
+        device: Value,
+        polls: Vec<Value>,
+    ) -> (String, thread::JoinHandle<Vec<(String, String)>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("fixture listener");
+        let origin = format!("http://{}", listener.local_addr().expect("address"));
+        let worker = thread::spawn(move || {
+            let mut seen = Vec::new();
+            for answer in std::iter::once(device).chain(polls) {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .expect("timeout");
+                let Some(request) = read_fixture_request(&mut stream) else {
+                    break;
+                };
+                seen.push(request);
+                let payload = answer.to_string();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                    payload.len()
+                );
+            }
+            seen
+        });
+        (origin, worker)
+    }
+
+    fn device_request<'a>(origin: &'a str, scopes: &'a [String]) -> DeviceLoginRequest<'a> {
+        DeviceLoginRequest {
+            server_url: "https://api.githubcopilot.com/mcp/",
+            issuer: "https://github.com",
+            device_authorization_endpoint: origin,
+            token_endpoint: origin,
+            client_id: "crumb-test-client",
+            scopes,
+            timeout: Duration::from_secs(10),
+        }
+    }
+
+    fn device_answer() -> Value {
+        json!({
+            "device_code": "device-1",
+            "user_code": "ABCD-1234",
+            "verification_uri": "https://github.com/login/device",
+            "expires_in": 900,
+            "interval": 0
+        })
+    }
+
+    #[test]
+    fn device_sign_in_polls_until_approved_and_stores_the_grant() {
+        let (origin, worker) = device_fixture(
+            device_answer(),
+            vec![
+                json!({"error": "authorization_pending"}),
+                json!({"access_token": "gho_device", "token_type": "bearer", "scope": "repo,read:org"}),
+            ],
+        );
+        let scopes = vec!["repo".to_owned(), "read:org".to_owned()];
+        let store = MemoryTokenStore::default();
+        let mut shown = Vec::new();
+        let outcome = device_login(&device_request(&origin, &scopes), &store, &mut |prompt| {
+            shown.push((
+                prompt.user_code.to_owned(),
+                prompt.verification_uri.to_owned(),
+            ));
+        })
+        .expect("signed in");
+        assert_eq!(
+            shown,
+            vec![(
+                "ABCD-1234".to_owned(),
+                "https://github.com/login/device".to_owned()
+            )]
+        );
+        assert_eq!(outcome.issuer, "https://github.com");
+        assert_eq!(outcome.scope.as_deref(), Some("repo,read:org"));
+        let grant = store
+            .load("https://api.githubcopilot.com/mcp/")
+            .expect("store")
+            .expect("grant");
+        assert_eq!(grant.access_token, "gho_device");
+        assert_eq!(grant.client_id, "crumb-test-client");
+        assert_eq!(grant.client_secret, None);
+        assert_eq!(grant.refresh_token, None);
+        assert!(!format!("{grant:?}").contains("gho_device"));
+
+        let requests = worker.join().expect("fixture");
+        assert_eq!(requests.len(), 3);
+        assert!(requests[0].1.contains("client_id=crumb-test-client"));
+        assert!(requests[0].1.contains("scope=repo+read%3Aorg"));
+        assert!(!requests[0].1.contains("client_secret"));
+        for (_, poll) in &requests[1..] {
+            assert!(
+                poll.contains("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
+            );
+            assert!(poll.contains("device_code=device-1"));
+        }
+    }
+
+    #[test]
+    fn declined_or_expired_device_sign_ins_store_nothing() {
+        for (error, message) in [("access_denied", "declined"), ("expired_token", "expired")] {
+            let (origin, worker) = device_fixture(device_answer(), vec![json!({"error": error})]);
+            let store = MemoryTokenStore::default();
+            let failure = device_login(&device_request(&origin, &[]), &store, &mut |_| {})
+                .expect_err("not signed in");
+            assert!(failure.to_string().contains(message), "{failure}");
+            assert!(
+                store
+                    .load("https://api.githubcopilot.com/mcp/")
+                    .expect("store")
+                    .is_none()
+            );
+            let requests = worker.join().expect("fixture");
+            assert!(!requests[0].1.contains("scope="), "no scopes asked");
+        }
+    }
+
+    #[test]
+    fn device_answers_must_be_well_formed_and_point_to_https() {
+        assert!(parse_device_authorization(&device_answer()).is_ok());
+        let mut plain = device_answer();
+        plain["verification_uri"] = json!("http://example.com/device");
+        assert!(parse_device_authorization(&plain).is_err());
+        let mut odd = device_answer();
+        odd["user_code"] = json!("AB\u{1b}[2J");
+        assert!(parse_device_authorization(&odd).is_err());
+        let mut missing = device_answer();
+        missing["device_code"] = json!("");
+        assert!(parse_device_authorization(&missing).is_err());
+        let mut slow = device_answer();
+        slow["interval"] = json!(10_000);
+        assert_eq!(
+            parse_device_authorization(&slow).expect("parsed").interval,
+            MAX_DEVICE_INTERVAL_SECONDS
+        );
+        assert!(
+            device_login(
+                &DeviceLoginRequest {
+                    client_id: " ",
+                    ..device_request("https://github.com/login/device/code", &[])
+                },
+                &MemoryTokenStore::default(),
+                &mut |_| {},
+            )
+            .is_err()
+        );
     }
 
     /// How the fixture's servers behave beyond the default 2025-11-25 flow.

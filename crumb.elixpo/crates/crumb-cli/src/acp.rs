@@ -12,7 +12,7 @@
 //! The protocol loop is written against [`AcpBackend`] so that it can be
 //! tested without a model; [`RuntimeBackend`] runs real Crumb turns.
 
-mod diff;
+pub(crate) mod diff;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, Write};

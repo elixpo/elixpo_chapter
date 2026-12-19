@@ -139,6 +139,10 @@ pub(crate) fn truncate_snapshot(
     let message = (back <= snapshot.turns.len())
         .then(|| snapshot.turns.get(keep).map(|turn| turn.user.clone()))
         .flatten();
+    if back > snapshot.turns.len() {
+        // Going back past compacted turns undoes what their summary describes.
+        snapshot.summary = None;
+    }
     snapshot.turns.truncate(keep);
     snapshot
         .action_facts
@@ -386,13 +390,21 @@ mod tests {
                 .collect(),
             action_facts: vec!["wrote a.txt".to_owned(), "wrote b.txt".to_owned()],
             artifact_references: Vec::new(),
+            summary: None,
         };
         let message = truncate_snapshot(&mut snapshot, 2, &["wrote b.txt".to_owned()]);
         assert_eq!(message.as_deref(), Some("two"));
         assert_eq!(snapshot.turns.len(), 1);
         assert_eq!(snapshot.turns[0].user, "one");
         assert_eq!(snapshot.action_facts, vec!["wrote a.txt".to_owned()]);
+        snapshot.summary = Some("Set up the project.".to_owned());
+        assert_eq!(
+            truncate_snapshot(&mut snapshot, 1, &[]).as_deref(),
+            Some("one")
+        );
+        assert_eq!(snapshot.summary.as_deref(), Some("Set up the project."));
         assert_eq!(truncate_snapshot(&mut snapshot, 5, &[]), None);
+        assert_eq!(snapshot.summary, None);
         assert_eq!(snapshot.turns, Vec::new());
     }
 }

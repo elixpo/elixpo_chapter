@@ -57,6 +57,7 @@ pub(crate) fn save_conversation(folder: &Path, snapshot: &ConversationSnapshot) 
             .iter()
             .map(|reference| redact(reference))
             .collect(),
+        summary: snapshot.summary.as_deref().map(redact),
     };
     write_private(&folder.join(CONVERSATION), &serde_json::to_vec(&redacted)?)
 }
@@ -280,6 +281,7 @@ mod tests {
             }],
             action_facts: vec!["edited src/main.rs".to_owned()],
             artifact_references: Vec::new(),
+            summary: Some("Pushed with ghp_abcdefghijklmnopqrstuvwxyz0123456789.".to_owned()),
         };
         save_conversation(folder.path(), &snapshot).expect("saved");
         let loaded = load_conversation(folder.path()).expect("loaded");
@@ -290,6 +292,8 @@ mod tests {
                 .contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789")
         );
         assert_eq!(loaded.action_facts, snapshot.action_facts);
+        let summary = loaded.summary.expect("summary kept");
+        assert!(!summary.contains("ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -222,12 +222,7 @@ impl BackgroundJobs {
             .stdin(Stdio::null())
             .stdout(output.try_clone().context("failed to share the job log")?)
             .stderr(output);
-        if !shell.inherit_environment {
-            process.env_clear();
-        }
-        if let Some(path) = &shell.path {
-            process.env("PATH", path);
-        }
+        crate::shell::apply_agent_environment(&mut process, shell);
         configure_process_group(&mut process);
         let child = process
             .spawn()

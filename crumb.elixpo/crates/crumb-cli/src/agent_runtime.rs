@@ -36,6 +36,7 @@ use crumb_profile::{ProfileDocument, ProfileSelectionStore, ProfileStore};
 use crumb_tools::register_current_time_tool;
 use sha2::{Digest, Sha256};
 
+use crate::compaction::{AUTO_KEEP_TURNS, COMMAND_KEEP_TURNS, CompactionNotice, Summariser};
 use crate::provider_projection::project_provider;
 
 type TurnThreadResult = (AgentRuntime, Result<RunResult>);
@@ -537,6 +538,8 @@ pub struct AgentRuntime {
     provider_output_tokens: u64,
     last_response: Option<String>,
     compactions: u32,
+    /// What the last automatic compaction did, until the terminal shows it.
+    compaction_notice: Option<CompactionNotice>,
     next_selected_skills: Option<Vec<SelectedSkill>>,
     warm_session_states: VecDeque<WarmSessionState>,
     review_notes: Vec<ReviewNote>,
@@ -1001,6 +1004,7 @@ impl AgentRuntime {
             provider_output_tokens: 0,
             last_response: None,
             compactions: 0,
+            compaction_notice: None,
             next_selected_skills: None,
             warm_session_states: VecDeque::with_capacity(MAX_WARM_SESSION_STATES),
             review_notes: Vec::new(),
@@ -2056,8 +2060,8 @@ impl AgentRuntime {
                 config.harness.as_ref(),
                 Some(HarnessConfig::Native | HarnessConfig::Process { .. })
             ),
-        );
-        self.compact_native_conversation_if(compacted && native);
+        ) && native;
+        self.auto_compact(compacted, (config, route, &workspace), &mut on_activity);
         if !native {
             self.session
                 .as_mut()
@@ -2067,10 +2071,93 @@ impl AgentRuntime {
         result
     }
 
-    fn compact_native_conversation_if(&mut self, compacted: bool) {
-        if compacted && let Some(conversation) = self.native_conversation.as_mut() {
-            conversation.compact_history();
+    /// Compacts the native conversation once the context is nearly full,
+    /// replacing older turns with a model-written summary when one can be
+    /// had, and keeps a notice for the terminal to show after the turn.
+    fn auto_compact(
+        &mut self,
+        compacted: bool,
+        (config, route, workspace): (&AgentConfig, &crumb_agent::ModelRoute, &Path),
+        on_activity: &mut impl FnMut(HarnessActivity) -> Result<()>,
+    ) {
+        if !compacted
+            || self
+                .native_conversation
+                .as_ref()
+                .is_none_or(|conversation| conversation.len() <= AUTO_KEEP_TURNS)
+        {
+            return;
         }
+        // The turn has finished already: a display failure must not undo it.
+        let _ = on_activity(HarnessActivity::Progress {
+            label: "Summarising earlier turns".to_owned(),
+        });
+        let summariser = Summariser::for_route(config, route);
+        self.compaction_notice = self.compact_conversation(
+            summariser.as_ref(),
+            (AUTO_KEEP_TURNS, None, true),
+            config,
+            workspace,
+        );
+    }
+
+    /// Compacts the conversation now, for `/compact`, keeping the newest turn
+    /// and summarising the rest, with `focus` as a hint for the summary.
+    /// `None` when there is nothing to compact.
+    pub(crate) fn compact_now(
+        &mut self,
+        config: &AgentConfig,
+        workspace: &Path,
+        focus: Option<&str>,
+    ) -> Option<CompactionNotice> {
+        let workspace = std::fs::canonicalize(workspace).ok()?;
+        let route = crate::selected_text_route(config);
+        let summariser = route.and_then(|route| Summariser::for_route(config, route));
+        let notice = self.compact_conversation(
+            summariser.as_ref(),
+            (COMMAND_KEEP_TURNS, focus, false),
+            config,
+            &workspace,
+        )?;
+        self.compactions = self.compactions.saturating_add(1);
+        if let Some(route) = route {
+            let reset = context_token_budget(config, route).saturating_mul(16) / 100;
+            self.context_tokens_estimate = self.context_tokens_estimate.min(reset);
+        }
+        Some(notice)
+    }
+
+    /// Completed turns the native conversation holds verbatim.
+    pub(crate) fn conversation_turns(&self) -> usize {
+        self.native_conversation
+            .as_ref()
+            .map_or(0, Conversation::len)
+    }
+
+    /// The notice from the last automatic compaction, once.
+    pub(crate) fn take_compaction_notice(&mut self) -> Option<CompactionNotice> {
+        self.compaction_notice.take()
+    }
+
+    fn compact_conversation(
+        &mut self,
+        summariser: Option<&Summariser>,
+        (keep, focus, automatic): (usize, Option<&str>, bool),
+        config: &AgentConfig,
+        workspace: &Path,
+    ) -> Option<CompactionNotice> {
+        let conversation = self.native_conversation.as_mut()?;
+        let notice = crate::compaction::compact(conversation, summariser, keep, focus, automatic)?;
+        if config.sessions.save_conversation
+            && let Some(session) = self.active_session_id()
+        {
+            let folder = session_root(workspace).join(session);
+            if let Some(conversation) = self.native_conversation.as_ref() {
+                // Best effort: the compacted history is in memory either way.
+                let _ = crate::session_resume::save_conversation(&folder, &conversation.snapshot());
+            }
+        }
+        Some(notice)
     }
 
     fn load_skill_context_for_turn(
@@ -3960,6 +4047,7 @@ mod tests {
             provider_output_tokens: 0,
             last_response: None,
             compactions: 0,
+            compaction_notice: None,
             next_selected_skills: None,
             warm_session_states: std::collections::VecDeque::with_capacity(
                 super::MAX_WARM_SESSION_STATES,

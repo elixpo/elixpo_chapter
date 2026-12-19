@@ -159,6 +159,9 @@ pub struct ConversationSnapshot {
     pub action_facts: Vec<String>,
     #[serde(default)]
     pub artifact_references: Vec<String>,
+    /// A model-written summary of turns removed by compaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
 }
 
 /// One completed exchange in a [`ConversationSnapshot`].
@@ -170,6 +173,9 @@ pub struct SavedTurn {
 
 const MAX_HISTORY_BYTES: usize = 24 * 1024;
 const COMPACTED_HISTORY_TURNS: usize = 3;
+/// Largest summary of compacted turns kept in the history budget.
+pub const MAX_SUMMARY_BYTES: usize = 4 * 1024;
+const SUMMARY_MARKER: &str = "\n[... summary shortened ...]\n";
 const MAX_ACTION_FACT_BYTES: usize = 8 * 1024;
 const MAX_ACTION_FACTS: usize = 64;
 const MAX_ARTIFACT_REFERENCE_BYTES: usize = 4 * 1024;
@@ -195,6 +201,7 @@ pub struct Conversation {
     action_facts: VecDeque<String>,
     artifact_references: VecDeque<String>,
     selected_skills: VecDeque<SelectedSkill>,
+    summary: Option<String>,
 }
 
 impl Conversation {
@@ -206,6 +213,7 @@ impl Conversation {
             action_facts: VecDeque::new(),
             artifact_references: VecDeque::new(),
             selected_skills: VecDeque::new(),
+            summary: None,
         }
     }
 
@@ -228,6 +236,7 @@ impl Conversation {
                 .collect(),
             action_facts: self.action_facts.iter().cloned().collect(),
             artifact_references: self.artifact_references.iter().cloned().collect(),
+            summary: self.summary.clone(),
         }
     }
 
@@ -257,6 +266,7 @@ impl Conversation {
             .into_iter()
             .skip(skip)
             .collect();
+        conversation.summary = snapshot.summary.as_deref().and_then(bounded_summary);
         conversation
     }
 
@@ -268,9 +278,40 @@ impl Conversation {
     /// Compacts completed chat history while preserving the latest three turns
     /// and the durable action/artifact/skill continuity records used by follow-ups.
     pub fn compact_history(&mut self) -> usize {
-        let removed = self.turns.len().saturating_sub(COMPACTED_HISTORY_TURNS);
+        self.compact_history_keeping(COMPACTED_HISTORY_TURNS, None)
+    }
+
+    /// The turns [`Self::compact_history_keeping`] would remove when keeping
+    /// the newest `keep` turns, oldest first.
+    #[must_use]
+    pub fn compactable_turns(&self, keep: usize) -> Vec<SavedTurn> {
+        let removed = self.turns.len().saturating_sub(keep);
+        self.turns
+            .iter()
+            .take(removed)
+            .map(|turn| SavedTurn {
+                user: turn.user.clone(),
+                assistant: turn.assistant.clone(),
+            })
+            .collect()
+    }
+
+    /// The summary of earlier compacted turns, if one was written.
+    #[must_use]
+    pub fn summary(&self) -> Option<&str> {
+        self.summary.as_deref()
+    }
+
+    /// Removes all but the newest `keep` turns. A `summary` of the removed
+    /// turns replaces the previous one; without one the previous summary
+    /// stays. Action facts, artifact references and skills are always kept.
+    pub fn compact_history_keeping(&mut self, keep: usize, summary: Option<&str>) -> usize {
+        let removed = self.turns.len().saturating_sub(keep);
         if removed > 0 {
             self.turns.drain(..removed);
+        }
+        if let Some(summary) = summary.and_then(bounded_summary) {
+            self.summary = Some(summary);
         }
         removed
     }
@@ -280,11 +321,13 @@ impl Conversation {
             && self.action_facts.is_empty()
             && self.artifact_references.is_empty()
             && self.selected_skills.is_empty()
+            && self.summary.is_none()
         {
             return Vec::new();
         }
 
         let history_budget = MAX_HISTORY_BYTES
+            .saturating_sub(self.summary.as_ref().map_or(0, String::len))
             .saturating_sub(self.action_fact_bytes())
             .saturating_sub(self.artifact_reference_bytes())
             .saturating_sub(self.selected_skill_bytes());
@@ -292,6 +335,14 @@ impl Conversation {
             .checked_div(self.turns.len().saturating_mul(2))
             .unwrap_or_default();
         let mut messages = Vec::with_capacity(self.turns.len().saturating_mul(2) + 1);
+        if let Some(summary) = &self.summary {
+            messages.push(ChatMessage::text(
+                ChatRole::System,
+                format!(
+                    "Summary of earlier turns that were compacted (written by a model; facts listed separately below take precedence):\n{summary}"
+                ),
+            ));
+        }
         for turn in &self.turns {
             messages.push(ChatMessage::text(
                 ChatRole::User,
@@ -530,6 +581,16 @@ fn render_selected_skill(skill: &SelectedSkill) -> String {
         "id={}; version={version}; provenance={provenance}; digest={digest}; capabilities={capabilities}; grants={grants}",
         skill.identity
     )
+}
+
+/// Trims a summary and keeps it within [`MAX_SUMMARY_BYTES`]; empty ones are
+/// dropped.
+fn bounded_summary(summary: &str) -> Option<String> {
+    let summary = summary.trim();
+    if summary.is_empty() {
+        return None;
+    }
+    Some(elide_middle(summary, MAX_SUMMARY_BYTES, SUMMARY_MARKER))
 }
 
 fn compact_history_message(message: &str, max_bytes: usize) -> String {
@@ -3639,8 +3700,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        Conversation, HarnessErrorKind, HarnessEvent, HarnessLimits, HarnessTurn, NativeHarness,
-        SelectedSkill, ToolHooks, TurnVerifier,
+        Conversation, HarnessErrorKind, HarnessEvent, HarnessLimits, HarnessTurn,
+        MAX_SUMMARY_BYTES, NativeHarness, SelectedSkill, ToolHooks, TurnVerifier,
     };
 
     #[derive(Default)]
@@ -6243,6 +6304,59 @@ mod tests {
 
         assert_eq!(conversation.len(), 1);
         assert_eq!(conversation.messages()[0].content, "second");
+    }
+
+    #[test]
+    fn a_compaction_summary_replaces_old_turns_and_survives_a_snapshot() {
+        let mut conversation = Conversation::new(NonZeroUsize::new(5).expect("non-zero"));
+        conversation.commit(
+            "first".to_owned(),
+            "one".to_owned(),
+            vec!["created notes.md".to_owned()],
+        );
+        conversation.commit("second".to_owned(), "two".to_owned(), Vec::new());
+        conversation.commit("latest".to_owned(), "kept".to_owned(), Vec::new());
+
+        let older = conversation.compactable_turns(1);
+        assert_eq!(older.len(), 2);
+        assert_eq!(older[0].user, "first");
+        assert_eq!(
+            conversation.compact_history_keeping(1, Some("  Wrote notes.md.  ")),
+            2
+        );
+        assert_eq!(conversation.summary(), Some("Wrote notes.md."));
+        let messages = conversation.messages();
+        assert_eq!(messages[0].role, ChatRole::System);
+        assert!(messages[0].content.ends_with("Wrote notes.md."));
+        assert_eq!(messages[1].content, "latest");
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.content.contains("created notes.md"))
+        );
+
+        // A failed summary keeps the previous one.
+        conversation.commit("next".to_owned(), "more".to_owned(), Vec::new());
+        assert_eq!(conversation.compact_history_keeping(1, None), 1);
+        assert_eq!(conversation.summary(), Some("Wrote notes.md."));
+
+        let restored = Conversation::restore(
+            NonZeroUsize::new(5).expect("non-zero"),
+            conversation.snapshot(),
+        );
+        assert_eq!(restored.summary(), Some("Wrote notes.md."));
+    }
+
+    #[test]
+    fn a_long_compaction_summary_is_capped() {
+        let mut conversation = Conversation::new(NonZeroUsize::new(5).expect("non-zero"));
+        conversation.commit("first".to_owned(), "one".to_owned(), Vec::new());
+        conversation.compact_history_keeping(0, Some(&"x".repeat(MAX_SUMMARY_BYTES * 2)));
+        let summary = conversation.summary().expect("summary").to_owned();
+        assert!(summary.len() <= MAX_SUMMARY_BYTES);
+        assert!(summary.contains("summary shortened"));
+        conversation.compact_history_keeping(0, Some("   "));
+        assert_eq!(conversation.summary(), Some(summary.as_str()));
     }
 
     #[test]

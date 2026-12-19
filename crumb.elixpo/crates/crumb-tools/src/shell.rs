@@ -217,12 +217,7 @@ fn rewrite_arguments(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    if !config.inherit_environment {
-        process.env_clear();
-    }
-    if let Some(path) = &config.path {
-        process.env("PATH", path);
-    }
+    apply_agent_environment(&mut process, config);
     let Ok(output) = process.output() else {
         return prepared;
     };
@@ -312,12 +307,7 @@ fn run_shell(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if !config.inherit_environment {
-        process.env_clear();
-    }
-    if let Some(path) = &config.path {
-        process.env("PATH", path);
-    }
+    apply_agent_environment(&mut process, config);
     configure_process_group(&mut process);
     let sandboxed = config.sandbox.is_some();
     let mut child = process
@@ -392,6 +382,56 @@ fn run_shell(
     })
 }
 
+/// Sets the environment of an agent-started process: nothing but `PATH`
+/// unless the user chose full access, and never a credential variable.
+pub(crate) fn apply_agent_environment(process: &mut Command, config: &AgentShellConfig) {
+    if config.inherit_environment {
+        let inherited = std::env::vars_os().map(|(name, _)| name);
+        let explicit = process
+            .get_envs()
+            .filter(|(_, value)| value.is_some())
+            .map(|(name, _)| name.to_owned())
+            .collect::<Vec<_>>();
+        for name in inherited.chain(explicit) {
+            if name.to_str().is_none_or(is_credential_variable) {
+                process.env_remove(name);
+            }
+        }
+    } else {
+        process.env_clear();
+    }
+    if let Some(path) = &config.path {
+        process.env("PATH", path);
+    }
+}
+
+/// Whether an environment variable name looks like it carries a credential:
+/// `GH_TOKEN`, `GITLAB_TOKEN`, any `*_TOKEN`, `*_API_KEY`, `*_SECRET`,
+/// `*PASSWORD` and the cloud access-key variables.
+pub(crate) fn is_credential_variable(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    [
+        "TOKEN",
+        "_API_KEY",
+        "APIKEY",
+        "_SECRET",
+        "SECRET_KEY",
+        "PASSWORD",
+        "PASSWD",
+        "_ACCESS_KEY",
+        "ACCESS_KEY_ID",
+        "_CREDENTIALS",
+        "_PAT",
+    ]
+    .iter()
+    .any(|suffix| name.ends_with(suffix))
+        || name.contains("_SECRET_")
+        || matches!(
+            name.as_str(),
+            "API_KEY" | "NETRC" | "GOOGLE_APPLICATION_CREDENTIALS" | "AWS_SHARED_CREDENTIALS_FILE"
+        )
+}
+
 /// Builds the command for `command`, started through the sandbox launcher
 /// when one is configured.
 pub(crate) fn shell_command(config: &AgentShellConfig, workspace: &Path, command: &str) -> Command {
@@ -404,6 +444,7 @@ pub(crate) fn shell_command(config: &AgentShellConfig, workspace: &Path, command
         let mut process = Command::new(launcher);
         process.args(crate::sandbox::wrapped_arguments(
             &crate::sandbox::writable_paths(workspace),
+            &crate::sandbox::hidden_paths(),
             &config.program,
             arguments,
         ));
@@ -862,8 +903,9 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AgentShellConfig, STOPPED_LEFTOVERS_NOTE, accepted_rewrite, normalize_shell_command,
-        register_shell_tool, register_shell_tool_with_optimizer,
+        AgentShellConfig, STOPPED_LEFTOVERS_NOTE, accepted_rewrite, apply_agent_environment,
+        is_credential_variable, normalize_shell_command, register_shell_tool,
+        register_shell_tool_with_optimizer,
     };
 
     struct AllowOnce;
@@ -1045,6 +1087,65 @@ mod tests {
         assert!(output.text.contains("PATH=/usr/bin:/bin"));
         assert!(!output.text.contains("HOME="));
         assert!(output.text.len() <= 256);
+    }
+
+    #[test]
+    fn credential_variables_are_recognised() {
+        for name in [
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "GITLAB_TOKEN",
+            "CI_JOB_TOKEN",
+            "OPENAI_API_KEY",
+            "pollinations_api_key",
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SESSION_TOKEN",
+            "PGPASSWORD",
+            "CLIENT_SECRET",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+        ] {
+            assert!(is_credential_variable(name), "{name}");
+        }
+        for name in [
+            "PATH",
+            "HOME",
+            "CARGO_HOME",
+            "TERM",
+            "LANG",
+            "EDITOR",
+            "RUSTUP_TOOLCHAIN",
+        ] {
+            assert!(!is_credential_variable(name), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn full_access_commands_never_receive_token_variables() {
+        let mut config = config(Duration::from_secs(1));
+        config.inherit_environment = true;
+        let mut process = std::process::Command::new("/bin/sh");
+        process
+            .args([
+                "-c",
+                "printf %s \"${CRUMB_TEST_TOKEN:-unset}:${HOME:+home}\"",
+            ])
+            .env("CRUMB_TEST_TOKEN", "secret");
+        apply_agent_environment(&mut process, &config);
+        for (name, _) in std::env::vars_os() {
+            if name.to_str().is_none_or(is_credential_variable) {
+                assert!(
+                    process
+                        .get_envs()
+                        .any(|(removed, value)| removed == name && value.is_none()),
+                    "{} is removed",
+                    name.to_string_lossy()
+                );
+            }
+        }
+        let output = process.output().expect("shell runs");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "unset:home");
     }
 
     #[cfg(unix)]

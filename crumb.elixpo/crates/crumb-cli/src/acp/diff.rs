@@ -38,6 +38,23 @@ fn edit_fields(path: &Path, texts: Option<(Option<String>, String)>) -> Map<Stri
 /// A preview of an edit that has not run yet, from the tool's arguments.
 /// `None` when the call names no safe workspace file (the tool refuses it).
 pub(crate) fn proposed(cwd: &Path, tool: &str, arguments: &Value) -> Option<Map<String, Value>> {
+    let preview = preview(cwd, tool, arguments)?;
+    Some(edit_fields(&preview.target, preview.texts))
+}
+
+/// What an edit that waits for approval would change.
+pub(crate) struct EditPreview {
+    /// The path as the tool call names it, relative to the workspace.
+    pub(crate) relative: PathBuf,
+    target: PathBuf,
+    /// The old text (`None` for a new file) and the new text, when they
+    /// can be shown: UTF-8, within [`MAX_DIFF_SIDE`] and free of secrets.
+    pub(crate) texts: Option<(Option<String>, String)>,
+}
+
+/// Previews a `write_file` or `edit_file` call from its arguments and the
+/// file on disk. `None` when it names no safe workspace file.
+pub(crate) fn preview(cwd: &Path, tool: &str, arguments: &Value) -> Option<EditPreview> {
     let requested = arguments.get("path").and_then(Value::as_str)?;
     let (relative, target) = workspace_file(cwd, requested)?;
     let texts = current_text(&target).ok().and_then(|before| {
@@ -48,7 +65,23 @@ pub(crate) fn proposed(cwd: &Path, tool: &str, arguments: &Value) -> Option<Map<
         };
         shown(cwd, &relative, old_text, new_text)
     });
-    Some(edit_fields(&target, texts))
+    Some(EditPreview {
+        relative,
+        target,
+        texts,
+    })
+}
+
+/// The old and new text of a finished edit, from the checkpoint its tool
+/// output names. `None` when there is no checkpoint or it is not text.
+pub(crate) fn completed_texts(cwd: &Path, output: &str) -> Option<(Option<String>, String)> {
+    let id = output
+        .lines()
+        .find_map(|line| line.strip_prefix("checkpoint: "))?
+        .trim();
+    let store = CheckpointStore::new(cwd, MAX_DIFF_SIDE).ok()?;
+    let (_, before, after) = store.texts(id).ok()?;
+    Some((before, after))
 }
 
 /// A finished edit from its checkpoint, named in the tool's output.

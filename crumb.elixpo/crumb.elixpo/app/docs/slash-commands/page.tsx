@@ -30,12 +30,14 @@ export default function SlashCommandsPage() {
       [<code key="5">/session</code>, <><code>list</code>, <code>search</code>, <code>resume</code>, <code>inspect</code>, <code>rename</code>, <code>archive</code>, <code>restore</code>, <code>export</code>, <code>delete</code>. See <Link key="l" href="/docs/sessions">Sessions</Link>.</>],
       [<code key="6">/sessions</code>, 'Open the session picker.'],
       [<code key="7">/agents</code>, 'Open the map of helper agents and background jobs.'],
+      [<code key="15">/mcp</code>, <>Open the MCP servers panel: status, sign in, sign out, enable, disable, remove. Also <code>/mcp add</code>, <code>login</code>, <code>logout</code>, <code>enable</code>, <code>disable</code>, <code>remove</code> and <code>list</code>. See <Link key="l" href="/docs/mcp#panel">MCP servers</Link>.</>],
       [<code key="8">/review</code>, <>Review the agent&apos;s edits: <code>list</code>, <code>diff</code>, <code>approve</code>, <code>reject</code>, <code>comment</code>, <code>export</code>. <code>rewind</code> is the same as <code>reject</code>.</>],
       [<code key="9">/background</code>, 'Move the running turn into a background job.'],
       [<code key="10">/pause</code>, <>Pause the running turn; <code>/resume</code> continues it.</>],
       [<code key="11">/cancel</code>, 'Cancel the running or paused turn.'],
       [<code key="12">/jobs</code>, <>Inspect, create, schedule and cancel background jobs.</>],
       [<code key="13">/cost</code>, 'Show token usage for this session.'],
+      [<code key="15">/compact</code>, <>Replace all but the latest turn with a short summary written by the model, to free context. Add a focus to steer it: <code>/compact the failing tests</code>. Crumb also does this on its own when the context is nearly full and says so after the answer; files changed and commands run are always kept, and if the summary fails the older turns are dropped without one.</>],
       [<code key="14">/instance</code>, <>Show this workspace&apos;s Crumb identity, or rename it. <code>/peers</code> and <code>/peer</code> work with other instances.</>],
     ]} />
 
