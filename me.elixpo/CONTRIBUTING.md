@@ -9,7 +9,8 @@ every Elixpo repository.
 
 Anyone can have a page on me.elixpo.com. Elixpo is built in the open, and
 adding your portfolio is itself a contribution. It takes one pull request. The illustrated guide is at
-[me.elixpo.com/build](https://me.elixpo.com/build).
+[me.elixpo.com/build](https://me.elixpo.com/build), and [SETUP.md](SETUP.md) walks
+through it on Windows, macOS, Linux or in the browser.
 
 1. Fork this repository, then `npm install` and `npm run dev`
    (http://localhost:3000). No keys or secrets are needed.

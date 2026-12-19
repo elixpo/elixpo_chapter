@@ -161,7 +161,8 @@ Everyone with a portfolio is listed in [MEMBERS.md](MEMBERS.md), which updates i
 Anyone can add a page with one pull request: me.elixpo.com is built in the
 open, and adding your portfolio is a contribution in itself. Follow
 [CONTRIBUTING.md](CONTRIBUTING.md#add-your-portfolio) or the guide at
-[me.elixpo.com/build](https://me.elixpo.com/build). Only `profile.json` is
+[me.elixpo.com/build](https://me.elixpo.com/build); [SETUP.md](SETUP.md) covers
+Windows, macOS, Linux and a browser-only route. Only `profile.json` is
 required; `home`, `about`, `connect`, `projects`, `publications`, `blogs`,
 `talks` and `work` are optional.
 

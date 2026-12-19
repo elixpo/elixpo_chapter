@@ -26,10 +26,10 @@ export default function LandingClient({ profiles }) {
         <div className="portfolio-geometry" aria-hidden="true"><i /><i /><i /><i /></div>
         <div className="registry-hero-copy">
           <p className="portfolio-eyebrow">One directory / individual portfolios</p>
-          <h1>Meet the people behind Elixpo—and <em>inspect the work.</em></h1>
+          <h1>Meet the Elixpo community and <em>explore their work.</em></h1>
           <p>
-            Find each member’s projects, research, talks, writing, experience, and
-            verified ways to connect—all in one public portfolio registry.
+            Explore projects, research, talks, writing, experience, and ways to
+            connect. Anyone can add a portfolio to the directory.
           </p>
           <div className="portfolio-actions registry-hero-actions">
             <a className="portfolio-button portfolio-button-dark" href="/build">
@@ -43,7 +43,7 @@ export default function LandingClient({ profiles }) {
         <aside className="registry-overview" aria-label="Portfolio registry overview">
           <div className="registry-overview-count">
             <strong>{profiles.length}</strong>
-            <span>published member portfolios</span>
+            <span>published portfolios</span>
           </div>
           <div className="registry-overview-faces" aria-hidden="true">
             {profiles.slice(0, 4).map((profile) => (
@@ -52,18 +52,18 @@ export default function LandingClient({ profiles }) {
             {profiles.length > 4 && <b>+{profiles.length - 4}</b>}
           </div>
           <p>Projects · Research · Talks · Writing · Contact</p>
-          <a href="#member-directory">Explore the directory <span aria-hidden="true">↓</span></a>
+          <a href="#portfolio-directory">Explore the directory <span aria-hidden="true">↓</span></a>
         </aside>
       </section>
 
-      <section className="registry-directory" id="member-directory">
+      <section className="registry-directory" id="portfolio-directory">
         <div className="registry-directory-heading">
           <div>
-            <p className="portfolio-eyebrow">Member directory</p>
+            <p className="portfolio-eyebrow">Portfolio directory</p>
             <h2>Choose a portfolio.</h2>
           </div>
           <label className="registry-search">
-            <span className="sr-only">Search member portfolios</span>
+            <span className="sr-only">Search portfolios</span>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search people or disciplines" />
           </label>
         </div>
@@ -77,7 +77,7 @@ export default function LandingClient({ profiles }) {
                 <img src={`/assets/${profile.slug}/about/landing-card.webp`} alt={`Portrait of ${profile.name || profile.siteName}`} />
               </div>
               <div className="registry-card-copy">
-                <p className="portfolio-eyebrow">{profile.location || "Elixpo member"}</p>
+                <p className="portfolio-eyebrow">{profile.location || "Elixpo community"}</p>
                 <h2>{profile.name || profile.siteName}</h2>
                 <p>{profile.siteDescription}</p>
                 <b>Open portfolio <span aria-hidden="true">→</span></b>

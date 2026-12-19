@@ -1,9 +1,9 @@
 import { getMemberSeo, getPersonContent, publicAssetExists } from "@/lib/content";
 
 export const SITE_URL = "https://me.elixpo.com";
-export const LANDING_TITLE = "Elixpo Member Portfolios — Projects, Research and Public Work";
+export const LANDING_TITLE = "Elixpo Portfolios — Projects, Research and Public Work";
 export const LANDING_DESCRIPTION =
-  "Explore the official portfolios of Elixpo members, connecting their open-source projects, research, talks, writing and verified public contributions.";
+  "Explore portfolios from the Elixpo community or add your own. Find open-source projects, research, talks, writing and public contributions.";
 
 export const MEMBER_SECTION_SLUGS = [
   "about",
@@ -363,7 +363,7 @@ export function buildLandingJsonLd(profiles) {
         "@id": websiteId,
         url: `${SITE_URL}/`,
         name: "Elixpo",
-        alternateName: "Elixpo Member Portfolios",
+        alternateName: "Elixpo Portfolios",
         description: LANDING_DESCRIPTION,
       },
       {

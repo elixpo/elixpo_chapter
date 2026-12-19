@@ -51,7 +51,7 @@ export default function RegistryNav({ ctaHref = "/build", ctaLabel = "Add your p
       </Link>
 
       <nav className="registry-links" aria-label="Main">
-        <Link href="/#member-directory">Directory</Link>
+        <Link href="/#portfolio-directory">Directory</Link>
         <Link href="/build">Build yours</Link>
         {MENUS.map((menu) => (
           <div className="registry-menu" key={menu.label}>
@@ -94,7 +94,7 @@ export default function RegistryNav({ ctaHref = "/build", ctaLabel = "Add your p
       </div>
 
       <div id="registry-mobile" className="registry-mobile" hidden={open !== "mobile"}>
-        <Link href="/#member-directory" onClick={() => setOpen(null)}>Directory</Link>
+        <Link href="/#portfolio-directory" onClick={() => setOpen(null)}>Directory</Link>
         <Link href="/build" onClick={() => setOpen(null)}>Build yours</Link>
         {MENUS.map((menu) => (
           <div key={menu.label}>

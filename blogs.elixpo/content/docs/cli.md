@@ -9,17 +9,24 @@ npm install --global @elixpo/lixblogs-cli
 lixblogs --help
 ```
 
-Node.js 18 or newer is required.
+Node.js 20 or newer is required.
 
 ## Sign in
 
 ```bash
 lixblogs login --open
+lixblogs register --open
 lixblogs whoami
 lixblogs logout
 ```
 
-`login` displays a verification URL and one-time code. Approve only the scopes you need. `register` opens the official Accounts registration page and continues into the same device flow. The longer `auth login`, `auth status`, and `auth logout` forms remain supported aliases.
+`login` displays a verification URL and one-time code. Approve only the scopes you need. `register` opens the official Accounts registration page and continues into the same device flow. The longer `auth login`, `auth status`, `auth whoami`, `auth logout`, `auth revoke`, `auth profiles`, and `auth use` forms remain supported aliases.
+
+```bash
+lixblogs version
+```
+
+`version` shows the CLI and Node.js versions. Use `--json` for machine output.
 
 Credentials are stored in the operating-system keychain. On a headless system, the CLI fails closed unless you explicitly select its non-persistent fallback.
 
@@ -80,13 +87,15 @@ lixblogs blog publish BLOG_ID --dry-run
 lixblogs blog publish BLOG_ID --yes
 lixblogs blog unpublish BLOG_ID --yes
 lixblogs blog delete BLOG_ID --yes
+lixblogs blog trash BLOG_ID --yes
 lixblogs blog restore BLOG_ID --yes
+lixblogs blog preview BLOG_ID
 lixblogs blog history BLOG_ID
 lixblogs blog history BLOG_ID --version VERSION_ID
 lixblogs blog restore-version BLOG_ID --version VERSION_ID --yes
 ```
 
-Publishing and state transitions require `--yes`. Deletion moves a post to trash by default. Permanent deletion additionally needs `--permanent`, the permanent-delete scope, and explicit confirmation.
+Publishing and state transitions require `--yes`. Deletion moves a post to trash by default; `blog trash` is an explicit alias. Permanent deletion additionally needs `--permanent`, the permanent-delete scope, and explicit confirmation. `blog preview` renders the current draft as Markdown without changing state.
 
 History lists the timestamp, author, word count, and excerpt for each retained content snapshot. Inspect an exact version before restoring it; restoration first saves the current document as an undo point.
 
@@ -99,30 +108,89 @@ lixblogs comment reply BLOG_ID --parent COMMENT_ID --content "Following up"
 lixblogs comment delete BLOG_ID --comment COMMENT_ID --yes
 
 lixblogs media upload --file diagram.webp --blog BLOG_ID --type inline --attach
-lixblogs integrations pollinations-status --json
 lixblogs media generate --prompt "Editorial illustration" --model flux --blog BLOG_ID --type cover --attach
 lixblogs media delete MEDIA_ID --yes
+
+lixblogs integrations cloudinary-status --json
+lixblogs integrations cloudinary-disconnect --yes
+lixblogs integrations pollinations-status --json
+lixblogs integrations pollinations-disconnect --yes
+
+lixblogs disconnect cloudinary --yes
+lixblogs disconnect pollinations
 ```
 
-Image generation uses the Pollinations account connected in **Settings → Integrations**. The provider key stays on the server. Each generate command is one explicit billable attempt and is never automatically retried; keep the local output so a failed Cloudinary upload can be retried without regenerating.
+Image generation uses the Pollinations account connected in **Settings → Integrations**. The provider key stays on the server. Each generate command is one explicit billable attempt and is never automatically retried; keep the local output so a failed Cloudinary upload can be retried without regenerating. `disconnect cloudinary` and `disconnect pollinations` are aliases for the integration disconnect commands.
 
 ## Curated collections
 
 ```bash
 lixblogs collection list
+lixblogs collection get COLLECTION_ID
 lixblogs collection create --title "Systems reading" --visibility private
 lixblogs collection add COLLECTION_ID --blog BLOG_ID --note "Recommended introduction"
 lixblogs collection entries COLLECTION_ID
 lixblogs collection edit COLLECTION_ID --visibility public
 lixblogs collection remove COLLECTION_ID --blog BLOG_ID --yes
+lixblogs collection delete COLLECTION_ID --yes
 ```
 
-Collections reference the canonical public story and retain its original author and license. Reads use `lixblogs:blog:read`; changes use `lixblogs:blog:write`. See [Curated collections](/docs/collections) for visibility and author-control rules.
+Collections reference the canonical public story and retain its original author and license. Reads use `lixblogs:blog:read`; changes use `lixblogs:blog:write`. `collection get` reads a single collection; `collection delete` removes it permanently and requires `--yes`. See [Curated collections](/docs/collections) for visibility and author-control rules.
+
+## Organizations
+
+```bash
+lixblogs org list
+lixblogs org get ORG_ID
+lixblogs org collections ORG_ID
+lixblogs org members ORG_ID
+lixblogs org targets --json
+```
+
+Organization commands require `lixblogs:organizations:read`. `org targets` lists valid publication targets (personal and organization collections) for use with `--publication` and `--collection` on blog commands.
+
+## Collaboration
+
+```bash
+lixblogs collab invitations
+lixblogs collab list BLOG_ID
+lixblogs collab invite BLOG_ID --user USERNAME --role viewer --yes
+lixblogs collab role BLOG_ID --user USERNAME --role editor --yes
+lixblogs collab remove BLOG_ID --user USERNAME --yes
+lixblogs collab accept BLOG_ID --yes
+lixblogs collab decline BLOG_ID --yes
+```
+
+Collaboration commands require `lixblogs:collaboration:read` (read) or `lixblogs:collaboration:write` (mutations). Roles are `viewer`, `editor`, or `admin`. Invitations are separate from active collaborators; `collab invitations` lists your pending invites, `collab list` shows active collaborators on a blog.
+
+## Creator analytics
+
+```bash
+lixblogs login --scope openid --scope profile --scope lixblogs:analytics:read
+lixblogs analytics query --range 30d --dimension overview --json --no-input
+lixblogs analytics query --scope org:ORG_ID --range custom \
+  --from 2026-07-01 --to 2026-07-31 --dimension posts --limit 25 --json --no-input
+lixblogs analytics export --dimension timeline --format csv --output analytics.csv
+```
+
+Analytics is read-only and uses bounded date ranges and dimensions. Dimensions are `overview`, `timeline`, `posts`, `sources`, `devices`, and `countries`. Ranges are `7d`, `30d`, `90d`, `12m`, and `custom`. Organization analytics also requires `lixblogs:organizations:read`. Results are aggregate-only, and exports refuse to overwrite an existing file.
+
+## Notifications
+
+```bash
+lixblogs notification list --limit 30 --json
+lixblogs notification list --unread --limit 30 --json
+lixblogs notification read NOTIFICATION_ID --yes --json
+lixblogs notification read --all --yes --json
+```
+
+Notification commands require `lixblogs:notifications:read`. Only `notification read --all` requires explicit confirmation via `--yes`; single-item `notification read ID` does not. `--no-input --json` without `--yes` will fail with exit code 5.
 
 ## Writing contests
 
 ```bash
 lixblogs contest list --status live
+lixblogs contest get CONTEST_ID
 lixblogs contest create --title "Open web" \
   --starts-at 2026-10-01T00:00:00Z \
   --submissions-close-at 2026-10-15T23:59:59Z \
@@ -130,13 +198,20 @@ lixblogs contest create --title "Open web" \
   --problem "Write about the open web" \
   --rules "Original work only" \
   --minimum-account-age-months 1 --require-bio
+lixblogs contest edit CONTEST_ID --description "Updated brief" --limit 3
 lixblogs contest publish CONTEST_ID --yes
+lixblogs contest cancel CONTEST_ID --yes
+lixblogs contest delete CONTEST_ID --yes
 lixblogs contest submit CONTEST_ID --blog BLOG_ID
+lixblogs contest withdraw CONTEST_ID --submission SUBMISSION_ID --yes
 lixblogs contest submissions CONTEST_ID --snapshot --json
+lixblogs contest members CONTEST_ID
+lixblogs contest role CONTEST_ID --user USERNAME --role judge
+lixblogs contest remove-member CONTEST_ID --user USER_ID --yes
 lixblogs contest results CONTEST_ID --award winner:SUBMISSION_ID --finalize --yes
 ```
 
-The CLI covers contest drafts, metadata and eligibility edits, lifecycle filtering, publication and cancellation, moderator and judge roles, entries and withdrawals, frozen judging snapshots, placements, and final results. `contest delete` is restricted to organizer-owned private drafts and requires `lixblogs:blog:delete`. See [Writing contests](/docs/contests) for the full lifecycle and authorization model.
+The CLI covers contest drafts, metadata and eligibility edits, lifecycle filtering, publication and cancellation, moderator and judge roles, entries and withdrawals, frozen judging snapshots, placements, and final results. `contest delete` is restricted to organizer-owned private drafts and requires `lixblogs:blog:delete`. `contest get` reads a contest; `contest edit` updates copy, dates, topics, targets, entry limits, and eligibility; `contest cancel` preserves submissions and audit history; `contest withdraw` removes a submission; `contest members` lists moderators and judges; `contest role` assigns moderator or judge; `contest remove-member` removes a moderator or judge. See [Writing contests](/docs/contests) for the full lifecycle and authorization model.
 
 ## Automation contract
 

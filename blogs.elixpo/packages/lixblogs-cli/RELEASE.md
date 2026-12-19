@@ -6,7 +6,7 @@
 - Additive response fields and commands are minor releases. Fixes without contract changes are patch releases.
 - Removing a command, field, scope, or error code requires a CLI major release or API `/api/v2`.
 - The resource metadata `minCliVersion` is authoritative. An older client must stop before authenticated requests and ask the user to upgrade.
-- Node 18 is the supported runtime floor. Release gates run on Node 22.
+- Node 20 is the supported runtime floor. Release gates run on Node 22.
 
 ## Release
 

@@ -537,3 +537,4 @@ export function commandHelp(positionals = []) {
 }
 
 export const GLOBAL_HELP = renderGlobalHelp();
+export { COMMANDS };

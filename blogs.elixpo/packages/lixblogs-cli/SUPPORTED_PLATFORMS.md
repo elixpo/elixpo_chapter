@@ -2,9 +2,9 @@
 
 | Operating system | Architectures | Runtime | Credential storage |
 | --- | --- | --- | --- |
-| macOS | x64, arm64 | Node.js 18 or newer | macOS Keychain |
-| Linux | x64, arm64 | Node.js 18 or newer | Secret Service/libsecret |
-| Windows | x64, arm64 | Node.js 18 or newer | Windows Credential Manager |
+| macOS | x64, arm64 | Node.js 20 or newer | macOS Keychain |
+| Linux | x64, arm64 | Node.js 20 or newer | Secret Service/libsecret |
+| Windows | x64, arm64 | Node.js 20 or newer | Windows Credential Manager |
 
 The CLI requires a working operating-system keychain by default. If the
 keychain is unavailable, commands that need credentials fail with recovery

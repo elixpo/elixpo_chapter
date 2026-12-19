@@ -37,7 +37,7 @@
     "prepublishOnly": "npm test"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "dependencies": {
     "@napi-rs/keyring": "^1.3.0"

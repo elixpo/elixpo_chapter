@@ -33,6 +33,40 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Summarize the test run
+        if: always()
+        run: |
+          {
+            echo "## Unit tests"
+            echo
+            echo 'This check installs from the root lockfile and runs the root test suite on Node 22.'
+            echo
+            echo "Run the same commands locally:"
+            echo '```bash'
+            echo "npm ci"
+            echo "npm test"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cli-tests:
+    name: CLI tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: packages/lixblogs-cli/package-lock.json
+
       - name: Install CLI dependencies
         working-directory: packages/lixblogs-cli
         run: npm ci
@@ -41,18 +75,16 @@ jobs:
         working-directory: packages/lixblogs-cli
         run: npm test
 
-      - name: Summarize the test run
+      - name: Summarize the CLI test run
         if: always()
         run: |
           {
-            echo "## Unit tests"
+            echo "## CLI tests (Node ${{ matrix.node-version }})"
             echo
-            echo 'This check installs from both lockfiles and runs the root and CLI test suites on Node 22.'
+            echo 'This check installs from `packages/lixblogs-cli/package-lock.json` and runs the CLI test suite.'
             echo
             echo "Run the same commands locally:"
             echo '```bash'
-            echo "npm ci"
-            echo "npm test"
             echo "cd packages/lixblogs-cli"
             echo "npm ci"
             echo "npm test"
