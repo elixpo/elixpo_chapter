@@ -28,6 +28,7 @@ export async function hmacHex(payload, secret) {
 
 // Verify a hex HMAC-SHA256 signature over `payload`.
 export async function verifyHmacHex(payload, signatureHex, secret) {
+  if (typeof signatureHex !== 'string') return false;
   if (!signatureHex || !secret) return false;
   const expected = await hmacHex(payload, secret);
   return timingSafeEqual(expected, signatureHex.trim().toLowerCase());

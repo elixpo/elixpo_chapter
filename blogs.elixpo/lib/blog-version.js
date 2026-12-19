@@ -10,7 +10,6 @@
  *   - 'published'  → published and up to date (updated_at <= published_at)
  *   - 'ahead'     → local edits ahead of published version (updated_at > published_at)
  *   - 'behind'    → upstream has newer changes (someone else updated)
- *   - 'conflict'  → both local and upstream changed since last sync
  */
 
 /**

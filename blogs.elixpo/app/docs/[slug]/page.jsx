@@ -3,7 +3,6 @@ import path from 'path';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { docsNavFlat, getDocsSiblings } from '../../../src/config/docsNav';
-import { extractHeadings } from '../../../src/lib/extractHeadings';
 import { renderDocsMarkdown } from '../../../src/lib/docsMarked';
 import DocsToc from '../../../src/components/docs/DocsToc';
 import { staticPageMeta } from '../../../lib/pageMeta';
@@ -46,8 +45,7 @@ export default async function DocsPage({ params }) {
 
   const filePath = path.join(process.cwd(), 'content/docs', `${params.slug}.md`);
   const md = readFileSync(filePath, 'utf8');
-  const html = renderDocsMarkdown(md);
-  const headings = extractHeadings(md);
+  const { html, headings } = renderDocsMarkdown(md);
   const { prev, next } = getDocsSiblings(params.slug);
 
   return (

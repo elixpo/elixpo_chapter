@@ -21,6 +21,62 @@ test('visibility SQL validates aliases before interpolating them', () => {
   );
 });
 
+test('visibility SQL uses custom aliases in place of the defaults', () => {
+  const where = publicBlogVisibilityWhere({ blogAlias: 'post', orgAlias: 'team' });
+  assert.equal(
+    where,
+    "post.deleted_at IS NULL AND (post.published_as IS NULL OR post.published_as = 'personal' OR (team.id IS NOT NULL AND LOWER(COALESCE(team.visibility, 'public')) != 'private'))",
+  );
+  assert.doesNotMatch(where, /\bb\./);
+  assert.doesNotMatch(where, /\bo\./);
+});
+
+test('visibility SQL keeps the default for an alias that is not given', () => {
+  assert.match(publicBlogVisibilityWhere({ blogAlias: 'post' }), /\bo\.id IS NOT NULL/);
+  assert.match(publicBlogVisibilityWhere({ orgAlias: 'team' }), /^b\.deleted_at IS NULL/);
+});
+
+const INVALID_ALIASES = [
+  ['an empty string', ''],
+  ['a leading digit', '1b'],
+  ['a space', 'b x'],
+  ['a dot', 'b.id'],
+  ['a single quote', "b'"],
+  ['a double quote', 'b"'],
+  ['a trailing newline', 'b\n'],
+];
+
+for (const [label, alias] of INVALID_ALIASES) {
+  test(`visibility SQL rejects a blogAlias with ${label}`, () => {
+    assert.throws(() => publicBlogVisibilityWhere({ blogAlias: alias }), {
+      name: 'TypeError',
+      message: /simple identifiers/,
+    });
+  });
+
+  test(`visibility SQL rejects an orgAlias with ${label}`, () => {
+    assert.throws(() => publicBlogVisibilityWhere({ orgAlias: alias }), {
+      name: 'TypeError',
+      message: /simple identifiers/,
+    });
+  });
+}
+
+test('visibility SQL rejects an injection attempt in orgAlias, not only blogAlias', () => {
+  assert.throws(
+    () => publicBlogVisibilityWhere({ blogAlias: 'post', orgAlias: 'o; DROP TABLE blogs' }),
+    TypeError,
+  );
+});
+
+test('visibility SQL accepts unusual but valid aliases', () => {
+  for (const alias of ['_b', 'Post2', '__', 'B_1']) {
+    const where = publicBlogVisibilityWhere({ blogAlias: alias, orgAlias: alias });
+    assert.ok(where.startsWith(`${alias}.deleted_at IS NULL`), alias);
+    assert.ok(where.includes(`${alias}.id IS NOT NULL`), alias);
+  }
+});
+
 test('secret blog rows redact every author identity field', () => {
   assert.deepEqual(redactSecretBlogAuthor({
     id: 'blog-1',

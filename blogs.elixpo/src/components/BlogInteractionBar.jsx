@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { rememberReadingProgress } from '../utils/readingProgress';
+import { trapTabKey } from '../utils/focusTrap';
 
 /**
  * BlogInteractionBar — renders at the bottom of a blog post.
@@ -180,6 +181,9 @@ export default function BlogInteractionBar({ blogId, blogTitle, blogAuthorId, ca
   const [curatedCollections, setCuratedCollections] = useState([]);
   const [curateBusy, setCurateBusy] = useState('');
   const [curateError, setCurateError] = useState('');
+  const curateTriggerRef = useRef(null);
+  const curateDialogRef = useRef(null);
+  const curateTitleId = useId();
 
   const openCurator = async () => {
     if (!requireAuth()) return;
@@ -222,11 +226,20 @@ export default function BlogInteractionBar({ blogId, blogTitle, blogAuthorId, ca
     return () => document.removeEventListener('mousedown', handleClick);
   }, [shareOpen]);
 
+  // While the picker is open: focus moves into it, Tab stays inside it and
+  // Escape closes it. However it closes, focus goes back to the trigger.
   useEffect(() => {
     if (!curateOpen) return;
-    const close = (event) => { if (event.key === 'Escape') setCurateOpen(false); };
-    document.addEventListener('keydown', close);
-    return () => document.removeEventListener('keydown', close);
+    curateDialogRef.current?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setCurateOpen(false);
+      else trapTabKey(event, curateDialogRef.current);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      curateTriggerRef.current?.focus();
+    };
   }, [curateOpen]);
 
   // ── Report ──
@@ -301,26 +314,29 @@ export default function BlogInteractionBar({ blogId, blogTitle, blogAuthorId, ca
 
   return (
     <div className="flex items-center justify-between gap-x-1 gap-y-1 flex-wrap py-1">
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium" style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-app)', boxShadow: '0 8px 30px rgba(0,0,0,0.3)' }}>
-          <ion-icon name="checkmark-circle" style={{ fontSize: '15px' }} /> {toast}
-        </div>
-      )}
+      {/* The live region stays mounted so screen readers announce each new toast. */}
+      <div role="status" aria-live="polite" aria-atomic="true" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999]">
+        {toast && (
+          <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-medium" style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-app)', boxShadow: '0 8px 30px rgba(0,0,0,0.3)' }}>
+            <ion-icon name="checkmark-circle" aria-hidden="true" style={{ fontSize: '15px' }} /> {toast}
+          </div>
+        )}
+      </div>
       {curateOpen && (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center px-4" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }} onMouseDown={(event) => event.target === event.currentTarget && setCurateOpen(false)}>
-          <div className="w-full max-w-sm rounded-2xl p-5 shadow-2xl" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}>
+          <div ref={curateDialogRef} role="dialog" aria-modal="true" aria-labelledby={curateTitleId} tabIndex={-1} className="w-full max-w-sm rounded-2xl p-5 shadow-2xl outline-none" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}>
             <div className="flex items-center justify-between gap-3 mb-4">
               <div>
-                <h3 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Add to a collection</h3>
+                <h3 id={curateTitleId} className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>Add to a collection</h3>
                 <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }}>The original author and license stay attached.</p>
               </div>
-              <button onClick={() => setCurateOpen(false)} className="p-2" title="Close" style={{ color: 'var(--text-muted)' }}><ion-icon name="close-outline" /></button>
+              <button type="button" onClick={() => setCurateOpen(false)} className="p-2" title="Close" aria-label="Close" style={{ color: 'var(--text-muted)' }}><ion-icon name="close-outline" aria-hidden="true" /></button>
             </div>
-            {curateError && <p className="text-[12px] text-red-500 mb-3">{curateError}</p>}
+            {curateError && <p role="alert" className="text-[12px] text-red-500 mb-3">{curateError}</p>}
             <div className="space-y-2 max-h-72 overflow-y-auto">
               {curatedCollections.map(collection => (
-                <button key={collection.id} onClick={() => curateBlog(collection)} disabled={!!curateBusy} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left disabled:opacity-60" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}>
-                  <ion-icon name="albums-outline" style={{ fontSize: '18px', color: 'var(--accent)' }} />
+                <button type="button" key={collection.id} onClick={() => curateBlog(collection)} disabled={!!curateBusy} className="w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left disabled:opacity-60" style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}>
+                  <ion-icon name="albums-outline" aria-hidden="true" style={{ fontSize: '18px', color: 'var(--accent)' }} />
                   <span className="flex-1 min-w-0 truncate text-[13px] font-medium">{collection.name}</span>
                   {curateBusy === collection.id && <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Adding…</span>}
                 </button>
@@ -405,12 +421,16 @@ export default function BlogInteractionBar({ blogId, blogTitle, blogAuthorId, ca
         </button>
 
         <button
+          ref={curateTriggerRef}
+          type="button"
           onClick={openCurator}
           className="flex items-center gap-1.5 px-3 py-2 rounded-full transition-all"
           style={{ color: 'var(--text-muted)' }}
           title="Add to a collection"
+          aria-label="Add to a collection"
+          aria-haspopup="dialog"
         >
-          <ion-icon name="albums-outline" style={{ fontSize: '18px' }} />
+          <ion-icon name="albums-outline" aria-hidden="true" style={{ fontSize: '18px' }} />
         </button>
 
         {/* Share dropdown */}
