@@ -1,4 +1,11 @@
 const MAX_CONTENT_BYTES = 1_500_000;
+const BLOG_LICENSES = new Set([
+  'all-rights-reserved',
+  'cc-by-4.0',
+  'cc-by-sa-4.0',
+  'cc-by-nc-4.0',
+  'cc0-1.0',
+]);
 
 export function countWords(blocks) {
   const words = [];
@@ -27,6 +34,23 @@ export function validateBlogInput(input, { publishing = false } = {}) {
   }
   if (input.coverUrl && !/^https:\/\//i.test(input.coverUrl)) {
     throw new Error('Cover URLs must use HTTPS.');
+  }
+  if (input.license !== undefined && input.license !== null) {
+    if (typeof input.license !== 'string' || !BLOG_LICENSES.has(input.license)) {
+      throw new Error(`--license must be one of: ${[...BLOG_LICENSES].join(', ')}.`);
+    }
+  }
+  if (input.coverPosition !== undefined && input.coverPosition !== null) {
+    const x = input.coverPosition?.x;
+    const y = input.coverPosition?.y;
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
+      throw new Error('--cover-x and --cover-y must be numbers between 0 and 100.');
+    }
+  }
+  if (input.coverZoom !== undefined && input.coverZoom !== null) {
+    if (typeof input.coverZoom !== 'number' || !Number.isFinite(input.coverZoom) || input.coverZoom < 0.5 || input.coverZoom > 4) {
+      throw new Error('--cover-zoom must be a number between 0.5 and 4.');
+    }
   }
   if (input.publishedAs && input.publishedAs !== 'personal' && !/^org:[^:]+$/.test(input.publishedAs)) {
     throw new Error('Publication must be personal or org:<id>.');

@@ -31,14 +31,27 @@ provider directly, and tokens stay in their OS keyring.
 
 ## Status
 
-| Service | Registration | Status |
-| --- | --- | --- |
-| *(none verified yet)* | | |
+Discovery was checked on 2026-12-16 against each server's public metadata
+(unauthenticated `initialize`, resource and authorization server metadata).
+These are the servers `crumb mcp add <id>` knows without a URL. "Signed in"
+is filled in after a live sign-in and tool call.
 
-First candidates, in order: GitLab, Linear, Sentry, Atlassian, Supabase,
-Cloudflare, Vercel, Notion, Hugging Face, Context7. GitHub's MCP server does
-not offer dynamic registration, so it waits for a decision on a registered
-Crumb OAuth app or a device flow.
+| Id | URL | Registration | Signed in |
+| --- | --- | --- | --- |
+| atlassian | `https://mcp.atlassian.com/v1/mcp` | dynamic (2025-03-26 style, no resource metadata) | |
+| context7 | `https://mcp.context7.com/mcp` | dynamic, public; sign-in optional | |
+| gitlab | `https://gitlab.com/api/v4/mcp` | dynamic, confidential only | |
+| huggingface | `https://huggingface.co/mcp` | dynamic, confidential only; sign-in optional | |
+| linear | `https://mcp.linear.app/mcp` | dynamic, public | |
+| neon | `https://mcp.neon.tech/mcp` | dynamic, public | |
+| notion | `https://mcp.notion.com/mcp` | dynamic, public | |
+| sentry | `https://mcp.sentry.dev/mcp` | dynamic, public | |
+| supabase | `https://mcp.supabase.com/mcp` | dynamic, confidential only | |
+| vercel | `https://mcp.vercel.com` | dynamic, public | |
+
+Not supported: GitHub (`api.githubcopilot.com/mcp/`) offers neither dynamic
+registration nor client ID metadata documents, so it needs a registered Crumb
+OAuth app; until then a personal access token works as a `credential`.
 
 ## Open work
 
@@ -47,11 +60,8 @@ Crumb OAuth app or a device flow.
   Cloudflare's bot protection answers non-browser clients with `403`, so an
   authorization server cannot fetch it. The zone needs a rule that skips bot
   protection for `/oauth/*`. Dynamic registration is unaffected.
-- **Per-server approval.** Every remote tool still needs its own
-  `/plugins allow mcp__<server>__<tool>` grant. A grant for all tools of one
-  signed-in server, chosen by the user and never by the model, would make
-  connectors practical without weakening `sensitive-only`.
-- **Named connectors.** Once a few are verified, a small built-in catalog
-  (id, URL, default scopes) lets `crumb mcp add linear` work without a URL.
-  Entries are added only for verified rows of the status table.
-- **Website.** The Connectors page should list only verified rows.
+- **Per-server approval.** In the terminal each remote tool call asks, and
+  "always allow" saves an exact grant for that tool. A grant for all tools of
+  one signed-in server, chosen by the user and never by the model, would cut
+  the prompts further without weakening `sensitive-only`.
+- **Website.** The Connectors page should list only rows signed in above.

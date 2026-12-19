@@ -49,6 +49,10 @@ function tokenize(expr) {
 }
 
 // Insert implicit multiplication tokens
+function isFunctionToken(token) {
+    return token.type === 'id' && Boolean(FUNCTIONS[token.value.toLowerCase()]);
+}
+
 function insertImplicitMul(tokens) {
     const result = [];
     for (let i = 0; i < tokens.length; i++) {
@@ -62,11 +66,11 @@ function insertImplicitMul(tokens) {
                 // ) followed by ( or id or num → (x)(y), (x)2
                 (t.value === ')' && (next.type === 'num' || next.type === 'id' || next.value === '(')) ||
                 // id followed by ( when id is NOT a function → x(2) means x*2
-                (t.type === 'id' && next.value === '(' && !FUNCTIONS[t.value]) ||
+                (t.type === 'id' && next.value === '(' && !isFunctionToken(t)) ||
                 // id/num followed by id → xy means x*y
-                (t.type === 'id' && !FUNCTIONS[t.value] && next.type === 'id') ||
+                (t.type === 'id' && !isFunctionToken(t) && next.type === 'id') ||
                 // num followed by num after implicit patterns (rare)
-                (t.type === 'id' && !FUNCTIONS[t.value] && next.type === 'num');
+                (t.type === 'id' && !isFunctionToken(t) && next.type === 'num');
             if (needsMul) {
                 result.push({ type: 'op', value: '*' });
             }
@@ -100,12 +104,12 @@ function parse(tokens) {
         return left;
     }
 
-    // Term: power ((*|/) power)*
+    // Term: unary ((*|/) unary)*
     function parseTerm() {
-        let left = parsePower();
+        let left = parseUnary();
         while (peek() && (peek().value === '*' || peek().value === '/')) {
             const op = consume().value;
-            const right = parsePower();
+            const right = parseUnary();
             const l = left, r = right;
             if (op === '*') left = (x) => l(x) * r(x);
             else left = (x) => { const d = r(x); return d === 0 ? NaN : l(x) / d; };
@@ -113,27 +117,31 @@ function parse(tokens) {
         return left;
     }
 
-    // Power: unary (^ unary)*  (right-associative)
+    // Unary: (+|-) unary | power
+    // Standard precedence: unary negation binds looser than exponentiation (-x^2 === -(x^2))
+    function parseUnary() {
+        if (peek() && peek().value === '-') {
+            consume();
+            const val = parseUnary();
+            return (x) => -val(x);
+        }
+        if (peek() && peek().value === '+') {
+            consume();
+            return parseUnary();
+        }
+        return parsePower();
+    }
+
+    // Power: primary (^ unary)?  (right-associative; allows negative exponents like 2^-1)
     function parsePower() {
-        let base = parseUnary();
+        let base = parsePrimary();
         if (peek() && peek().value === '^') {
             consume();
-            const exp = parsePower(); // right-associative
+            const exp = parseUnary();
             const b = base;
             base = (x) => Math.pow(b(x), exp(x));
         }
         return base;
-    }
-
-    // Unary: (+|-) primary
-    function parseUnary() {
-        if (peek() && peek().value === '-') {
-            consume();
-            const val = parsePrimary();
-            return (x) => -val(x);
-        }
-        if (peek() && peek().value === '+') { consume(); }
-        return parsePrimary();
     }
 
     // Primary: number | variable | function(expr) | (expr)

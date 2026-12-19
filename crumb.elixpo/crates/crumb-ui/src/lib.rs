@@ -518,10 +518,23 @@ impl Renderer {
         } else if terminal_width < 80 {
             "Enter send · Tab complete · PgUp/PgDn · / commands"
         } else {
-            "Enter send · Shift+Enter newline · Ctrl+Enter queue · PgUp/PgDn · Tab · @ · / · ?"
+            "Enter send · Shift+Enter newline · Ctrl+Enter queue · PgUp/PgDn · F9 select · / · ?"
         };
         let guide = fit_terminal_text(guide, usize::from(terminal_width.saturating_sub(2)));
         self.paint(&format!("  {guide}"), "2")
+    }
+
+    /// Replaces the keyboard guide while the terminal, not Crumb, owns the
+    /// mouse so text can be selected and copied.
+    #[must_use]
+    pub fn selection_mode_hint(&self, terminal_width: u16) -> String {
+        let guide = if terminal_width < 52 {
+            "Selecting text · F9 back"
+        } else {
+            "Selecting text · drag to select, copy with your terminal · F9 back to scrolling"
+        };
+        let guide = fit_terminal_text(guide, usize::from(terminal_width.saturating_sub(2)));
+        format!("  {}", self.paint(&guide, "33"))
     }
 
     /// Renders the persistent keyboard guide when the composer owns artifacts.
@@ -1851,6 +1864,47 @@ fn visible_width(text: &str) -> usize {
     }
 }
 
+/// Wraps one line of styled terminal text to `width` columns. Colour codes
+/// carry over to the continuation rows (each row ends with a reset), so a
+/// wrapped command keeps its colour; other escape sequences are dropped from
+/// wrapped lines. A line that already fits is returned unchanged.
+#[must_use]
+pub fn wrap_styled_line(text: &str, width: usize) -> Vec<String> {
+    const RESET: &str = "\x1b[0m";
+    if width == 0 || visible_width(text) <= width {
+        return vec![text.to_owned()];
+    }
+    let mut rows = Vec::new();
+    let mut row = String::new();
+    let mut row_width = 0;
+    let mut active: Vec<String> = Vec::new();
+    for piece in styled_pieces(text) {
+        match piece {
+            StyledPiece::Sgr(code) => {
+                if code == RESET || code == "\x1b[m" {
+                    active.clear();
+                } else {
+                    active.push(code.clone());
+                }
+                row.push_str(&code);
+            }
+            StyledPiece::Char(character) => {
+                if row_width == width {
+                    if !active.is_empty() {
+                        row.push_str(RESET);
+                    }
+                    rows.push(std::mem::replace(&mut row, active.concat()));
+                    row_width = 0;
+                }
+                row.push(character);
+                row_width += 1;
+            }
+        }
+    }
+    rows.push(row);
+    rows
+}
+
 /// Splits `text` at the last space that keeps the first part within `width`.
 fn split_terminal_words(text: &str, width: usize) -> (String, String) {
     if text.chars().count() <= width {
@@ -2153,16 +2207,28 @@ fn animate_activity(
     }
 }
 
+/// Draws the live activity line in place. Autowrap is off while drawing, so
+/// a label wider than the terminal (a long shell command) is clipped at the
+/// edge instead of wrapping, which would leave a stale copy on every tick.
 fn write_activity_line(line: &str, row: Option<u16>) {
-    let rendered = if let Some(row) = row {
-        format!("\x1b7\x1b[{};1H\x1b[2K  {line}\x1b8", row.saturating_add(1))
-    } else {
-        format!("\r\x1b[2K{line}")
-    };
+    let rendered = activity_line_frame(line, row);
     let _frame = lock_terminal_output();
     let mut terminal = io::stderr();
     let _ = terminal.write_all(rendered.as_bytes());
     let _ = terminal.flush();
+}
+
+fn activity_line_frame(line: &str, row: Option<u16>) -> String {
+    const NO_WRAP: &str = "\x1b[?7l";
+    const WRAP: &str = "\x1b[?7h";
+    if let Some(row) = row {
+        format!(
+            "\x1b7\x1b[{};1H\x1b[2K{NO_WRAP}  {line}{WRAP}\x1b8",
+            row.saturating_add(1)
+        )
+    } else {
+        format!("\r\x1b[2K{NO_WRAP}{line}{WRAP}")
+    }
 }
 
 fn clear_activity_line(row: Option<u16>) {
@@ -3490,6 +3556,43 @@ mod tests {
             renderer.peer_approval_prompt("share_peer_file", "fedcba9876543210", Some("Oreo")),
             "Peer communication approval required for share_peer_file, request fedcba987654. Enter or y allows this exchange once; n or escape denies. Selected peer: Oreo."
         );
+    }
+
+    #[test]
+    fn selection_mode_hint_names_the_way_back() {
+        let renderer = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert!(
+            renderer
+                .selection_mode_hint(100)
+                .contains("F9 back to scrolling")
+        );
+        assert!(renderer.selection_mode_hint(40).contains("F9 back"));
+        assert!(renderer.composer_hotkeys(100).contains("F9 select"));
+    }
+
+    #[test]
+    fn styled_lines_wrap_to_width_and_keep_their_colour() {
+        assert_eq!(super::wrap_styled_line("short", 10), ["short"]);
+        assert_eq!(super::wrap_styled_line("abcdefgh", 3), ["abc", "def", "gh"]);
+        assert_eq!(
+            super::wrap_styled_line("\x1b[90mabcdef\x1b[0m!", 4),
+            ["\x1b[90mabcd\x1b[0m", "\x1b[90mef\x1b[0m!"]
+        );
+        assert_eq!(super::wrap_styled_line("anything", 0), ["anything"]);
+    }
+
+    #[test]
+    fn activity_lines_are_drawn_without_autowrap() {
+        let inline = super::activity_line_frame("Running command · $ long", None);
+        assert_eq!(inline, "\r\x1b[2K\x1b[?7lRunning command · $ long\x1b[?7h");
+        let pinned = super::activity_line_frame("Reading", Some(9));
+        assert!(pinned.starts_with("\x1b7\x1b[10;1H\x1b[2K\x1b[?7l"));
+        assert!(pinned.ends_with("\x1b[?7h\x1b8"));
     }
 
     #[test]

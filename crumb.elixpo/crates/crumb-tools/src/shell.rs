@@ -359,8 +359,10 @@ fn run_shell(
         thread::sleep(POLL_INTERVAL);
     };
 
-    let stdout = join_capture(stdout_reader)?;
-    let stderr = join_capture(stderr_reader)?;
+    let stopped_leftovers =
+        wait_for_output(&mut child, [&stdout_reader, &stderr_reader], cancellation);
+    let stdout = finish_capture(stdout_reader)?;
+    let stderr = finish_capture(stderr_reader)?;
     let stdout_text = String::from_utf8_lossy(&stdout.bytes).into_owned();
     let stderr_text = String::from_utf8_lossy(&stderr.bytes).into_owned();
 
@@ -372,6 +374,10 @@ fn run_shell(
         optimizer,
         config.max_output_bytes,
     )?;
+    if stopped_leftovers {
+        output.text.push('\n');
+        output.text.push_str(STOPPED_LEFTOVERS_NOTE);
+    }
     if sandboxed && output.is_error && looks_blocked(&stderr_text) {
         output.text.push('\n');
         output.text.push_str(crate::sandbox::SANDBOX_HINT);
@@ -577,6 +583,51 @@ fn capture(
             }
         }
     })
+}
+
+/// After the shell exits, background processes it started (`server &`) can
+/// keep its output pipes open, and reading until end of file would then wait
+/// for them forever. They get [`OUTPUT_DRAIN_GRACE`] to finish, or none once
+/// the turn is cancelled; then the command's process group is stopped, and a
+/// reader still blocked after [`ABANDON_GRACE`] (a process that left the
+/// group) is abandoned. Returns whether leftover processes were stopped.
+fn wait_for_output(
+    child: &mut Child,
+    readers: [&JoinHandle<io::Result<CapturedStream>>; 2],
+    cancellation: &CancellationToken,
+) -> bool {
+    let started = Instant::now();
+    let mut stopped_at: Option<Instant> = None;
+    while !readers.iter().all(|reader| reader.is_finished()) {
+        if stopped_at.is_none()
+            && (cancellation.is_cancelled() || started.elapsed() >= OUTPUT_DRAIN_GRACE)
+        {
+            terminate(child);
+            stopped_at = Some(Instant::now());
+        }
+        if stopped_at.is_some_and(|at| at.elapsed() >= ABANDON_GRACE) {
+            break;
+        }
+        thread::sleep(POLL_INTERVAL);
+    }
+    stopped_at.is_some()
+}
+
+const OUTPUT_DRAIN_GRACE: Duration = Duration::from_secs(2);
+const ABANDON_GRACE: Duration = Duration::from_millis(500);
+const STOPPED_LEFTOVERS_NOTE: &str = "note: background processes started by this command kept its output open and were stopped; use start_background for long-running processes";
+
+/// Joins a reader that finished; one still blocked is left behind with
+/// whatever it had not yet handed over.
+fn finish_capture(reader: JoinHandle<io::Result<CapturedStream>>) -> Result<CapturedStream> {
+    if reader.is_finished() {
+        join_capture(reader)
+    } else {
+        Ok(CapturedStream {
+            bytes: Vec::new(),
+            truncated: true,
+        })
+    }
 }
 
 fn join_capture(reader: JoinHandle<io::Result<CapturedStream>>) -> Result<CapturedStream> {
@@ -801,7 +852,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use crumb_agent::{
         AgentMode, ApprovalBroker, ApprovalDecision, ApprovalRequest, CancellationToken,
@@ -811,8 +862,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AgentShellConfig, accepted_rewrite, normalize_shell_command, register_shell_tool,
-        register_shell_tool_with_optimizer,
+        AgentShellConfig, STOPPED_LEFTOVERS_NOTE, accepted_rewrite, normalize_shell_command,
+        register_shell_tool, register_shell_tool_with_optimizer,
     };
 
     struct AllowOnce;
@@ -1102,6 +1153,25 @@ mod tests {
             .expect_err("cancelled command returns a typed error");
         assert_eq!(error.kind, ToolCallErrorKind::Cancelled);
     }
+    #[cfg(unix)]
+    #[test]
+    fn background_processes_holding_output_do_not_hang_the_command() {
+        let host = host(Duration::from_secs(30));
+        let started = Instant::now();
+        let output = host
+            .call(
+                "run_shell",
+                &json!({"command":"sleep 30 & echo started"}),
+                AgentMode::Auto,
+                &AllowOnce,
+                &CancellationToken::default(),
+            )
+            .expect("command returns");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(output.text.contains("started"), "{}", output.text);
+        assert!(output.text.contains(STOPPED_LEFTOVERS_NOTE));
+    }
+
     #[cfg(unix)]
     #[test]
     fn diagnose_last_failure_reports_nothing_before_any_failure() {

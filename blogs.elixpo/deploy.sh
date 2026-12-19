@@ -291,6 +291,34 @@ selected_package_dirs() {
   $SELECT_CLI && printf '%s\n' "$SCRIPT_DIR/packages/lixblogs-cli"
 }
 
+package_version_published() {
+  local package_name="$1"
+  local version="$2"
+  local registry="https://registry.npmjs.org/"
+  local output status=0
+
+  output=$(npm view "$package_name@$version" version --registry "$registry" 2>&1) || status=$?
+  if [ "$status" -eq 0 ]; then
+    [ -n "$output" ] && return 0
+    return 1
+  fi
+
+  case "$output" in
+    *E404*|*"404 Not Found"*|*"No match found for version"*|*"is not in this registry"*)
+      return 1
+      ;;
+    *)
+      if $DRY_RUN; then
+        echo "Warning: unable to verify $package_name@$version on $registry during dry run." >&2
+        return 1
+      fi
+      echo "Error: failed to check $package_name@$version on $registry:" >&2
+      printf '%s\n' "$output" >&2
+      exit 1
+      ;;
+  esac
+}
+
 bump_selected_packages() {
   $NO_BUMP && {
     echo "==> Keeping package versions (--no-bump)."
@@ -300,29 +328,48 @@ bump_selected_packages() {
   local directory
   while IFS= read -r directory; do
     [ -n "$directory" ] || continue
-    local package_name current_version remote_version should_bump
+    local package_name start_version current_version did_bump bumps
     package_name=$(node -p "require('$directory/package.json').name")
-    current_version=$(node -p "require('$directory/package.json').version")
-    should_bump=false
+    start_version=$(node -p "require('$directory/package.json').version")
+    current_version="$start_version"
+    did_bump=false
+    bumps=0
 
-    if $DRY_RUN || [ "${FORCE_PACKAGE_BUMP:-false}" = "true" ]; then
-      should_bump=true
-    else
-      remote_version=$(npm view "$package_name" version --registry https://registry.npmjs.org/ 2>/dev/null || true)
-      if [ "$current_version" = "$remote_version" ] || npm view "$package_name@$current_version" version --registry https://registry.npmjs.org/ >/dev/null 2>&1; then
-        should_bump=true
+    if $DRY_RUN; then
+      if [ "${FORCE_PACKAGE_BUMP:-false}" = "true" ] || package_version_published "$package_name" "$current_version"; then
+        echo "==> Bumping $(basename "$directory") ($BUMP)..."
+        run_in_dir "$directory" npm version "$BUMP" --no-git-tag-version
+      else
+        echo "==> Keeping unpublished $package_name@$current_version."
       fi
+      continue
     fi
 
-    if $should_bump; then
+    if [ "${FORCE_PACKAGE_BUMP:-false}" = "true" ]; then
       echo "==> Bumping $(basename "$directory") ($BUMP)..."
       run_in_dir "$directory" npm version "$BUMP" --no-git-tag-version
-    else
+      current_version=$(node -p "require('$directory/package.json').version")
+      did_bump=true
+      bumps=$((bumps + 1))
+    fi
+
+    while package_version_published "$package_name" "$current_version"; do
+      if [ "$bumps" -ge 100 ]; then
+        echo "Error: exceeded 100 $BUMP bumps for $package_name (started at $start_version, last checked: $current_version)." >&2
+        exit 1
+      fi
+      echo "==> Bumping $(basename "$directory") ($BUMP; $package_name@$current_version already published)..."
+      run_in_dir "$directory" npm version "$BUMP" --no-git-tag-version
+      current_version=$(node -p "require('$directory/package.json').version")
+      did_bump=true
+      bumps=$((bumps + 1))
+    done
+
+    if ! $did_bump; then
       echo "==> Keeping unpublished $package_name@$current_version."
     fi
-    if [ "$(basename "$directory")" = "lixeditor" ] && ! $DRY_RUN; then
-      local version
-      version=$(node -p "require('$directory/package.json').version")
+
+    if $did_bump && [ "$(basename "$directory")" = "lixeditor" ]; then
       node -e '
         const fs = require("node:fs");
         const [lockPath, version] = process.argv.slice(1);
@@ -331,7 +378,7 @@ bump_selected_packages() {
           lock.packages["packages/lixeditor"].version = version;
           fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
         }
-      ' "$SCRIPT_DIR/package-lock.json" "$version"
+      ' "$SCRIPT_DIR/package-lock.json" "$current_version"
     fi
   done < <(selected_package_dirs)
 }

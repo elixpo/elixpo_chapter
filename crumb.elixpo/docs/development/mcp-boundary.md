@@ -49,9 +49,9 @@ Remote servers that follow the MCP authorization specification sign in with
 OAuth instead of a stored credential:
 
 ```sh
-crumb mcp add linear https://mcp.linear.app/mcp   # writes .crumb/agent.json
-crumb mcp login linear                            # opens the browser
-crumb mcp list                                    # shows each server's sign-in
+crumb mcp add linear       # known server, or: crumb mcp add <id> <url>
+crumb mcp login linear     # opens the browser
+crumb mcp list             # shows each server's sign-in
 crumb mcp logout linear
 ```
 
@@ -64,15 +64,27 @@ HTTP server. The configuration never holds tokens; a server cannot combine
 - An unauthenticated `initialize` yields the `WWW-Authenticate` challenge;
   protected resource metadata (RFC 9728) must name the same origin and cover
   the server URL, and authorization server metadata (RFC 8414 or OpenID
-  discovery) must echo its issuer and support PKCE `S256`.
-- The client registers dynamically (RFC 7591) as a public client, or, when the
-  server supports client ID metadata documents, uses
+  discovery) must echo its issuer and support PKCE `S256`. The `resource`
+  parameter is sent exactly as the metadata spells it.
+- A server that answers `initialize` without a token can still be signed in
+  to when it publishes resource metadata (Hugging Face, Context7); otherwise
+  `login` reports that no sign-in is needed. A server that requires a token
+  but publishes no resource metadata (the 2025-03-26 specification, such as
+  Atlassian) uses its own origin as the authorization server.
+- The client registers dynamically (RFC 7591) as a public client. Servers that
+  only accept confidential clients (GitLab, Supabase) get
+  `client_secret_basic` or `client_secret_post`, and the issued secret is
+  stored with the grant. When dynamic registration is unavailable and the
+  server supports client ID metadata documents, Crumb uses
   `https://crumb.elixpo.com/oauth/client-metadata.json` as its client ID.
 - The browser returns to a one-shot `127.0.0.1` listener on a random port
   (RFC 8252). `state`, the PKCE verifier, the `resource` indicator (RFC 8707),
   and `iss` (RFC 9207) are all checked.
 - The grant is stored in the operating system keyring under
-  `mcp-oauth:<canonical server URL>`; a grant for another URL is never sent.
+  `mcp-oauth:<canonical server URL>`. Where there is no keyring (headless
+  Linux, the Debian build) it goes to `~/.crumb/mcp-oauth/<sha256>.json`,
+  created 0600 in a 0700 directory; a file others can read is refused. A
+  grant for another URL is never sent.
 
 At runtime the access token is refreshed shortly before it expires and once
 after a `401`. A server whose sign-in is missing or revoked is skipped with the

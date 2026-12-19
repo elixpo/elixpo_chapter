@@ -41,6 +41,11 @@ export async function resolveMarkdownInput(options, { stdin = process.stdin, ini
   return { markdown, blocks: markdownToBlocks(markdown) };
 }
 
+function parseNumericOption(value) {
+  if (typeof value === 'string' && !value.trim()) return Number.NaN;
+  return Number(value);
+}
+
 export function metadataFromOptions(options) {
   const input = {};
   const mappings = {
@@ -59,8 +64,11 @@ export function metadataFromOptions(options) {
   if (options['allow-comments']) input.allowComments = true;
   if (options['no-comments']) input.allowComments = false;
   if (options['cover-x'] !== undefined || options['cover-y'] !== undefined) {
-    input.coverPosition = { x: Number(options['cover-x'] ?? 50), y: Number(options['cover-y'] ?? 50) };
+    input.coverPosition = {
+      x: parseNumericOption(options['cover-x'] ?? 50),
+      y: parseNumericOption(options['cover-y'] ?? 50),
+    };
   }
-  if (options['cover-zoom'] !== undefined) input.coverZoom = Number(options['cover-zoom']);
+  if (options['cover-zoom'] !== undefined) input.coverZoom = parseNumericOption(options['cover-zoom']);
   return input;
 }

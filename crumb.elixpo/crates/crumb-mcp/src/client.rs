@@ -32,7 +32,7 @@ impl Default for StdioMcpLimits {
             request_timeout: Duration::from_secs(30),
             shutdown_timeout: Duration::from_secs(2),
             max_frame_bytes: 1024 * 1024,
-            max_tools: 128,
+            max_tools: 256,
         }
     }
 }
@@ -230,7 +230,7 @@ impl StdioMcpClient {
         if tools.len() > self.limits.max_tools {
             bail!("external MCP advertised too many tools");
         }
-        tools.iter().map(parse_tool).collect()
+        Ok(parse_tools(tools))
     }
 
     fn call(
@@ -357,13 +357,12 @@ pub(crate) fn parse_tool(value: &Value) -> Result<DiscoveredTool> {
         .and_then(Value::as_str)
         .context("external MCP tool name is missing")?;
     validate_component(name, "tool name")?;
-    let description = value
-        .get("description")
-        .and_then(Value::as_str)
-        .unwrap_or("External MCP tool");
-    if description.len() > 2048 || description.chars().any(char::is_control) {
-        bail!("external MCP tool description is invalid");
-    }
+    let description = tool_description(
+        value
+            .get("description")
+            .and_then(Value::as_str)
+            .unwrap_or("External MCP tool"),
+    );
     let input_schema = value
         .get("inputSchema")
         .cloned()
@@ -373,9 +372,40 @@ pub(crate) fn parse_tool(value: &Value) -> Result<DiscoveredTool> {
     }
     Ok(DiscoveredTool {
         name: name.to_owned(),
-        description: description.to_owned(),
+        description,
         input_schema,
     })
+}
+
+/// Most servers write multi-line descriptions, so newlines and tabs stay;
+/// other control characters (terminal escapes) become spaces and long text
+/// is cut to [`MAX_TOOL_DESCRIPTION_BYTES`].
+fn tool_description(raw: &str) -> String {
+    let mut description = String::with_capacity(raw.len().min(MAX_TOOL_DESCRIPTION_BYTES));
+    for character in raw.chars() {
+        let character = if character.is_control() && !matches!(character, '\n' | '\t') {
+            ' '
+        } else {
+            character
+        };
+        if description.len() + character.len_utf8() > MAX_TOOL_DESCRIPTION_BYTES - '…'.len_utf8()
+        {
+            description.push('…');
+            break;
+        }
+        description.push(character);
+    }
+    description
+}
+
+const MAX_TOOL_DESCRIPTION_BYTES: usize = 2048;
+
+/// Parses a `tools/list` page, leaving out tools Crumb cannot use (unsafe
+/// names, oversized schemas) instead of failing the whole server.
+pub(crate) fn parse_tools(page: &[Value]) -> Vec<DiscoveredTool> {
+    page.iter()
+        .filter_map(|tool| parse_tool(tool).ok())
+        .collect()
 }
 
 pub(crate) fn parse_tool_output(result: &Value, maximum: usize) -> Result<ToolOutput> {
@@ -480,8 +510,8 @@ mod tests {
     #[cfg(unix)]
     use super::StdioMcpClient;
     use super::{
-        StdioMcpLimits, parse_tool, parse_tool_output, read_frame, redacted_error,
-        register_stdio_servers,
+        MAX_TOOL_DESCRIPTION_BYTES, StdioMcpLimits, parse_tool, parse_tool_output, parse_tools,
+        read_frame, redacted_error, register_stdio_servers,
     };
 
     const ENVIRONMENT_TEST_CHILD: &str = "CRUMB_MCP_ENVIRONMENT_TEST_CHILD";
@@ -616,6 +646,34 @@ mod tests {
             }))
             .is_err()
         );
+    }
+
+    #[test]
+    fn discovery_keeps_real_world_descriptions_and_skips_only_unusable_tools() {
+        let multi_line = parse_tool(&json!({
+            "name": "ListIssues",
+            "description": "List issues.\n\nArgs:\n\tteam: the team\u{1b}[31m"
+        }))
+        .expect("multi-line description is accepted");
+        assert_eq!(
+            multi_line.description,
+            "List issues.\n\nArgs:\n\tteam: the team [31m"
+        );
+        let long = parse_tool(&json!({"name": "Search", "description": "é".repeat(3000)}))
+            .expect("long description is cut, not rejected");
+        assert!(long.description.len() <= MAX_TOOL_DESCRIPTION_BYTES);
+        assert!(long.description.ends_with('…'));
+
+        let page = [
+            json!({"name": "ok"}),
+            json!({"name": "../../escape"}),
+            json!({"name": "huge", "inputSchema": {"description": "x".repeat(20_000)}}),
+        ];
+        let names = parse_tools(&page)
+            .into_iter()
+            .map(|tool| tool.name)
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["ok"]);
     }
 
     #[test]

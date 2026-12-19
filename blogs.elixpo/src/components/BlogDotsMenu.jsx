@@ -2,6 +2,16 @@
 
 import { useState, useEffect, useRef, useId } from 'react';
 import { useAuth } from '../context/AuthContext';
+import {
+  followUser,
+  followOrg,
+  muteTarget,
+  reportBlog,
+  toggleCoAuthorVisibility,
+  showLess,
+  removeInterests,
+  fetchFollowMenuState,
+} from '../../lib/dotsMenuActions';
 
 // Defined at module scope so rows keep their identity across renders and
 // keyboard focus survives state updates while the menu is open.
@@ -28,11 +38,12 @@ export default function BlogDotsMenu({ blogId, authorId, author = {}, org = null
   const [fAuthor, setFAuthor] = useState(false);
   const [isSelf, setIsSelf] = useState(false);
   const [fOrg, setFOrg] = useState(false);
-  const [done, setDone] = useState('');
+  const [done, setDone] = useState(null);
   const [coAuthorVisible, setCoAuthorVisible] = useState(null); // null = not a co-author; true/false = show_on_profile
   const ref = useRef(null);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
+  const flashTimer = useRef(null);
   const menuId = useId();
   const triggerId = useId();
   const ownsAuthor = !!user && user.id === authorId;
@@ -94,61 +105,137 @@ export default function BlogDotsMenu({ blogId, authorId, author = {}, org = null
   // Resolve follow state on open.
   useEffect(() => {
     if (!open || !user) return;
-    if (author?.username) fetch(`/api/users/${author.username}/follow`).then(r => r.ok ? r.json() : null).then(d => { if (d) { setFAuthor(!!d.following); setIsSelf(!!d.self); } }).catch(() => {});
-    if (org?.slug) fetch(`/api/orgs/${org.slug}/follow`).then(r => r.ok ? r.json() : null).then(d => d && setFOrg(!!d.following)).catch(() => {});
-    // Am I an accepted co-author here (not the primary author)? If so, surface
-    // a "show on my profile" toggle.
-    if (blogId && user.id !== authorId) {
-      fetch(`/api/blogs/invite?slugid=${encodeURIComponent(blogId)}`)
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-          const mine = (d?.collaborators || []).find(c => c.id === user.id && c.status === 'accepted');
-          setCoAuthorVisible(mine ? mine.show_on_profile !== 0 : null);
-        }).catch(() => {});
-    }
-  }, [open, user, blogId, authorId]);
+    let cancelled = false;
 
-  const toggleProfileVisibility = () => {
-    if (needAuth() || coAuthorVisible === null) return;
-    const next = !coAuthorVisible;
-    setCoAuthorVisible(next);
-    fetch('/api/blogs/invite', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slugid: blogId, showOnProfile: next }),
-    }).catch(() => {});
-    flash(next ? 'Showing on your profile' : 'Hidden from your profile');
+    fetchFollowMenuState({
+      authorUsername: author?.username,
+      orgSlug: org?.slug,
+      blogId,
+      userId: user.id,
+      authorId,
+    }).then((state) => {
+      if (cancelled) return;
+      if ('fAuthor' in state) setFAuthor(state.fAuthor);
+      if ('isSelf' in state) setIsSelf(state.isSelf);
+      if ('fOrg' in state) setFOrg(state.fOrg);
+      if ('coAuthorVisible' in state) setCoAuthorVisible(state.coAuthorVisible);
+    });
+
+    return () => { cancelled = true; };
+  }, [open, user, author?.username, org?.slug, blogId, authorId]);
+
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  const redirectToSignIn = () => {
+    window.location.href = `/sign-in?next=${typeof window !== 'undefined' ? window.location.pathname : '/'}`;
   };
-
-  const needAuth = () => { if (!user) { window.location.href = `/sign-in?next=${typeof window !== 'undefined' ? window.location.pathname : '/'}`; return true; } return false; };
-  const post_ = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  const needAuth = () => { if (!user) { redirectToSignIn(); return true; } return false; };
   // The menu items unmount while the confirmation shows, so focus goes back to
   // the trigger and the message is announced through the status region.
-  const flash = (m) => { setDone(m); triggerRef.current?.focus(); setTimeout(() => { setDone(''); setOpen(false); }, 900); };
+  const flash = (message, error = false) => {
+    clearTimeout(flashTimer.current);
+    setDone({ message, error });
+    triggerRef.current?.focus();
+    flashTimer.current = setTimeout(() => { setDone(null); setOpen(false); }, error ? 1800 : 900);
+  };
 
-  const showLess = () => {
+  const runAction = async (action, { rollback, onSuccess } = {}) => {
+    const result = await action();
+    if (result.status === 401) {
+      rollback?.();
+      redirectToSignIn();
+      return null;
+    }
+    if (!result.ok) {
+      rollback?.();
+      flash(result.error, true);
+      return null;
+    }
+    onSuccess?.(result);
+    return result;
+  };
+
+  const handleToggleProfileVisibility = async () => {
+    if (needAuth() || coAuthorVisible === null) return;
+    const prev = coAuthorVisible;
+    const next = !coAuthorVisible;
+    setCoAuthorVisible(next);
+    await runAction(() => toggleCoAuthorVisibility({ slugid: blogId, showOnProfile: next }), {
+      rollback: () => setCoAuthorVisible(prev),
+      onSuccess: () => flash(next ? 'Showing on your profile' : 'Hidden from your profile'),
+    });
+  };
+
+  const handleShowLess = async () => {
     if (needAuth()) return;
-    post_('/api/signals', { blogId, tags, type: 'show_less', weight: -2 });
+    const signalResult = await runAction(() => showLess({ blogId, tags }));
+    if (!signalResult) return;
     if (tags.length) {
-      fetch('/api/users/me/interests', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ remove: tags }),
-      }).then(response => response.ok ? response.json() : null)
-        .then(data => {
-          if (Array.isArray(data?.interests)) {
-            window.dispatchEvent(new CustomEvent('lixblogs:interests-changed', { detail: { interests: data.interests } }));
+      const interestsResult = await runAction(() => removeInterests(tags), {
+        onSuccess: (res) => {
+          if (Array.isArray(res.data?.interests)) {
+            window.dispatchEvent(new CustomEvent('lixblogs:interests-changed', { detail: { interests: res.data.interests } }));
           }
-        }).catch(() => {});
+        },
+      });
+      if (!interestsResult) return;
     }
     flash('We’ll show you less like this');
   };
   const toggleHi = () => { onToggleHighlights?.(); close(); };
-  const followAuthor = () => { if (needAuth() || fAuthor) return; setFAuthor(true); post_(`/api/users/${author.username}/follow`); flash('Following'); };
-  const followOrg = () => { if (needAuth() || fOrg) return; setFOrg(true); post_(`/api/orgs/${org.slug}/follow`); flash('Following'); };
-  const muteAuthor = () => { if (needAuth()) return; post_('/api/mutes', { targetType: 'author', targetId: authorId }); flash('Author muted'); };
-  const muteOrg = () => { if (needAuth()) return; post_('/api/mutes', { targetType: 'org', targetId: org.id }); flash('Publication muted'); };
-  const muteTopics = () => { if (needAuth()) return; tags.forEach(t => post_('/api/mutes', { targetType: 'tag', targetId: t, blogId })); flash('Topics muted'); };
-  const report = () => { if (needAuth()) return; close(); if (!confirm('Report this story to the moderators?')) return; post_(`/api/blogs/${blogId}/report`, { reason: 'other', detail: 'Reported from reader' }); };
+  const handleFollowAuthor = async () => {
+    if (needAuth() || fAuthor) return;
+    const prev = fAuthor;
+    setFAuthor(true);
+    await runAction(() => followUser(author.username), {
+      rollback: () => setFAuthor(prev),
+      onSuccess: () => flash('Following'),
+    });
+  };
+  const handleFollowOrg = async () => {
+    if (needAuth() || fOrg) return;
+    const prev = fOrg;
+    setFOrg(true);
+    await runAction(() => followOrg(org.slug), {
+      rollback: () => setFOrg(prev),
+      onSuccess: () => flash('Following'),
+    });
+  };
+  const handleMuteAuthor = async () => {
+    if (needAuth()) return;
+    await runAction(() => muteTarget({ targetType: 'author', targetId: authorId }), {
+      onSuccess: () => flash('Author muted'),
+    });
+  };
+  const handleMuteOrg = async () => {
+    if (needAuth()) return;
+    await runAction(() => muteTarget({ targetType: 'org', targetId: org.id }), {
+      onSuccess: () => flash('Publication muted'),
+    });
+  };
+  const handleMuteTopics = async () => {
+    if (needAuth()) return;
+    let failed = 0;
+    let lastError = '';
+    for (const t of tags) {
+      const result = await muteTarget({ targetType: 'tag', targetId: t, blogId });
+      if (result.status === 401) return redirectToSignIn();
+      if (!result.ok) {
+        failed++;
+        lastError = result.error;
+      }
+    }
+    if (failed === tags.length) flash(lastError || 'Failed to mute topics', true);
+    else if (failed > 0) flash('Some topics could not be muted', true);
+    else flash('Topics muted');
+  };
+  const handleReport = async () => {
+    if (needAuth()) return;
+    if (!confirm('Report this story to the moderators?')) return;
+    await runAction(() => reportBlog(blogId), {
+      onSuccess: (res) => flash(res.already ? 'You already reported this story' : 'Reported, thank you'),
+    });
+  };
 
   return (
     <div className="relative" ref={ref}>
@@ -174,17 +261,17 @@ export default function BlogDotsMenu({ blogId, authorId, author = {}, org = null
         role="status"
         className={done ? 'absolute right-0 bottom-11 z-50 w-64 rounded-xl px-4 py-3 text-[13px] flex items-center gap-2' : 'sr-only'}
         style={done ? { color: 'var(--text-muted)', backgroundColor: 'var(--dropdown-bg, var(--bg-surface))', border: '1px solid var(--border-default)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' } : undefined}>
-        {done && <><Icon name="checkmark-circle" style={{ fontSize: '16px', color: '#16a34a' }} /> {done}</>}
+        {done && <><Icon name={done.error ? 'alert-circle' : 'checkmark-circle'} style={{ fontSize: '16px', color: done.error ? '#ef4444' : '#16a34a' }} /> {done.message}</>}
       </div>
       {open && !done && (
         <div ref={menuRef} id={menuId} role="menu" aria-labelledby={triggerId} onKeyDown={onKeyDown} className="absolute right-0 bottom-11 z-50 w-64 rounded-xl py-1.5" style={{ backgroundColor: 'var(--dropdown-bg, var(--bg-surface))', border: '1px solid var(--border-default)', boxShadow: '0 12px 40px rgba(0,0,0,0.35)' }}>
-          {!isSelf && <Row icon="thumbs-down-outline" label="Show less like this" onClick={showLess} />}
+          {!isSelf && <Row icon="thumbs-down-outline" label="Show less like this" onClick={handleShowLess} />}
           <Row icon={hideHighlights ? 'eye-outline' : 'color-wand-outline'} label={hideHighlights ? 'Show highlights' : 'Hide highlights'} onClick={toggleHi} kbd="Ctrl /" />
           {coAuthorVisible !== null && (
             <Row
               icon={coAuthorVisible ? 'eye-off-outline' : 'person-outline'}
               label={coAuthorVisible ? 'Hide from my profile' : 'Show on my profile'}
-              onClick={toggleProfileVisibility}
+              onClick={handleToggleProfileVisibility}
             />
           )}
           <Divider />
@@ -196,14 +283,14 @@ export default function BlogDotsMenu({ blogId, authorId, author = {}, org = null
             </>
           ) : (
             <>
-              {!ownsAuthor && !isSelf && <Row label={fAuthor ? `Following ${author.display_name || author.username}` : `Follow ${author.display_name || author.username}`} onClick={followAuthor} disabled={fAuthor} />}
-              {org && !ownsPublication && <Row label={fOrg ? `Following ${org.name}` : `Follow ${org.name}`} onClick={followOrg} disabled={fOrg} />}
+              {!ownsAuthor && !isSelf && <Row label={fAuthor ? `Following ${author.display_name || author.username}` : `Follow ${author.display_name || author.username}`} onClick={handleFollowAuthor} disabled={fAuthor} />}
+              {org && !ownsPublication && <Row label={fOrg ? `Following ${org.name}` : `Follow ${org.name}`} onClick={handleFollowOrg} disabled={fOrg} />}
               <Divider />
-              {!ownsAuthor && !isSelf && <Row label="Mute author" onClick={muteAuthor} />}
-              {org && !ownsPublication && <Row label="Mute publication" onClick={muteOrg} />}
-              {tags.length > 0 && <Row label="Mute topics" onClick={muteTopics} badge />}
+              {!ownsAuthor && !isSelf && <Row label="Mute author" onClick={handleMuteAuthor} />}
+              {org && !ownsPublication && <Row label="Mute publication" onClick={handleMuteOrg} />}
+              {tags.length > 0 && <Row label="Mute topics" onClick={handleMuteTopics} badge />}
               <Divider />
-              <Row label="Report story…" onClick={report} danger />
+              <Row label="Report story…" onClick={handleReport} danger />
             </>
           )}
         </div>

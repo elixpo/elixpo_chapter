@@ -72,6 +72,51 @@ test('local validation rejects oversized metadata and short publishing content',
   }, { publishing: true }));
 });
 
+test('local validation checks --cover-zoom, --cover-x, --cover-y, and --license', () => {
+  assert.throws(() => validateBlogInput({ coverZoom: 0.4 }), /--cover-zoom.*0\.5 and 4/);
+  assert.throws(() => validateBlogInput({ coverZoom: 150 }), /--cover-zoom.*0\.5 and 4/);
+  assert.throws(() => validateBlogInput({ coverZoom: Number.NaN }), /--cover-zoom.*0\.5 and 4/);
+  assert.throws(() => validateBlogInput({ coverPosition: { x: -1, y: 50 } }), /--cover-x and --cover-y.*0 and 100/);
+  assert.throws(() => validateBlogInput({ coverPosition: { x: 50, y: 101 } }), /--cover-x and --cover-y.*0 and 100/);
+  assert.throws(() => validateBlogInput({ coverPosition: { x: Number.NaN, y: 50 } }), /--cover-x and --cover-y.*0 and 100/);
+  assert.throws(() => validateBlogInput({ coverPosition: 'bad' }), /--cover-x and --cover-y.*0 and 100/);
+  assert.throws(() => validateBlogInput({ license: 'mit' }), /--license/);
+
+  assert.doesNotThrow(() => validateBlogInput({
+    coverZoom: 1,
+    coverPosition: { x: 0, y: 100 },
+    license: 'cc-by-4.0',
+  }));
+});
+
+test('dry-run rejects invalid cover metadata and unknown license before calling the API', async () => {
+  let apiCalled = false;
+  const client = {
+    create: async () => { apiCalled = true; },
+    get: async () => ({ id: 'blog-1', etag: '"e1"', content: [] }),
+    update: async () => { apiCalled = true; },
+  };
+
+  for (const badOptions of [
+    { 'cover-zoom': '150' },
+    { 'cover-zoom': 'abc' },
+    { 'cover-x': '120' },
+    { 'cover-y': 'not-a-number' },
+    { 'cover-x': '' },
+    { license: 'gpl-3.0' },
+  ]) {
+    await assert.rejects(
+      blogCreate({ client, options: { title: 'Post', content: 'Body', ...badOptions, 'dry-run': true } }),
+      /--(?:cover-zoom|cover-x and --cover-y|license)/,
+    );
+    await assert.rejects(
+      blogEdit({ client, id: 'blog-1', options: { ...badOptions, 'dry-run': true } }),
+      /--(?:cover-zoom|cover-x and --cover-y|license)/,
+    );
+  }
+  assert.equal(apiCalled, false);
+});
+
 test('delete fails closed without explicit confirmation', async () => {
   await assert.rejects(
     blogDelete({ client: {}, id: 'blog-1', options: { yes: false } }),

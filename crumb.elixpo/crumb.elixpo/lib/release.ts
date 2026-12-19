@@ -1,2 +1,2 @@
 /** The newest published Crumb release. Bump this in each release PR. */
-export const LATEST_VERSION = '1.8.0'
+export const LATEST_VERSION = '1.8.2'

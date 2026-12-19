@@ -2,28 +2,28 @@
 class Crumb < Formula
   desc "Terminal with a built-in AI agent that asks before it acts"
   homepage "https://crumb.elixpo.com"
-  version "1.8.0"
+  version "1.8.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.0/crumb-macos-aarch64.tar.gz"
-      sha256 "ae2ab67e4474d15fb313cf855987ed08401a87f76c9d15892e7a971646f58299"
+      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.2/crumb-macos-aarch64.tar.gz"
+      sha256 "533ef7946ac9b6786cc5e2774deb498051bd2ad252e648305b9b2fe45516dd75"
     end
     on_intel do
-      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.0/crumb-macos-x86_64.tar.gz"
-      sha256 "02564c9842880438e822473577db797ffa970e7aff2f53e5b7cfdd04b8e2115a"
+      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.2/crumb-macos-x86_64.tar.gz"
+      sha256 "c34adfd31626fc953fd478979fa8374154bef36d2f132912bc75c8bd1cbce6a4"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.0/crumb-linux-aarch64.tar.gz"
-      sha256 "567b9d0d8688b3a50034d2605f608b4dfdd4f19802de77fbea82a3cc9ba6b381"
+      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.2/crumb-linux-aarch64.tar.gz"
+      sha256 "156aefb16e511cf5ecce3078d6ad5c1dfaab583cefc920d4c76b0a8de4a125bd"
     end
     on_intel do
-      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.0/crumb-linux-x86_64.tar.gz"
-      sha256 "f9a1a307cc1d1bfa9b4eb623a4ba959573582117f621ff25bb792e503527a315"
+      url "https://github.com/elixpo/crumb.elixpo/releases/download/v1.8.2/crumb-linux-x86_64.tar.gz"
+      sha256 "a928ff1ef090416c2bcb283693624e61ad41fb4794fa613743380aa66210d586"
     end
   end
 

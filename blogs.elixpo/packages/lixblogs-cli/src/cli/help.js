@@ -38,7 +38,7 @@ const BLOG_METADATA = [
   ['--license <id>', 'all-rights-reserved, cc-by-4.0, cc-by-sa-4.0, cc-by-nc-4.0, or cc0-1.0'],
   ['--cover <url>', 'set the cover image URL'],
   ['--cover-x/--cover-y <n>', 'cover focal point percentages'],
-  ['--cover-zoom <n>', 'cover zoom percentage'],
+  ['--cover-zoom <n>', 'cover zoom factor, 0.5 to 4 (1 = no zoom)'],
   ['--member-only/--no-member-only', 'toggle membership-only access'],
   ['--secret/--not-secret', 'toggle anonymous public publishing'],
   ['--allow-comments/--no-comments', 'toggle comments'],

@@ -1,17 +1,61 @@
 //! `crumb mcp add|list|login|logout|remove`: manage the project's remote MCP
 //! servers and their OAuth sign-ins. Tokens go to the operating system
-//! keyring; `.crumb/agent.json` only records that a server signs in.
+//! keyring, or to owner-only files under `~/.crumb/mcp-oauth` where there is
+//! none; `.crumb/agent.json` only records that a server signs in.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use crumb_agent::{McpOAuth, McpServer, McpTransport};
 use crumb_mcp::oauth::{self, CLIENT_METADATA_URL, LoginRequest};
-use crumb_mcp::{KeyringTokenStore, OAuthTokenStore};
+use crumb_mcp::{DefaultTokenStore, KeyringTokenStore, OAuthTokenStore};
 
-pub(crate) const USAGE: &str = "usage: crumb mcp serve|list|add <id> <url> [--scope <scope>]...|login <id>|logout <id>|remove <id>";
+pub(crate) const USAGE: &str = "usage: crumb mcp serve|list|add <id> [<url>] [--scope <scope>]...|login <id>|logout <id>|remove <id>";
+
+/// Remote MCP servers whose sign-in discovery Crumb has checked: each
+/// publishes OAuth metadata with PKCE and accepts dynamic registration.
+/// `crumb mcp add <id>` needs no URL for these.
+pub(crate) const KNOWN_SERVERS: &[(&str, &str)] = &[
+    ("atlassian", "https://mcp.atlassian.com/v1/mcp"),
+    ("context7", "https://mcp.context7.com/mcp"),
+    ("gitlab", "https://gitlab.com/api/v4/mcp"),
+    ("huggingface", "https://huggingface.co/mcp"),
+    ("linear", "https://mcp.linear.app/mcp"),
+    ("neon", "https://mcp.neon.tech/mcp"),
+    ("notion", "https://mcp.notion.com/mcp"),
+    ("sentry", "https://mcp.sentry.dev/mcp"),
+    ("supabase", "https://mcp.supabase.com/mcp"),
+    ("vercel", "https://mcp.vercel.com"),
+];
+
+fn known_server(id: &str) -> Option<&'static str> {
+    KNOWN_SERVERS
+        .iter()
+        .find(|(known, _)| *known == id)
+        .map(|(_, url)| *url)
+}
+
+fn known_names() -> String {
+    KNOWN_SERVERS
+        .iter()
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Where sign-ins are kept: the keyring, with `~/.crumb/mcp-oauth` files as
+/// the fallback.
+pub(crate) fn token_store() -> Arc<dyn OAuthTokenStore> {
+    match directories::BaseDirs::new() {
+        Some(dirs) => Arc::new(DefaultTokenStore::new(
+            dirs.home_dir().join(".crumb").join("mcp-oauth"),
+        )),
+        None => Arc::new(KeyringTokenStore),
+    }
+}
 
 /// How long `crumb mcp login` waits for the browser to come back.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
@@ -47,7 +91,22 @@ pub(crate) fn parse(arguments: &[std::ffi::OsString]) -> Result<Option<McpComman
         ["login", id] => McpCommand::Login((*id).to_owned()),
         ["logout", id] => McpCommand::Logout((*id).to_owned()),
         ["remove", id] => McpCommand::Remove((*id).to_owned()),
-        ["add", id, url, options @ ..] => {
+        ["add", id, rest @ ..] => {
+            let (url, options) = match rest {
+                [url, options @ ..] if url.contains("://") => (Some(*url), options),
+                options => (None, options),
+            };
+            let url = match url {
+                Some(url) => url.to_owned(),
+                None => known_server(id)
+                    .with_context(|| {
+                        format!(
+                            "`{id}` is not a known MCP server; give its URL, or use one of: {}",
+                            known_names()
+                        )
+                    })?
+                    .to_owned(),
+            };
             let mut scopes = Vec::new();
             let mut options = options.iter();
             while let Some(option) = options.next() {
@@ -58,7 +117,7 @@ pub(crate) fn parse(arguments: &[std::ffi::OsString]) -> Result<Option<McpComman
             }
             McpCommand::Add {
                 id: (*id).to_owned(),
-                url: (*url).to_owned(),
+                url,
                 scopes,
             }
         }
@@ -68,13 +127,14 @@ pub(crate) fn parse(arguments: &[std::ffi::OsString]) -> Result<Option<McpComman
 }
 
 pub(crate) fn run(command: McpCommand, cwd: &Path, writer: &mut dyn Write) -> Result<()> {
-    let store = KeyringTokenStore;
+    let store = token_store();
+    let store = store.as_ref();
     match command {
-        McpCommand::List => list(cwd, &store, writer),
+        McpCommand::List => list(cwd, store, writer),
         McpCommand::Add { id, url, scopes } => add(cwd, &id, url, scopes, writer),
-        McpCommand::Login(id) => login(cwd, &id, &store, writer),
-        McpCommand::Logout(id) => logout(cwd, &id, &store, writer),
-        McpCommand::Remove(id) => remove(cwd, &id, &store, writer),
+        McpCommand::Login(id) => login(cwd, &id, store, writer),
+        McpCommand::Logout(id) => logout(cwd, &id, store, writer),
+        McpCommand::Remove(id) => remove(cwd, &id, store, writer),
     }
 }
 
@@ -105,7 +165,8 @@ fn list(cwd: &Path, store: &dyn OAuthTokenStore, writer: &mut dyn Write) -> Resu
     if servers.is_empty() {
         writeln!(
             writer,
-            "No MCP servers. Add one with `crumb mcp add <id> <url>`."
+            "No MCP servers. Add one with `crumb mcp add <id> [<url>]`; known without a URL: {}.",
+            known_names()
         )?;
         return Ok(());
     }
@@ -267,8 +328,19 @@ mod tests {
                 scopes: vec!["read".to_owned(), "write".to_owned()],
             })
         );
+        assert_eq!(
+            parse(&words("mcp add sentry --scope org:read")).expect("parses"),
+            Some(McpCommand::Add {
+                id: "sentry".to_owned(),
+                url: "https://mcp.sentry.dev/mcp".to_owned(),
+                scopes: vec!["org:read".to_owned()],
+            }),
+            "known servers need no URL"
+        );
         for invalid in [
-            "mcp add linear",
+            "mcp add unknown-service",
+            "mcp add linear -x",
+            "mcp add linear org:read",
             "mcp add linear https://x.test --scope",
             "mcp add linear https://x.test --token abc",
             "mcp login",

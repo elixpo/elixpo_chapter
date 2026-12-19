@@ -41,6 +41,17 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.ps1 | iex
 ```
 
+WinGet (Windows):
+
+```powershell
+winget install Elixpo.Crumb
+```
+
+WinGet updates go through Microsoft's review queue, so its version can trail
+the latest release. Package pages:
+[winget.ragerworks.com](https://winget.ragerworks.com/package/Elixpo.Crumb)
+and [winstall.app](https://winstall.app/apps/Elixpo.Crumb).
+
 Scoop (Windows):
 
 ```powershell

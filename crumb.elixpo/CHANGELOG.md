@@ -3,6 +3,59 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.8.2 - 2026-12-19
+
+### Security
+
+- In sensitive-only mode, shell commands that touch credential stores now
+  ask first. The folder checks only matched right after a space, so
+  `~/.ssh/...` and absolute paths slipped through, and many CLI stores
+  were not listed. Covered now: SSH, GnuPG, AWS, Azure, gcloud, gh,
+  glab, hub, `.netrc`, `.git-credentials`, Docker, kube, pass, keyrings,
+  `.pypirc`, Cargo credentials and Crumb's own sign-ins and key file, plus
+  `gh auth token`, `glab auth`, `secret-tool` and macOS `security`.
+- The agent is told never to read or use other programs' credentials.
+
+### MCP
+
+- Linear and GitLab tools load after `crumb mcp login`. In 1.8.1 both
+  servers were rejected (Linear lists 135 tools; both use multi-line tool
+  descriptions), so the agent saw none of their tools. Descriptions keep
+  newlines, long ones are cut to 2 KiB, a single unusable tool is left
+  out instead of failing the server, and a server may list 256 tools.
+- MCP tools wait behind `load_tools` unless the request names a small
+  server, and a request never offers more than 128 tools, the limit of
+  OpenAI-compatible providers.
+
+### Terminal
+
+- Ctrl+C always gets you back: a second Ctrl+C, or a cancelled turn
+  still running after five seconds, returns to the prompt while the turn
+  finishes stopping in the background.
+- A shell command that leaves a background process holding its output
+  no longer hangs the turn; leftovers get two seconds, then stop.
+- Long commands no longer pile up copies of the live activity line, and
+  cancel and steering messages no longer drift right.
+- The agent writes one short line before each round of tool calls, so
+  you can follow what it is checking.
+
+## 1.8.1 - 2026-12-19
+
+### MCP
+
+- `crumb mcp add <id>` knows Atlassian, Context7, GitLab, Hugging Face,
+  Linear, Neon, Notion, Sentry, Supabase and Vercel, so no URL is needed;
+  `crumb mcp add <id> <url>` still adds any other server.
+- Sign-in works with more real servers: those that only accept confidential
+  clients (GitLab, Supabase, Hugging Face), those built for the older
+  2025-03-26 specification (Atlassian), and those where sign-in is optional
+  (Hugging Face, Context7). The `resource` parameter is now sent exactly as
+  the server advertises it.
+- Without a keyring (headless Linux, builds without one) sign-ins are kept
+  in owner-only files under `~/.crumb/mcp-oauth` instead of failing after
+  the browser step. On Unix a sign-in file that others can read is refused,
+  and `crumb mcp login` asks you to sign in again.
+
 ## 1.8.0 - 2026-12-16
 
 ### MCP

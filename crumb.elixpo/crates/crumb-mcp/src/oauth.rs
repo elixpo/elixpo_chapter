@@ -13,8 +13,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -152,6 +154,148 @@ impl OAuthTokenStore for KeyringTokenStore {
         Self::entry(resource)?
             .delete()
             .map_err(|_| anyhow!("MCP sign-in storage is unavailable"))
+    }
+}
+
+/// Sign-ins in owner-only files, one per server, for systems without a
+/// credential store (headless Linux, the Debian build). On Unix, files are
+/// created with mode 0600 in a 0700 directory, like an SSH key, and a file
+/// others can read or write is refused rather than used. Elsewhere the files
+/// rely on the home directory's own access control; Windows and macOS
+/// normally have a keyring, so this fallback is rarely reached there.
+#[derive(Clone, Debug)]
+pub struct FileTokenStore {
+    directory: PathBuf,
+}
+
+impl FileTokenStore {
+    #[must_use]
+    pub fn new(directory: PathBuf) -> Self {
+        Self { directory }
+    }
+
+    fn path(&self, resource: &str) -> PathBuf {
+        use std::fmt::Write as _;
+        let mut name = String::with_capacity(69);
+        for byte in Sha256::digest(resource.as_bytes()) {
+            let _ = write!(name, "{byte:02x}");
+        }
+        name.push_str(".json");
+        self.directory.join(name)
+    }
+}
+
+impl OAuthTokenStore for FileTokenStore {
+    fn load(&self, resource: &str) -> Result<Option<OAuthGrant>> {
+        let path = self.path(resource);
+        let encoded = match fs::read_to_string(&path) {
+            Ok(encoded) => encoded,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(_) => bail!("MCP sign-in storage is unavailable"),
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path)
+                .map_err(|_| anyhow!("MCP sign-in storage is unavailable"))?
+                .permissions()
+                .mode();
+            if mode & 0o077 != 0 {
+                bail!("MCP sign-in file is readable by others; run `crumb mcp login` again");
+            }
+        }
+        Ok(decode_grant(resource, &encoded))
+    }
+
+    fn save(&self, grant: &OAuthGrant) -> Result<()> {
+        let unavailable = |_| anyhow!("MCP sign-in storage is unavailable");
+        let mut directory = fs::DirBuilder::new();
+        directory.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            directory.mode(0o700);
+        }
+        directory.create(&self.directory).map_err(unavailable)?;
+        // DirBuilder's mode only applies to a directory it creates; an
+        // existing one is narrowed too.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&self.directory, fs::Permissions::from_mode(0o700))
+                .map_err(unavailable)?;
+        }
+        let path = self.path(&grant.resource);
+        let partial = path.with_extension("json.partial");
+        // A leftover partial file could carry wider permissions; the mode
+        // below only applies to a file this call creates.
+        if let Err(error) = fs::remove_file(&partial)
+            && error.kind() != ErrorKind::NotFound
+        {
+            return Err(unavailable(error));
+        }
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&partial).map_err(unavailable)?;
+        file.write_all(serde_json::to_string(grant)?.as_bytes())
+            .and_then(|()| file.sync_all())
+            .map_err(unavailable)?;
+        fs::rename(&partial, &path).map_err(unavailable)
+    }
+
+    fn delete(&self, resource: &str) -> Result<bool> {
+        match fs::remove_file(self.path(resource)) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(_) => bail!("MCP sign-in storage is unavailable"),
+        }
+    }
+}
+
+/// The operating system's credential store, with owner-only files where
+/// there is none. A sign-in is read from either and saved to the keyring
+/// when it accepts it.
+#[derive(Clone, Debug)]
+pub struct DefaultTokenStore {
+    files: FileTokenStore,
+}
+
+impl DefaultTokenStore {
+    /// `directory` holds the file fallback, such as `~/.crumb/mcp-oauth`.
+    #[must_use]
+    pub fn new(directory: PathBuf) -> Self {
+        Self {
+            files: FileTokenStore::new(directory),
+        }
+    }
+}
+
+impl OAuthTokenStore for DefaultTokenStore {
+    fn load(&self, resource: &str) -> Result<Option<OAuthGrant>> {
+        match KeyringTokenStore.load(resource) {
+            Ok(Some(grant)) => Ok(Some(grant)),
+            Ok(None) | Err(_) => self.files.load(resource),
+        }
+    }
+
+    fn save(&self, grant: &OAuthGrant) -> Result<()> {
+        if KeyringTokenStore.save(grant).is_ok() {
+            // A refreshed grant must not leave an older copy behind.
+            let _ = self.files.delete(&grant.resource);
+            return Ok(());
+        }
+        self.files.save(grant)
+    }
+
+    fn delete(&self, resource: &str) -> Result<bool> {
+        let keyring = KeyringTokenStore.delete(resource).unwrap_or(false);
+        let file = self.files.delete(resource)?;
+        Ok(keyring || file)
     }
 }
 
@@ -356,8 +500,8 @@ pub fn login(
     let resource = canonical_resource(request.server_url)?;
     let server_url = Url::parse(&resource).context("MCP server URL is invalid")?;
     let client = http_client()?;
-    let challenge = probe(&client, &server_url)?;
-    let protected = protected_resource(&client, &server_url, &resource, &challenge)?;
+    let probe = probe(&client, &server_url)?;
+    let protected = protected_resource(&client, &server_url, &resource, &probe)?;
     let metadata = authorization_server(&client, &protected.authorization_server)?;
     let listener =
         TcpListener::bind(("127.0.0.1", 0)).context("could not open a local sign-in listener")?;
@@ -372,7 +516,7 @@ pub fn login(
         &redirect_uri,
         request.client_metadata_url,
     )?;
-    let scope = requested_scope(request.scopes, &challenge, &protected);
+    let scope = requested_scope(request.scopes, &probe.challenge, &protected);
     let verifier = random_token(48)?;
     let state = random_token(24)?;
     let authorize = authorization_url(&AuthorizationParameters {
@@ -524,9 +668,17 @@ fn unquote(quoted: &str) -> Option<(String, usize)> {
     None
 }
 
+/// What an unauthenticated `initialize` told us.
+struct Probe {
+    challenge: BearerChallenge,
+    /// `false` when the server answered without a token: signing in is then
+    /// optional and only offered if it publishes resource metadata.
+    required: bool,
+}
+
 /// Sends an unauthenticated `initialize` to learn how the server wants
 /// clients to sign in.
-fn probe(client: &Client, server_url: &Url) -> Result<BearerChallenge> {
+fn probe(client: &Client, server_url: &Url) -> Result<Probe> {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -546,14 +698,20 @@ fn probe(client: &Client, server_url: &Url) -> Result<BearerChallenge> {
         .send()
         .map_err(|_| anyhow!("MCP server is unreachable"))?;
     if response.status().is_success() {
-        bail!("this MCP server does not require sign-in");
+        return Ok(Probe {
+            challenge: BearerChallenge::default(),
+            required: false,
+        });
     }
-    Ok(response
-        .headers()
-        .get(WWW_AUTHENTICATE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(parse_bearer_challenge)
-        .unwrap_or_default())
+    Ok(Probe {
+        challenge: response
+            .headers()
+            .get(WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_bearer_challenge)
+            .unwrap_or_default(),
+        required: true,
+    })
 }
 
 /// Well-known locations for `name` derived from `url`: the path-inserted
@@ -582,10 +740,10 @@ fn protected_resource(
     client: &Client,
     server_url: &Url,
     resource: &str,
-    challenge: &BearerChallenge,
+    probe: &Probe,
 ) -> Result<ProtectedResource> {
     let mut candidates = Vec::new();
-    if let Some(location) = &challenge.resource_metadata {
+    if let Some(location) = &probe.challenge.resource_metadata {
         candidates.push(Url::parse(location).context("MCP resource metadata URL is invalid")?);
     }
     candidates.extend(well_known(server_url, "oauth-protected-resource"));
@@ -594,7 +752,18 @@ fn protected_resource(
             return parse_protected_resource(&document, server_url, resource);
         }
     }
-    bail!("this MCP server does not publish sign-in metadata")
+    if !probe.required {
+        bail!("this MCP server does not require sign-in");
+    }
+    // Servers built for the 2025-03-26 specification publish no resource
+    // metadata; their own origin is the authorization server.
+    let origin = Url::parse(&server_url.origin().ascii_serialization())
+        .context("MCP server URL is invalid")?;
+    Ok(ProtectedResource {
+        resource_indicator: resource.to_owned(),
+        authorization_server: origin,
+        scopes: Vec::new(),
+    })
 }
 
 fn parse_protected_resource(
@@ -604,13 +773,15 @@ fn parse_protected_resource(
 ) -> Result<ProtectedResource> {
     let resource_indicator = match document.get("resource").and_then(Value::as_str) {
         Some(advertised) => {
-            let advertised = canonical_resource(advertised)?;
+            let canonical = canonical_resource(advertised)?;
             let same_origin =
-                Url::parse(&advertised).is_ok_and(|url| url.origin() == server_url.origin());
-            if !same_origin || !resource.starts_with(&advertised) {
+                Url::parse(&canonical).is_ok_and(|url| url.origin() == server_url.origin());
+            if !same_origin || !resource.starts_with(&canonical) {
                 bail!("MCP resource metadata names a different server");
             }
-            advertised
+            // Sent exactly as advertised: authorization servers compare the
+            // `resource` parameter with their own spelling, slash included.
+            advertised.to_owned()
         }
         None => resource.to_owned(),
     };
@@ -649,6 +820,8 @@ struct ServerMetadata {
     registration_endpoint: Option<Url>,
     accepts_client_metadata: bool,
     sends_issuer: bool,
+    /// `token_endpoint_auth_methods_supported`; empty when not advertised.
+    client_auth_methods: Vec<String>,
 }
 
 fn authorization_server(client: &Client, issuer: &Url) -> Result<ServerMetadata> {
@@ -712,6 +885,7 @@ fn parse_server_metadata(document: &Value, issuer: &Url) -> Result<ServerMetadat
             .get("authorization_response_iss_parameter_supported")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        client_auth_methods: string_array(document.get("token_endpoint_auth_methods_supported")),
     })
 }
 
@@ -731,7 +905,12 @@ fn register(
     client_metadata_url: &str,
 ) -> Result<RegisteredClient> {
     if let Some(endpoint) = &metadata.registration_endpoint
-        && let Some(registered) = register_dynamically(client, endpoint, redirect_uri)?
+        && let Some(registered) = register_dynamically(
+            client,
+            endpoint,
+            redirect_uri,
+            registration_auth_method(&metadata.client_auth_methods),
+        )?
     {
         return Ok(registered);
     }
@@ -748,10 +927,27 @@ fn register(
     bail!("this MCP server needs a pre-registered app, which Crumb does not support yet")
 }
 
+/// Crumb prefers to be a public client. Servers that only accept
+/// confidential clients (GitLab, Supabase) get a secret-based method; the
+/// secret they issue is stored with the sign-in.
+fn registration_auth_method(supported: &[String]) -> &'static str {
+    let supports = |method: &str| supported.iter().any(|item| item == method);
+    if supported.is_empty() || supports("none") {
+        "none"
+    } else if supports("client_secret_basic") {
+        "client_secret_basic"
+    } else if supports("client_secret_post") {
+        "client_secret_post"
+    } else {
+        "none"
+    }
+}
+
 fn register_dynamically(
     client: &Client,
     endpoint: &Url,
     redirect_uri: &str,
+    auth_method: &str,
 ) -> Result<Option<RegisteredClient>> {
     let body = json!({
         "client_name": "Crumb",
@@ -759,7 +955,7 @@ fn register_dynamically(
         "redirect_uris": [redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
-        "token_endpoint_auth_method": "none",
+        "token_endpoint_auth_method": auth_method,
         "software_id": "crumb",
         "software_version": env!("CARGO_PKG_VERSION"),
     });
@@ -1110,6 +1306,21 @@ mod tests {
         let parsed = parse_protected_resource(&origin, &server, "https://mcp.example.com/mcp")
             .expect("an origin-wide resource covers its paths");
         assert_eq!(parsed.resource_indicator, "https://mcp.example.com");
+
+        // Vercel advertises its root with a trailing slash; it is sent as
+        // spelled while sign-ins stay keyed by the canonical URL.
+        let vercel = Url::parse("https://mcp.vercel.com").expect("url");
+        let slash = json!({
+            "resource": "https://mcp.vercel.com/",
+            "authorization_servers": ["https://vercel.com"]
+        });
+        let parsed = parse_protected_resource(
+            &slash,
+            &vercel,
+            &canonical_resource("https://mcp.vercel.com").expect("canonical"),
+        )
+        .expect("a trailing slash is the same server");
+        assert_eq!(parsed.resource_indicator, "https://mcp.vercel.com/");
     }
 
     #[test]
@@ -1237,6 +1448,143 @@ mod tests {
         );
     }
 
+    fn sign_in(fixture: &AuthFixture, store: &MemoryTokenStore) -> Result<LoginOutcome> {
+        login(
+            &LoginRequest {
+                server_url: &fixture.mcp_url(),
+                scopes: &[],
+                client_metadata_url: CLIENT_METADATA_URL,
+                timeout: Duration::from_secs(10),
+            },
+            store,
+            &mut |authorize| fixture.approve(authorize),
+        )
+    }
+
+    fn stored(fixture: &AuthFixture, store: &MemoryTokenStore) -> OAuthGrant {
+        store
+            .load(&canonical_resource(&fixture.mcp_url()).expect("canonical"))
+            .expect("load")
+            .expect("stored")
+    }
+
+    #[test]
+    fn servers_without_resource_metadata_use_their_origin() {
+        let fixture = AuthFixture::start_with(Flavor {
+            dynamic_registration: true,
+            legacy: true,
+            ..Flavor::default()
+        });
+        let store = MemoryTokenStore::default();
+        let outcome = sign_in(&fixture, &store).expect("legacy sign-in succeeds");
+        assert_eq!(outcome.issuer, fixture.origin());
+        assert_eq!(stored(&fixture, &store).access_token, "access-1");
+    }
+
+    #[test]
+    fn optional_sign_in_is_offered_when_metadata_exists() {
+        let fixture = AuthFixture::start_with(Flavor {
+            dynamic_registration: true,
+            optional: true,
+            ..Flavor::default()
+        });
+        let store = MemoryTokenStore::default();
+        sign_in(&fixture, &store).expect("optional sign-in succeeds");
+        assert_eq!(stored(&fixture, &store).client_id, "dynamic-client");
+
+        let open = AuthFixture::start_with(Flavor {
+            optional: true,
+            legacy: true,
+            ..Flavor::default()
+        });
+        let error = sign_in(&open, &store).expect_err("nothing to sign in to");
+        assert!(error.to_string().contains("does not require sign-in"));
+    }
+
+    #[test]
+    fn confidential_only_servers_issue_a_stored_secret() {
+        let fixture = AuthFixture::start_with(Flavor {
+            dynamic_registration: true,
+            confidential_only: true,
+            ..Flavor::default()
+        });
+        let store = MemoryTokenStore::default();
+        sign_in(&fixture, &store).expect("confidential sign-in succeeds");
+        assert_eq!(
+            fixture.registered_method.lock().expect("method").as_deref(),
+            Some("client_secret_basic")
+        );
+        let grant = stored(&fixture, &store);
+        assert_eq!(grant.client_secret.as_deref(), Some("client-secret"));
+        assert_eq!(grant.client_auth, ClientAuth::ClientSecretBasic);
+    }
+
+    #[test]
+    fn file_sign_ins_are_owner_only_and_round_trip() {
+        let directory = std::env::temp_dir().join(format!(
+            "crumb-mcp-oauth-test-{}-{}",
+            std::process::id(),
+            random_token(6).expect("random")
+        ));
+        let store = FileTokenStore::new(directory.join("mcp-oauth"));
+        let resource = "https://mcp.example.com/mcp";
+        assert!(store.load(resource).expect("load").is_none());
+        store
+            .save(&sample_grant(resource, None))
+            .expect("save to file");
+        assert_eq!(
+            store
+                .load(resource)
+                .expect("load")
+                .expect("stored")
+                .access_token,
+            "access-secret"
+        );
+        assert!(
+            store
+                .load("https://other.example.com/mcp")
+                .expect("load")
+                .is_none()
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let path = store.path(resource);
+            let mode = |path: &std::path::Path| {
+                fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+            };
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&directory.join("mcp-oauth")), 0o700);
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).expect("chmod");
+            assert!(
+                store.load(resource).is_err(),
+                "readable by others is refused"
+            );
+        }
+        assert!(store.delete(resource).expect("delete"));
+        assert!(!store.delete(resource).expect("delete again"));
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn registration_prefers_a_public_client() {
+        let methods = |items: &[&str]| {
+            items
+                .iter()
+                .map(|item| (*item).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(registration_auth_method(&[]), "none");
+        assert_eq!(
+            registration_auth_method(&methods(&["client_secret_basic", "none"])),
+            "none"
+        );
+        assert_eq!(
+            registration_auth_method(&methods(&["client_secret_post"])),
+            "client_secret_post"
+        );
+    }
+
     fn sample_grant(resource: &str, expires_at: Option<u64>) -> OAuthGrant {
         OAuthGrant {
             resource: resource.to_owned(),
@@ -1253,10 +1601,25 @@ mod tests {
         }
     }
 
+    /// How the fixture's servers behave beyond the default 2025-11-25 flow.
+    /// Independent switches that tests combine, so plain bools read best.
+    #[allow(clippy::struct_excessive_bools)]
+    #[derive(Clone, Copy, Default)]
+    struct Flavor {
+        dynamic_registration: bool,
+        /// 2025-03-26 style: no resource metadata, a bare challenge.
+        legacy: bool,
+        /// `initialize` works without a token.
+        optional: bool,
+        /// Only confidential clients may register.
+        confidential_only: bool,
+    }
+
     /// One loopback server playing the MCP server, its resource metadata and
-    /// the authorization server, with or without dynamic registration.
+    /// the authorization server.
     struct AuthFixture {
         address: String,
+        registered_method: Arc<Mutex<Option<String>>>,
         challenge: Arc<Mutex<Option<String>>>,
         verifier_matched: Arc<AtomicBool>,
         stopped: Arc<AtomicBool>,
@@ -1265,15 +1628,24 @@ mod tests {
 
     impl AuthFixture {
         fn start(dynamic_registration: bool) -> Self {
+            Self::start_with(Flavor {
+                dynamic_registration,
+                ..Flavor::default()
+            })
+        }
+
+        fn start_with(flavor: Flavor) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").expect("fixture listener");
             listener.set_nonblocking(true).expect("nonblocking");
             let address = listener.local_addr().expect("address").to_string();
             let challenge = Arc::new(Mutex::new(None));
+            let registered_method = Arc::new(Mutex::new(None));
             let verifier_matched = Arc::new(AtomicBool::new(false));
             let stopped = Arc::new(AtomicBool::new(false));
             let state = FixtureState {
                 origin: format!("http://{address}"),
-                dynamic_registration,
+                flavor,
+                registered_method: Arc::clone(&registered_method),
                 challenge: Arc::clone(&challenge),
                 verifier_matched: Arc::clone(&verifier_matched),
             };
@@ -1291,6 +1663,7 @@ mod tests {
             });
             Self {
                 address,
+                registered_method,
                 challenge,
                 verifier_matched,
                 stopped,
@@ -1348,7 +1721,8 @@ mod tests {
 
     struct FixtureState {
         origin: String,
-        dynamic_registration: bool,
+        flavor: Flavor,
+        registered_method: Arc<Mutex<Option<String>>>,
         challenge: Arc<Mutex<Option<String>>>,
         verifier_matched: Arc<AtomicBool>,
     }
@@ -1363,7 +1737,18 @@ mod tests {
                 return;
             };
             let origin = &self.origin;
+            let flavor = self.flavor;
             let (status, extra, payload) = match line.as_str() {
+                "POST /mcp" if flavor.optional => (
+                    "200 OK",
+                    String::new(),
+                    json!({"jsonrpc": "2.0", "id": 1, "result": {}}).to_string(),
+                ),
+                "POST /mcp" if flavor.legacy => (
+                    "401 Unauthorized",
+                    "WWW-Authenticate: Bearer realm=\"OAuth\"\r\n".to_owned(),
+                    String::new(),
+                ),
                 "POST /mcp" => (
                     "401 Unauthorized",
                     format!(
@@ -1371,7 +1756,7 @@ mod tests {
                     ),
                     String::new(),
                 ),
-                "GET /.well-known/oauth-protected-resource/mcp" => (
+                "GET /.well-known/oauth-protected-resource/mcp" if !flavor.legacy => (
                     "200 OK",
                     String::new(),
                     json!({"resource": format!("{origin}/mcp"), "authorization_servers": [origin]})
@@ -1385,16 +1770,29 @@ mod tests {
                         "code_challenge_methods_supported": ["S256"],
                         "client_id_metadata_document_supported": true
                     });
-                    if self.dynamic_registration {
+                    if flavor.dynamic_registration {
                         metadata["registration_endpoint"] = json!(format!("{origin}/register"));
+                    }
+                    if flavor.confidential_only {
+                        metadata["token_endpoint_auth_methods_supported"] =
+                            json!(["client_secret_basic", "client_secret_post"]);
                     }
                     ("200 OK", String::new(), metadata.to_string())
                 }
-                "POST /register" => (
-                    "201 Created",
-                    String::new(),
-                    json!({"client_id": "dynamic-client"}).to_string(),
-                ),
+                "POST /register" => {
+                    let request: Value = serde_json::from_str(&body).expect("registration JSON");
+                    let method = request["token_endpoint_auth_method"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned();
+                    *self.registered_method.lock().expect("method") = Some(method.clone());
+                    let mut response = json!({"client_id": "dynamic-client"});
+                    if method != "none" {
+                        response["client_secret"] = json!("client-secret");
+                        response["token_endpoint_auth_method"] = json!(method);
+                    }
+                    ("201 Created", String::new(), response.to_string())
+                }
                 "POST /token" => ("200 OK", String::new(), self.token(&body)),
                 _ => ("404 Not Found", String::new(), String::new()),
             };

@@ -16,7 +16,7 @@ use reqwest::{Client, Response};
 use serde_json::{Value, json};
 
 use crate::client::{
-    DiscoveredTool, McpDiagnostic, parse_tool, parse_tool_output, redacted_error,
+    DiscoveredTool, McpDiagnostic, parse_tool_output, parse_tools, redacted_error,
     validate_component,
 };
 use crate::oauth::{OAuthBearer, OAuthTokenStore, SIGN_IN_REQUIRED};
@@ -40,7 +40,7 @@ impl Default for StreamableHttpLimits {
             startup_timeout: Duration::from_secs(10),
             request_timeout: Duration::from_secs(30),
             max_response_bytes: 1024 * 1024,
-            max_tools: 128,
+            max_tools: 256,
         }
     }
 }
@@ -264,9 +264,7 @@ impl StreamableHttpClient {
             if tools.len() + page.len() > self.limits.max_tools {
                 bail!("external MCP advertised too many tools");
             }
-            for tool in page {
-                tools.push(parse_tool(tool)?);
-            }
+            tools.extend(parse_tools(page));
             match result.get("nextCursor") {
                 None | Some(Value::Null) => return Ok(tools),
                 Some(Value::String(cursor))

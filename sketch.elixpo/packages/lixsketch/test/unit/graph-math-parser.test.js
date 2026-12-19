@@ -50,4 +50,27 @@ describe('GraphMathParser', () => {
     expect(fn).toBeTypeOf('function')
     expect(fn(2)).toBe(2_000)
   })
+
+  it('gives exponentiation higher precedence than unary negation', () => {
+    expect(parseExpression('-x^2')(3)).toBe(-9)
+    expect(parseExpression('(-x)^2')(3)).toBe(9)
+    expect(parseExpression('-2^2')(0)).toBe(-4)
+    expect(parseExpression('-2^3^2')(0)).toBe(-512)
+    expect(parseExpression('2^-1')(0)).toBe(0.5)
+    expect(parseExpression('e^-x')(1)).toBeCloseTo(Math.exp(-1))
+  })
+
+  it('handles chained unary signs', () => {
+    expect(parseExpression('--x')(3)).toBe(3)
+    expect(parseExpression('+-x')(3)).toBe(-3)
+    expect(parseExpression('-(+x)')(3)).toBe(-3)
+    expect(parseExpression('---2')(0)).toBe(-2)
+  })
+
+  it('recognizes uppercase and mixed-case function names in implicit multiplication', () => {
+    expect(parseExpression('SIN(x)')(Math.PI / 2)).toBeCloseTo(1)
+    expect(parseExpression('COS(0)')(0)).toBeCloseTo(1)
+    expect(parseExpression('SQRT(x)')(9)).toBe(3)
+    expect(parseExpression('2Sin(x)')(Math.PI / 2)).toBeCloseTo(2)
+  })
 })

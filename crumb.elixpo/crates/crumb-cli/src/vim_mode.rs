@@ -221,7 +221,7 @@ pub(crate) fn vi_insert_keybindings(crumb_emacs: &Keybindings) -> Keybindings {
 }
 
 /// Vi normal keymap with Crumb's non-typing bindings (scrolling, Tab, the
-/// external editor) added.
+/// external editor, tool output) added.
 pub(crate) fn vi_normal_keybindings(crumb_emacs: &Keybindings) -> Keybindings {
     let mut keybindings = default_vi_normal_keybindings();
     for (modifiers, code, event) in crumb_bindings(crumb_emacs) {
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(
             insert.find_binding(KeyModifiers::NONE, KeyCode::PageUp),
             Some(ReedlineEvent::ExecuteHostCommand(
-                "crumb:transcript-up".to_owned()
+                "crumb:transcript-page-up".to_owned()
             ))
         );
     }
@@ -405,12 +405,24 @@ mod tests {
         assert_eq!(
             normal.find_binding(KeyModifiers::NONE, KeyCode::PageDown),
             Some(ReedlineEvent::ExecuteHostCommand(
-                "crumb:transcript-down".to_owned()
+                "crumb:transcript-page-down".to_owned()
             ))
         );
         assert_eq!(
-            normal.find_binding(KeyModifiers::CONTROL, KeyCode::Char('o')),
+            normal.find_binding(KeyModifiers::CONTROL, KeyCode::Char('g')),
             Some(ReedlineEvent::OpenEditor)
+        );
+        assert_eq!(
+            normal.find_binding(KeyModifiers::CONTROL, KeyCode::Char('o')),
+            Some(ReedlineEvent::ExecuteHostCommand(
+                crate::TOGGLE_LATEST_TOOL_OUTPUT.to_owned()
+            ))
+        );
+        assert_eq!(
+            normal.find_binding(KeyModifiers::NONE, KeyCode::F(9)),
+            Some(ReedlineEvent::ExecuteHostCommand(
+                crate::TOGGLE_SELECTION.to_owned()
+            ))
         );
         assert_eq!(
             normal.find_binding(KeyModifiers::NONE, KeyCode::Char('/')),
@@ -445,7 +457,7 @@ mod tests {
         assert_eq!(vi.edit_mode(), PromptEditMode::Vi(PromptViMode::Normal));
         assert_eq!(
             vi.parse_event(key(KeyCode::PageUp, KeyModifiers::NONE)),
-            ReedlineEvent::ExecuteHostCommand("crumb:transcript-up".to_owned())
+            ReedlineEvent::ExecuteHostCommand("crumb:transcript-page-up".to_owned())
         );
         let _ = vi.parse_event(key(KeyCode::Char('v'), KeyModifiers::NONE));
         assert_eq!(vi.edit_mode(), PromptEditMode::Vi(PromptViMode::Visual));

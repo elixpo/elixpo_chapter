@@ -372,9 +372,6 @@ fn sensitive_shell_command(command: &str) -> bool {
         " git clean ",
         " curl ",
         " wget ",
-        " .ssh/",
-        " .aws/",
-        " .config/gcloud",
         " /etc/",
         " /usr/",
         " /bin/",
@@ -382,7 +379,40 @@ fn sensitive_shell_command(command: &str) -> bool {
     ]
     .iter()
     .any(|marker| command.contains(marker))
+        || CREDENTIAL_MARKERS
+            .iter()
+            .any(|marker| command.contains(marker))
 }
+
+/// Credential stores and commands that print secrets. Unlike the command
+/// words above they match anywhere, so `~/.ssh/id_ed25519`,
+/// `$HOME/.config/gh/hosts.yml` and `/home/user/.netrc` all ask first.
+const CREDENTIAL_MARKERS: &[&str] = &[
+    ".ssh",
+    ".gnupg",
+    ".aws/",
+    ".azure/",
+    ".config/gcloud",
+    ".config/gh/",
+    ".config/glab-cli",
+    ".config/hub",
+    ".docker/config.json",
+    ".kube/config",
+    ".netrc",
+    ".git-credentials",
+    ".password-store",
+    ".local/share/keyrings",
+    ".pypirc",
+    ".cargo/credentials",
+    ".crumb/mcp-oauth",
+    "pollinations.key",
+    "gh auth token",
+    "glab auth",
+    "secret-tool",
+    "org.freedesktop.secret",
+    "find-generic-password",
+    "find-internet-password",
+];
 
 /// Native implementation of one registered tool.
 pub trait ToolHandler: Send + Sync {
@@ -972,6 +1002,25 @@ mod tests {
             ),
             ApprovalDecision::Deny
         );
+        for command in [
+            "cat ~/.ssh/id_ed25519",
+            "cp /home/user/.config/glab-cli/config.yml \"$d/config.yml\"",
+            "python3 - <<'PY'\nopen('/home/user/.config/gh/hosts.yml').read()\nPY",
+            "sed -n 1,5p $HOME/.netrc",
+            "gh auth token",
+            "glab auth status",
+            "secret-tool lookup service example",
+        ] {
+            assert_eq!(
+                sensitive.decide(
+                    &request,
+                    &serde_json::json!({ "command": command }),
+                    &cancellation
+                ),
+                ApprovalDecision::Deny,
+                "{command}"
+            );
+        }
         assert_eq!(
             ConfiguredApprovals::default()
                 .with_mode(ApprovalMode::FullAccess)

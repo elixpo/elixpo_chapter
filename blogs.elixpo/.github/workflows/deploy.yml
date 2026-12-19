@@ -347,10 +347,8 @@ jobs:
   # Stays local: needs ELIXPO_PAY_API_KEY.
   catalog:
     name: Sync pricing catalog
-    needs: [changes, pages]
-    if: >-
-      always() && needs.changes.result == 'success' &&
-      (needs.changes.outputs.catalog == 'true' || needs.pages.result == 'success')
+    needs: changes
+    if: needs.changes.outputs.catalog == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production

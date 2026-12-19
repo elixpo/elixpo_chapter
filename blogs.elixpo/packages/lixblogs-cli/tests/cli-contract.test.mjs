@@ -93,4 +93,6 @@ test('command help keeps README-documented contest and blog flags', () => {
   for (const flag of ['--emoji', '--cover <url>', '--member-only', '--secret', '--dry-run']) {
     assert.match(commandHelp(['blog', 'create']), new RegExp(flag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
+  assert.match(commandHelp(['blog', 'create']), /cover zoom factor, 0\.5 to 4 \(1 = no zoom\)/);
+  assert.match(commandHelp(['blog', 'edit']), /cover zoom factor, 0\.5 to 4 \(1 = no zoom\)/);
 });

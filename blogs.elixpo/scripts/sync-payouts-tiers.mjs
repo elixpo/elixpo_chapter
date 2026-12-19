@@ -41,12 +41,27 @@ if (products.length === 0) {
 try {
   const res = await fetch(`${PAYOUTS}/v1/sync`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${KEY}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": "blogs.elixpo-catalog-sync/1.0",
+    },
     body: JSON.stringify({ products }),
   });
-  const data = await res.json().catch(() => ({}));
+  const raw = await res.text();
+  let data = {};
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
-    console.error(`✗ sync failed: HTTP ${res.status}`, JSON.stringify(data));
+    const cfRay = res.headers.get("cf-ray");
+    const cfMitigated = res.headers.get("cf-mitigated");
+    const meta = [cfRay ? `cf-ray=${cfRay}` : "", cfMitigated ? `cf-mitigated=${cfMitigated}` : ""].filter(Boolean).join(" ");
+    const detail = Object.keys(data).length ? JSON.stringify(data) : (raw.trim().slice(0, 400) || "(empty body)");
+    console.error(`✗ sync failed: HTTP ${res.status}${meta ? ` (${meta})` : ""}`, detail);
     process.exit(1);
   }
   for (const s of data.synced || []) {

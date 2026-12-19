@@ -23,6 +23,7 @@ import { getCommandShapeBounds } from './CanvasCommands.js';
 import { applySerializedAppearance, serializeAppearance } from './ShapeAppearance.js';
 import { readArrowheads, readLineArrowheads, serializeLineArrowheads } from './ArrowHeads.js';
 import { LIXSKETCH_EXTENSION, LIXSKETCH_MIME_TYPE, formatDiagnostic, sceneFromFileText, sceneToLixSketch } from './LixSketchFormat.js';
+import { getActiveCanvasTheme } from '../utils/themeColors.js';
 
 const FORMAT_VERSION = 1;
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -993,6 +994,82 @@ export function uploadScene() {
     });
 }
 
+const EXPORT_CLEANUP_SELECTOR = [
+    '[data-selection]',
+    '.selection-handle',
+    '.resize-handle',
+    '.rotation-handle',
+    '.anchor',
+    '.rotate-anchor',
+    '.resize-anchor',
+    '.rotation-anchor',
+    '.selection-outline',
+    '[fill="url(#grid-large)"]',
+].join(', ');
+
+export function resolveSceneExportBackground() {
+    const storeBg = typeof window !== 'undefined'
+        ? window.__sketchStoreApi?.getState?.()?.canvasBackground
+        : null;
+    if (typeof storeBg === 'string' && storeBg.trim() && storeBg.trim().toLowerCase() !== 'transparent') {
+        return storeBg.trim();
+    }
+    return getActiveCanvasTheme() === 'light' ? '#ffffff' : '#121212';
+}
+
+export function createCleanSceneExportSVG(svgEl = typeof window !== 'undefined' ? window.svg : null) {
+    if (!svgEl) return null;
+    const clone = svgEl.cloneNode(true);
+    for (const el of clone.querySelectorAll(EXPORT_CLEANUP_SELECTOR)) {
+        el.remove();
+    }
+    if (clone.style) {
+        clone.style.background = 'none';
+        clone.style.backgroundColor = 'transparent';
+    }
+    return clone;
+}
+
+function rasterizeSceneSvgToPng(svgEl, onBlob) {
+    const clone = createCleanSceneExportSVG(svgEl);
+    if (!clone) return;
+
+    const rawVb = svgEl.viewBox?.baseVal;
+    const vbWidth = rawVb && Number.isFinite(rawVb.width) && rawVb.width > 0 ? rawVb.width : 800;
+    const vbHeight = rawVb && Number.isFinite(rawVb.height) && rawVb.height > 0 ? rawVb.height : 600;
+    const scale = 2;
+
+    clone.setAttribute('width', String(vbWidth * scale));
+    clone.setAttribute('height', String(vbHeight * scale));
+
+    const svgData = new XMLSerializer().serializeToString(clone);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(vbWidth * scale));
+    canvas.height = Math.max(1, Math.ceil(vbHeight * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(scale, scale);
+
+    const img = new Image();
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const bgColor = resolveSceneExportBackground();
+
+    img.onload = () => {
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, vbWidth, vbHeight);
+        ctx.drawImage(img, 0, 0, vbWidth, vbHeight);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((blob) => {
+            if (blob) onBlob(blob);
+        }, 'image/png');
+    };
+    img.onerror = () => {
+        URL.revokeObjectURL(url);
+    };
+    img.src = url;
+}
+
 // ============================================================
 // EXPORT as PNG
 // ============================================================
@@ -1000,40 +1077,16 @@ export function exportAsPNG() {
     const svgEl = window.svg;
     if (!svgEl) return;
 
-    const clone = svgEl.cloneNode(true);
-    // Remove selection UI elements
-    const selectionEls = clone.querySelectorAll('[data-selection], .selection-handle, .resize-handle, .rotation-handle');
-    selectionEls.forEach(el => el.remove());
-
-    const svgData = new XMLSerializer().serializeToString(clone);
-    const canvas = document.createElement('canvas');
-    const vb = svgEl.viewBox.baseVal;
-    canvas.width = vb.width * 2; // 2x for retina
-    canvas.height = vb.height * 2;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(2, 2);
-
-    const img = new Image();
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-
-    img.onload = () => {
-        // Draw dark background
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, 0, vb.width, vb.height);
-        ctx.drawImage(img, 0, 0, vb.width, vb.height);
-        URL.revokeObjectURL(url);
-
-        canvas.toBlob(blob => {
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'lixsketch-export.png';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-        }, 'image/png');
-    };
-    img.src = url;
+    rasterizeSceneSvgToPng(svgEl, (blob) => {
+        const downloadUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = 'lixsketch-export.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+    });
 }
 
 // ============================================================
@@ -1043,48 +1096,19 @@ export function copyAsPNG() {
     const svgEl = window.svg;
     if (!svgEl) return;
 
-    const clone = svgEl.cloneNode(true);
-    const selectionEls = clone.querySelectorAll('[data-selection], .selection-handle, .resize-handle, .rotation-handle');
-    selectionEls.forEach(el => el.remove());
-
-    const svgData = new XMLSerializer().serializeToString(clone);
-    const canvas = document.createElement('canvas');
-    const vb = svgEl.viewBox.baseVal;
-    canvas.width = vb.width * 2;
-    canvas.height = vb.height * 2;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(2, 2);
-
-    const img = new Image();
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-
-    img.onload = () => {
-        ctx.fillStyle = '#121212';
-        ctx.fillRect(0, 0, vb.width, vb.height);
-        ctx.drawImage(img, 0, 0, vb.width, vb.height);
-        URL.revokeObjectURL(url);
-
-        canvas.toBlob(blob => {
-            if (!blob) return;
-            navigator.clipboard.write([
-                new ClipboardItem({ 'image/png': blob })
-            ]).catch(err => console.warn('[SceneSerializer] Clipboard write failed:', err));
-        }, 'image/png');
-    };
-    img.src = url;
+    rasterizeSceneSvgToPng(svgEl, (blob) => {
+        navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+        ]).catch(err => console.warn('[SceneSerializer] Clipboard write failed:', err));
+    });
 }
 
 // ============================================================
 // COPY to clipboard as SVG
 // ============================================================
 export function copyAsSVG() {
-    const svgEl = window.svg;
-    if (!svgEl) return;
-
-    const clone = svgEl.cloneNode(true);
-    const selectionEls = clone.querySelectorAll('[data-selection], .selection-handle, .resize-handle, .rotation-handle');
-    selectionEls.forEach(el => el.remove());
+    const clone = createCleanSceneExportSVG(window.svg);
+    if (!clone) return;
 
     const svgData = new XMLSerializer().serializeToString(clone);
     navigator.clipboard.writeText(svgData)
@@ -1095,21 +1119,23 @@ export function copyAsSVG() {
 // EXPORT as PDF (uses browser print)
 // ============================================================
 export function exportAsPDF() {
-    const svgEl = window.svg;
-    if (!svgEl) return;
+    const clone = createCleanSceneExportSVG(window.svg);
+    if (!clone) return;
 
-    const clone = svgEl.cloneNode(true);
-    const selectionEls = clone.querySelectorAll('[data-selection], .selection-handle, .resize-handle, .rotation-handle');
-    selectionEls.forEach(el => el.remove());
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        console.warn('[SceneSerializer] Unable to open print preview window');
+        return;
+    }
 
     const svgData = new XMLSerializer().serializeToString(clone);
-    const printWindow = window.open('', '_blank');
+    const bgColor = resolveSceneExportBackground();
     printWindow.document.write(`
         <!DOCTYPE html>
         <html>
         <head><title>LixSketch Export</title>
         <style>
-            body { margin: 0; background: #121212; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+            body { margin: 0; background: ${bgColor}; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
             svg { max-width: 100vw; max-height: 100vh; }
             @media print { body { background: white; } }
         </style>
