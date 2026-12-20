@@ -117,9 +117,8 @@ complete -c crumb -n '__fish_seen_subcommand_from completions' -a 'bash zsh fish
 const POWERSHELL: &str = r#"Register-ArgumentCompleter -Native -CommandName crumb -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
     $words = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
-    # The word being typed is already among the elements; count the ones before it.
-    $position = $words.Count
-    if ($wordToComplete) { $position-- }
+    # Count the words that end before the cursor, not the one being typed or any after it.
+    $position = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -lt $cursorPosition }).Count
     $choices = if ($position -le 1) {
         @('auth', 'mcp', 'review', 'jobs', 'completions', 'exec', 'skill', 'acp', '--help', '--version')
     } elseif ($position -eq 2) {
@@ -158,7 +157,7 @@ mod tests {
         }
     }
 
-    /// Asks PowerShell what Tab would offer at the end of each line.
+    /// Asks PowerShell what Tab would offer with the cursor at a column of each line.
     #[cfg(windows)]
     #[test]
     fn powershell_completes_half_typed_words() {
@@ -168,16 +167,18 @@ mod tests {
         write_completion(CompletionShell::PowerShell, &mut script).expect("completion renders");
         let mut script = String::from_utf8(script).expect("completion is UTF-8");
         let lines = [
-            "crumb sk",
-            "crumb auth lo",
-            "crumb completions ",
-            "crumb auth login lo",
+            ("crumb sk", 8),
+            ("crumb auth lo", 13),
+            ("crumb completions ", 18),
+            ("crumb auth login lo", 19),
+            // Words after the cursor do not count.
+            ("crumb a login", 7),
+            ("crumb auth  login", 11),
         ];
-        for line in lines {
+        for (line, column) in lines {
             writeln!(
                 script,
-                "(TabExpansion2 -inputScript '{line}' -cursorColumn {}).CompletionMatches.CompletionText -join ' '",
-                line.len()
+                "(TabExpansion2 -inputScript '{line}' -cursorColumn {column}).CompletionMatches.CompletionText -join ' '"
             )
             .expect("write to a String");
         }
@@ -199,7 +200,14 @@ mod tests {
                 .lines()
                 .collect::<Vec<_>>(),
             // Nothing follows a complete action.
-            ["skill", "login logout", "bash zsh fish powershell", ""]
+            [
+                "skill",
+                "login logout",
+                "bash zsh fish powershell",
+                "",
+                "auth acp",
+                "login status logout"
+            ]
         );
     }
 
