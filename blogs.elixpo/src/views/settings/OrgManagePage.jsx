@@ -92,6 +92,18 @@ export default function OrgManagePage({ slug }) {
   const [directError, setDirectError] = useState('');
   const [directSuccess, setDirectSuccess] = useState('');
 
+  // Member invites (by email/username) - with status tracking
+  const [memberInvites, setMemberInvites] = useState([]);
+  const [memberInvitesLoading, setMemberInvitesLoading] = useState(false);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberUsername, setMemberUsername] = useState('');
+  const [memberRole, setMemberRole] = useState('write');
+  const [memberExpiry, setMemberExpiry] = useState('');
+  const [creatingMemberInvite, setCreatingMemberInvite] = useState(false);
+  const [memberInviteError, setMemberInviteError] = useState('');
+  const [memberInviteSuccess, setMemberInviteSuccess] = useState('');
+  const [memberInviteEmailSent, setMemberInviteEmailSent] = useState(true);
+
   // Collection state
   const [newColName, setNewColName] = useState('');
   const [newColSlug, setNewColSlug] = useState('');
@@ -122,14 +134,16 @@ export default function OrgManagePage({ slug }) {
           setLinks(Array.isArray(parsed) ? parsed : []);
         } catch { setLinks([]); }
 
-        const [mRes, cRes, iRes] = await Promise.all([
+        const [mRes, cRes, iRes, miRes] = await Promise.all([
           fetch(`/api/orgs/members?orgId=${found.id}`).then(r => r.json()).catch(() => ({})),
           fetch(`/api/orgs/collections?orgId=${found.id}`).then(r => r.json()).catch(() => ({})),
           fetch(`/api/orgs/invite?orgId=${found.id}`).then(r => r.json()).catch(() => ({})),
+          fetch(`/api/orgs/invite?orgId=${found.id}&type=member`).then(r => r.json()).catch(() => ({})),
         ]);
         setMembers(mRes?.members || []);
         setCollections(cRes?.collections || []);
         setInvites(iRes?.invites || []);
+        setMemberInvites(miRes?.invites || []);
       }
     } catch {}
     setLoading(false);
@@ -322,11 +336,74 @@ export default function OrgManagePage({ slug }) {
     setCreatingInvite(false);
   };
 
+  const handleCreateMemberInvite = async () => {
+    if (!org || creatingMemberInvite) return;
+    if (!memberEmail.trim() && !memberUsername.trim()) {
+      setMemberInviteError('Enter an email or username');
+      return;
+    }
+    setMemberInviteError('');
+    setMemberInviteSuccess('');
+    setCreatingMemberInvite(true);
+    try {
+      const res = await fetch('/api/orgs/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orgId: org.id,
+          role: memberRole,
+          email: memberEmail.trim() || null,
+          username: memberUsername.trim() || null,
+          expiresInHours: memberExpiry ? parseInt(memberExpiry) : null,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setMemberInviteSuccess(`Invitation sent to ${data.email}`);
+        setMemberInviteEmailSent(data.emailSent !== false);
+        setMemberEmail('');
+        setMemberUsername('');
+        setMemberExpiry('');
+        fetchOrg();
+      } else {
+        setMemberInviteError(data.error || 'Failed to send invitation');
+      }
+    } catch {
+      setMemberInviteError('Failed to send invitation');
+    }
+    setCreatingMemberInvite(false);
+  };
+
+  const handleCopyMemberInviteLink = async (inviteToken) => {
+    const url = `${window.location.origin}/org/join/${inviteToken}?inviteToken=${inviteToken}`;
+    await navigator.clipboard.writeText(url);
+  };
+
+  const handleDeleteMemberInvite = async (inviteId) => {
+    if (!org) return;
+    await fetch('/api/orgs/invite', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inviteId, orgId: org.id, type: 'member' }),
+    });
+    fetchOrg();
+  };
+
   const handleChangeRole = async (userId, role) => {
     await fetch('/api/orgs/members', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orgId: org.id, userId, role }),
+    });
+    fetchOrg();
+  };
+
+  const handleChangeInviteRole = async (inviteId, role) => {
+    if (!org) return;
+    await fetch('/api/orgs/invite', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inviteId, orgId: org.id, role, type: 'member' }),
     });
     fetchOrg();
   };
@@ -710,7 +787,14 @@ export default function OrgManagePage({ slug }) {
         {activeTab === 'members' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-[13px] text-[var(--text-muted)]">{members.length} member{members.length === 1 ? '' : 's'}</p>
+              <p className="text-[13px] text-[var(--text-muted)]">
+                {members.length} member{members.length === 1 ? '' : 's'}
+                {memberInvites.filter(inv => inv.status === 'pending').length > 0 && (
+                  <span className="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-[#9b7bf7]/10 text-[#9b7bf7] border border-[#9b7bf7]/20 font-medium">
+                    {memberInvites.filter(inv => inv.status === 'pending').length} pending
+                  </span>
+                )}
+              </p>
               <button
                 onClick={() => setActiveTab('invites')}
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-[#9b7bf7] text-white font-medium rounded-lg text-[12px] hover:bg-[#b69aff] transition-colors"
@@ -719,6 +803,8 @@ export default function OrgManagePage({ slug }) {
                 Invite member
               </button>
             </div>
+
+            {/* Regular members */}
             {members.map(m => (
               <div key={m.id} className="flex items-center gap-3 p-3.5 bg-[var(--card-bg)] border border-[var(--border-default)] rounded-xl">
                 {m.avatar_url ? (
@@ -747,7 +833,55 @@ export default function OrgManagePage({ slug }) {
                 )}
               </div>
             ))}
-            {members.length === 0 && <p className="text-[13px] text-[var(--text-faint)] text-[var(--text-muted)]enter py-12">No members yet.</p>}
+
+            {/* Pending member invites (filter out accepted — they appear as regular members) */}
+            {memberInvites.filter(inv => inv.status !== 'accepted').map(inv => {
+              const user = inv.user;
+              const status = inv.status;
+              const statusColors = {
+                pending: { bg: 'rgba(155,123,247,0.1)', text: '#9b7bf7', border: 'rgba(155,123,247,0.3)', icon: 'time-outline', label: 'Pending' },
+                declined: { bg: 'rgba(248,113,113,0.1)', text: '#f87171', border: 'rgba(248,113,113,0.3)', icon: 'close-circle-outline', label: 'Declined' },
+              };
+              const statusStyle = statusColors[status] || statusColors.pending;
+              const displayName = user?.display_name || user?.username || inv.email;
+              const username = user?.username || inv.email.split('@')[0];
+
+              return (
+                <div key={inv.id} className="flex items-center gap-3 p-3.5 bg-[var(--card-bg)] border border-[var(--border-default)] rounded-xl opacity-75">
+                  <div className="w-9 h-9 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center text-[12px] text-[var(--text-muted)] font-bold shrink-0">
+                    {user?.avatar_url ? (
+                      <img src={user.avatar_url} alt="" className="w-9 h-9 rounded-full object-cover" />
+                    ) : (
+                      displayName[0].toUpperCase()
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] text-[var(--text-primary)] font-medium">{displayName}</p>
+                    <p className="text-[11px] text-[var(--text-faint)]">@{username} <span className="ml-2 text-[10px] text-[var(--text-muted)]">(invited)</span></p>
+                  </div>
+                  <span
+                    className="px-2 py-0.5 rounded-full text-[10px] font-medium flex items-center gap-1"
+                    style={{
+                      backgroundColor: statusStyle.bg,
+                      color: statusStyle.text,
+                      border: `1px solid ${statusStyle.border}`,
+                    }}
+                  >
+                    <ion-icon name={statusStyle.icon} style={{ fontSize: '11px' }} />
+                    {statusStyle.label}
+                  </span>
+                  <select value={inv.role} onChange={e => handleChangeInviteRole(inv.id, e.target.value)} disabled={status !== 'pending'}
+                    className="bg-[var(--bg-base)] text-[var(--text-muted)] border border-[var(--border-default)] rounded-lg px-2.5 py-1.5 text-[11px] outline-none focus:border-[#9b7bf7]/50 transition-colors opacity-50">
+                    {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  <button onClick={() => handleDeleteMemberInvite(inv.id)} className="text-[var(--text-muted)] hover:text-[#f87171] transition-colors p-1" title="Revoke invitation">
+                    <ion-icon name="trash-outline" style={{ fontSize: '16px' }} />
+                  </button>
+                </div>
+              );
+            })}
+
+            {members.length === 0 && memberInvites.length === 0 && <p className="text-[13px] text-[var(--text-faint)] text-[var(--text-muted)]enter py-12">No members yet.</p>}
           </div>
         )}
 
@@ -827,12 +961,68 @@ export default function OrgManagePage({ slug }) {
         {/* ═══════════ Invites Tab ═══════════ */}
         {activeTab === 'invites' && (
           <div className="space-y-5">
-            {/* Direct invite by username */}
+            {/* Invite by email or username (tracked invites) */}
+            <div className="border border-[var(--border-default)] rounded-xl p-5 space-y-4 bg-[var(--card-bg)]">
+              <p className="text-[13px] text-[var(--text-primary)] font-semibold flex items-center gap-2">
+                <ion-icon name="mail-outline" style={{ fontSize: '16px', color: '#9b7bf7' }} />
+                Invite by email or username
+              </p>
+              <p className="text-[12px] text-[var(--text-faint)]">Track individual invite status (pending, accepted, declined). An email will be sent to the recipient.</p>
+              <div className="space-y-3">
+                <div>
+                  <label className="text-[11px] text-[var(--text-faint)] mb-1 block">Email</label>
+                  <input
+                    value={memberEmail}
+                    onChange={e => { setMemberEmail(e.target.value); setMemberInviteError(''); }}
+                    placeholder="user@example.com"
+                    className="w-full bg-[var(--bg-base)] text-[var(--text-primary)] rounded-lg px-3.5 py-2.5 outline-none text-[13px] border border-[var(--border-default)] focus:border-[#9b7bf7]/50 transition-colors placeholder-[var(--text-faint)]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-[var(--text-faint)] mb-1 block">Or username</label>
+                  <input
+                    value={memberUsername}
+                    onChange={e => { setMemberUsername(e.target.value); setMemberInviteError(''); }}
+                    placeholder="@username"
+                    className="w-full bg-[var(--bg-base)] text-[var(--text-primary)] rounded-lg px-3.5 py-2.5 outline-none text-[13px] border border-[var(--border-default)] focus:border-[#9b7bf7]/50 transition-colors placeholder-[var(--text-faint)]"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[11px] text-[var(--text-faint)] mb-1 block">Role</label>
+                    <select value={memberRole} onChange={e => setMemberRole(e.target.value)}
+                      className="w-full bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg px-2.5 py-2 text-[12px] outline-none focus:border-[#9b7bf7]/50 transition-colors">
+                      {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-[var(--text-faint)] mb-1 block">Expires in (hours)</label>
+                    <input value={memberExpiry} onChange={e => setMemberExpiry(e.target.value)} placeholder="Never"
+                      className="w-full bg-[var(--bg-base)] text-[var(--text-primary)] border border-[var(--border-default)] rounded-lg px-2.5 py-2 text-[12px] outline-none focus:border-[#9b7bf7]/50 transition-colors placeholder-[var(--text-faint)]" />
+                  </div>
+                </div>
+                <button onClick={handleCreateMemberInvite} disabled={creatingMemberInvite}
+                  className="px-4 py-2 bg-[#9b7bf7] text-[var(--text-primary)] font-medium rounded-lg text-[12px] hover:bg-[#b69aff] disabled:opacity-40 transition-colors">
+                  {creatingMemberInvite ? 'Sending...' : 'Send Invitation'}
+                </button>
+              </div>
+              {memberInviteError && <p className="text-[11px] text-[#f87171]">{memberInviteError}</p>}
+              {memberInviteSuccess && <p className="text-[11px] text-[#4ade80]">{memberInviteSuccess}</p>}
+              {!memberInviteEmailSent && memberInviteSuccess && (
+                <p className="text-[11px] text-[#f87171] flex items-center gap-1">
+                  <ion-icon name="mail-outline" style={{ fontSize: '14px' }} />
+                  Email could not be sent. Copy the invite link from the Member Invitations list below and share it manually.
+                </p>
+              )}
+            </div>
+
+            {/* Direct invite by username (immediate add) */}
             <div className="border border-[var(--border-default)] rounded-xl p-5 space-y-4 bg-[var(--card-bg)]">
               <p className="text-[13px] text-[var(--text-primary)] font-semibold flex items-center gap-2">
                 <ion-icon name="person-add-outline" style={{ fontSize: '16px', color: '#9b7bf7' }} />
-                Invite by username
+                Add member by username
               </p>
+              <p className="text-[12px] text-[var(--text-faint)]">Immediately adds an existing user to the organization (no invitation email).</p>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <input
@@ -880,12 +1070,13 @@ export default function OrgManagePage({ slug }) {
               {directSuccess && <p className="text-[11px] text-[#4ade80]">{directSuccess}</p>}
             </div>
 
-            {/* Generate invite link */}
+            {/* Generate invite link (shareable) */}
             <div className="border border-[var(--border-default)] rounded-xl p-5 space-y-4 bg-[var(--card-bg)]">
               <p className="text-[13px] text-[var(--text-primary)] font-semibold flex items-center gap-2">
                 <ion-icon name="link-outline" style={{ fontSize: '16px', color: '#9b7bf7' }} />
-                Generate invite link
+                Generate shareable invite link
               </p>
+              <p className="text-[12px] text-[var(--text-faint)]">Anyone with this link can join. No individual tracking.</p>
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-[11px] text-[var(--text-faint)] mb-1 block">Role</label>
@@ -911,10 +1102,93 @@ export default function OrgManagePage({ slug }) {
               </button>
             </div>
 
-            {/* Active invites */}
+            {/* Member invites (tracked) */}
+            {memberInvites.length > 0 && (
+              <div>
+                <p className="text-[11px] text-[var(--text-faint)] uppercase tracking-widest font-semibold mb-3">Member Invitations</p>
+                <div className="space-y-2">
+                  {memberInvites.map(inv => {
+                    const user = inv.user;
+                    const status = inv.status;
+                    const statusColors = {
+                      pending: { bg: 'rgba(155,123,247,0.1)', text: '#9b7bf7', border: 'rgba(155,123,247,0.3)', icon: 'time-outline' },
+                      accepted: { bg: 'rgba(74,222,128,0.1)', text: '#4ade80', border: 'rgba(74,222,128,0.3)', icon: 'checkmark-circle-outline' },
+                      declined: { bg: 'rgba(248,113,113,0.1)', text: '#f87171', border: 'rgba(248,113,113,0.3)', icon: 'close-circle-outline' },
+                    };
+                    const statusStyle = statusColors[status] || statusColors.pending;
+                    const inviteUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/org/join/${inv.invite_token}`;
+
+                    return (
+                      <div key={inv.id} className="flex items-center gap-3 p-3.5 bg-[var(--card-bg)] border border-[var(--border-default)] rounded-xl">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <div className="h-8 w-8 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center shrink-0">
+                              {user?.avatar_url ? (
+                                <img src={user.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                              ) : user ? (
+                                <span className="text-[12px] text-[var(--text-muted)] font-bold">
+                                  {(user.display_name || user.username || '?')[0].toUpperCase()}
+                                </span>
+                              ) : (
+                                <ion-icon name="mail-outline" style={{ fontSize: '16px', color: 'var(--text-muted)' }} />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[13px] text-[var(--text-primary)] truncate font-medium">
+                                {user?.display_name || user?.username || inv.email}
+                              </p>
+                              <p className="text-[11px] text-[var(--text-faint)] truncate">
+                                {user ? `@${user.username}` : inv.email}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 mt-1.5 text-[11px] text-[var(--text-faint)]">
+                            <span className="capitalize">{inv.role}</span>
+                            {inv.expires_at && <span>&middot; Expires {new Date(inv.expires_at * 1000).toLocaleDateString()}</span>}
+                            <span>&middot; Invited by @{inv.invited_by_name}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[10px] font-medium flex items-center gap-1"
+                            style={{
+                              backgroundColor: statusStyle.bg,
+                              color: statusStyle.text,
+                              border: `1px solid ${statusStyle.border}`,
+                            }}
+                          >
+                            <ion-icon name={statusStyle.icon} style={{ fontSize: '12px' }} />
+                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                          </span>
+                          {status === 'pending' && (
+                            <button
+                              onClick={() => handleCopyMemberInviteLink(inv.invite_token)}
+                              className="px-3 py-1.5 bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--text-muted)] rounded-lg text-[11px] font-medium hover:text-[var(--text-primary)] hover:border-[#2d3a4d] transition-colors flex-shrink-0"
+                              title="Copy invite link"
+                            >
+                              <ion-icon name="link-outline" style={{ fontSize: '14px' }} />
+                              <span className="hidden sm:inline ml-1">Copy link</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteMemberInvite(inv.id)}
+                            className="text-[var(--text-muted)] hover:text-[#f87171] transition-colors p-1"
+                            title="Revoke invitation"
+                          >
+                            <ion-icon name="trash-outline" style={{ fontSize: '16px' }} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Active shareable invites */}
             {invites.length > 0 && (
               <div>
-                <p className="text-[11px] text-[var(--text-faint)] uppercase tracking-widest font-semibold mb-3">Active Invites</p>
+                <p className="text-[11px] text-[var(--text-faint)] uppercase tracking-widest font-semibold mb-3">Shareable Invite Links</p>
                 <div className="space-y-2">
                   {invites.map(inv => (
                     <div key={inv.id} className="flex items-center gap-3 p-3.5 bg-[var(--card-bg)] border border-[var(--border-default)] rounded-xl">

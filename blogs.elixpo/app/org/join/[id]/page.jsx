@@ -10,10 +10,18 @@ export async function generateMetadata({ params }) {
   try {
     const h = await headers();
     const origin = `${h.get('x-forwarded-proto') || 'https'}://${h.get('host')}`;
-    const res = await fetch(`${origin}/api/orgs/invite?inviteId=${encodeURIComponent(id)}`, { headers: { 'user-agent': 'lixblogs-ssr' } });
-    if (!res.ok) return fallback;
-    const d = await res.json();
-    if (!d.org) return fallback;
+
+    // First try as general invite (inviteId)
+    let res = await fetch(`${origin}/api/orgs/invite?inviteId=${encodeURIComponent(id)}`, { headers: { 'user-agent': 'lixblogs-ssr' } });
+    let d = await res.json().catch(() => ({}));
+
+    // If not found, try as member invite (inviteToken)
+    if (!d.org) {
+      res = await fetch(`${origin}/api/orgs/invite?inviteToken=${encodeURIComponent(id)}`, { headers: { 'user-agent': 'lixblogs-ssr' } });
+      d = await res.json().catch(() => ({}));
+    }
+
+    if (!res.ok || !d.org) return fallback;
 
     const httpImg = (u) => (typeof u === 'string' && /^https?:\/\//.test(u) ? u : '');
     const ownerName = d.owner?.display_name || d.owner?.username || '';

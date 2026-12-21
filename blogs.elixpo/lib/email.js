@@ -2,14 +2,14 @@
  * Server-side email helper for use in API routes.
  */
 
-import { orgInvite } from '../email/templates/org-invite';
-import { blogInvite } from '../email/templates/blog-invite';
-import { welcome } from '../email/templates/welcome';
-import { notification } from '../email/templates/notification';
-import { loginAlert } from '../email/templates/login-alert';
-import { accountDisabled, accountDeleted } from '../email/templates/account-action';
-import { weeklyDigest } from '../email/templates/weekly-digest';
-import { blogRemoved } from '../email/templates/blog-removed';
+import { orgInvite } from '../email/templates/org-invite.js';
+import { blogInvite } from '../email/templates/blog-invite.js';
+import { welcome } from '../email/templates/welcome.js';
+import { notification } from '../email/templates/notification.js';
+import { loginAlert } from '../email/templates/login-alert.js';
+import { accountDisabled, accountDeleted } from '../email/templates/account-action.js';
+import { weeklyDigest } from '../email/templates/weekly-digest.js';
+import { blogRemoved } from '../email/templates/blog-removed.js';
 
 const FROM_EMAIL = 'noreply@elixpo.com';
 const FROM_NAME = 'LixBlogs';
