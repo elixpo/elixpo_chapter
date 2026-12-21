@@ -108,8 +108,10 @@ export default function SVGCanvas() {
     <svg
       id="freehand-canvas"
       ref={svgRef}
+      tabIndex={-1}
       className="absolute inset-0 w-full h-full"
       style={{
+        outline: 'none',
         // The head bootstrap sets this before first paint; Zustand takes over
         // after hydration and keeps the variable in sync.
         background: `var(--lixsketch-canvas-background, ${canvasBackground})`,

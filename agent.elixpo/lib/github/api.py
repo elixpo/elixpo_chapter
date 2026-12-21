@@ -206,6 +206,13 @@ class GitHubAPI:
 
     # --- Pull Requests ---
 
+    async def request_reviewers(self, owner: str, repo: str, pr_number: int, reviewers: list[str]) -> dict:
+        return await self._request(
+            "POST",
+            f"/repos/{owner}/{repo}/pulls/{pr_number}/requested_reviewers",
+            json={"reviewers": reviewers},
+        )
+
     async def get_pull(self, owner: str, repo: str, pr_number: int) -> dict:
         return await self._request("GET", f"/repos/{owner}/{repo}/pulls/{pr_number}")
 

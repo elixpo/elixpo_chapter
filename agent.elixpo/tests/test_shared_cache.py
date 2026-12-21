@@ -195,7 +195,8 @@ async def test_router_hit_skips_model_and_budget_and_records_savings():
     assert router.budget.spent == 2 * spent
     hit = ledger.rows[1]
     assert hit["usage"].total_tokens == 0
-    assert hit["extra"] == {"cache": "hit", "saved_tokens": 100}
+    assert {"cache": "hit", "saved_tokens": 100}.items() <= hit["extra"].items()
+    assert hit["extra"]["fingerprint"] == ledger.rows[0]["extra"]["fingerprint"]
 
 
 def _gist_with(entries):

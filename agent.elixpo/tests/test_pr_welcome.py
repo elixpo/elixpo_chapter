@@ -34,12 +34,13 @@ class FakeAPI:
         return {}
 
 
-def test_skips_team_bots_and_owner() -> None:
+def test_welcomes_everyone_except_elixpoo_itself() -> None:
     assert should_welcome(_item("someone"))
-    assert not should_welcome(_item("Circuit-Overtime", association="MEMBER"))
-    assert not should_welcome(_item("dependabot[bot]", kind="Bot"))
+    assert should_welcome(_item("Circuit-Overtime", association="MEMBER"))
+    assert should_welcome(_item("x", association="OWNER"))
+    assert should_welcome(_item("dependabot[bot]", kind="Bot"))
     assert not should_welcome(_item("elixpoo", association="MEMBER"))
-    assert not should_welcome(_item("x", association="OWNER"))
+    assert not should_welcome(_item("", association="NONE"))
 
 
 def test_body_has_discord_star_and_portfolio_and_marker() -> None:
@@ -52,9 +53,10 @@ def test_body_has_discord_star_and_portfolio_and_marker() -> None:
 
 
 def test_posts_once_per_pull_request() -> None:
-    api = FakeAPI([_item("someone", 5), _item("other", 6), _item("dependabot[bot]", 7, kind="Bot")])
+    api = FakeAPI([_item("someone", 5), _item("dependabot[bot]", 6, kind="Bot"), _item("elixpoo", 7)])
     first = asyncio.run(sweep(api))
     assert first["posted"] == ["sketch.elixpo#5", "sketch.elixpo#6"]
+    assert first["skipped_own"] == 1
     already = {("sketch.elixpo", n): [{"body": body}] for (_, n, body) in api.posted}
     again = FakeAPI(api.items, already)
     assert asyncio.run(sweep(again))["posted"] == []

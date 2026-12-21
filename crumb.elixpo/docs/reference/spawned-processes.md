@@ -8,13 +8,14 @@ whether the user approves it first.
 
 Environment entries say **cleared** when the call site calls `env_clear()`
 before spawning. Some cleared call sites then set a small number of variables
-again; those are named in the entry. Sandbox entries refer to the Landlock
-confinement applied through `crumb __sandbox-exec` (see
-`crates/crumb-tools/src/sandbox.rs`): the launcher restricts itself so it can
+again; those are named in the entry. Sandbox entries refer to the Landlock (Linux) or Seatbelt (`sandbox-exec`,
+macOS) confinement applied through `crumb __sandbox-exec` (see
+`crates/crumb-tools/src/sandbox.rs`): the launcher restricts itself (or
+execs `/usr/bin/sandbox-exec` on macOS) so it can
 only write inside the workspace, temporary directories, `/dev`, and toolchain
 caches, then replaces itself with the real program. The sandbox is best
-effort: on kernels without Landlock, and on other platforms, the command runs
-unconfined.
+effort: on kernels without Landlock, on macOS without `sandbox-exec`, and on
+other platforms, the command runs unconfined.
 
 | Crate | File | What it runs | Environment cleared | In the sandbox | User approves first |
 | --- | --- | --- | --- | --- | --- |
@@ -22,7 +23,7 @@ unconfined.
 | crumb-cli | `src/device_auth.rs:225` | `open <url>` (macOS), same function | No | No | No separate prompt; part of the user-invoked `crumb auth login` flow |
 | crumb-cli | `src/device_auth.rs:229` | `cmd /C start <url>` (Windows), same function | No | No | No separate prompt; part of the user-invoked `crumb auth login` flow |
 | crumb-cli | `src/hooks.rs:154` | A hook command from the user's settings, through `sh -c` (Windows: `cmd /C`), with the event payload on stdin | No; adds `CRUMB_HOOK_EVENT` and `CRUMB_WORKSPACE` | No | No; hooks are commands the user configured, and they run automatically when the event fires |
-| crumb-cli | `src/main.rs:176` | Crumb itself, re-executed as `__sandbox-exec`: applies the Landlock ruleset to itself, then replaces itself with the target program | Not at this site; the caller in crumb-tools clears it before spawning the launcher | Yes; this is the sandbox entry point | Internal mechanism; the enclosing tool call was authorized before the launcher was spawned |
+| crumb-cli | `src/main.rs:176` | Crumb itself, re-executed as `__sandbox-exec`: applies the Landlock ruleset (Linux) or Seatbelt profile via `/usr/bin/sandbox-exec` (macOS), then replaces itself with the target program | Not at this site; the caller in crumb-tools clears it before spawning the launcher | Yes; this is the sandbox entry point | Internal mechanism; the enclosing tool call was authorized before the launcher was spawned |
 | crumb-cli | `src/main.rs:1118` | Crumb itself (`jobs run <id>`) as the worker for a stored job that has come due | No | No | No prompt at this site; jobs are definitions the user stored, launched when due |
 | crumb-cli | `src/main.rs:13686` | `open <path>` (macOS) shows a generated image artifact full-size | No | No | Yes; direct response to the user's `o` keypress in the artifact view |
 | crumb-cli | `src/main.rs:13693` | `cmd /C start <path>` (Windows), same function | No | No | Yes; direct response to the user's `o` keypress in the artifact view |
@@ -41,7 +42,7 @@ unconfined.
 | crumb-tools | `src/disposable.rs:110` | The configured interpreter for the `run_disposable` tool, running a model-supplied script in a fresh temporary directory | Yes; the configured `PATH` is set when one is configured | No; confinement is the disposable directory and the cleared environment, not the OS sandbox | Yes; the approval broker must authorize every unconfigured call |
 | crumb-tools | `src/github.rs:251` | `gh auth token`, reading a GitHub token when `GH_TOKEN`/`GITHUB_TOKEN` are not set | No; adds `GH_PROMPT_DISABLED` and `GIT_TERMINAL_PROMPT` | No | No; internal credential lookup for the `github_issue`, `github` and `github_write` tools; the token is sent only to `api.github.com` and never shown |
 | crumb-tools | `src/shell.rs:213` | The configured command rewriter (for example `rtk`) with `rewrite <command>`, preparing a shell tool call | Yes, unless the session inherits the environment; the configured `PATH` is restored | No | No; runs during prepare, before the approval decision on the shell call it rewrites |
-| crumb-tools | `src/shell.rs:398` | The sandbox launcher (Crumb's own executable) with `__sandbox-exec --write <dir>… --hide <path>… -- <program> <args>…`; the `run_shell` and background-job spawn when a sandbox is configured | Cleared by the caller unless the session inherits the environment, and credential variables (`*_TOKEN`, `*_API_KEY`, …) removed even then; the configured `PATH` is restored | Yes; Landlock write confinement and hidden credential stores, best effort | The enclosing tool call is authorized by the approval broker before this spawn |
+| crumb-tools | `src/shell.rs:398` | The sandbox launcher (Crumb's own executable) with `__sandbox-exec --write <dir>… --hide <path>… -- <program> <args>…`; the `run_shell` and background-job spawn when a sandbox is configured | Cleared by the caller unless the session inherits the environment, and credential variables (`*_TOKEN`, `*_API_KEY`, …) removed even then; the configured `PATH` is restored | Yes; Landlock (Linux) or Seatbelt (macOS) write confinement and hidden credential stores, best effort | The enclosing tool call is authorized by the approval broker before this spawn |
 | crumb-tools | `src/shell.rs:406` | The configured shell program directly, when no sandbox launcher is configured: `run_shell` without a sandbox, every `run_shell_outside_sandbox` call, and background jobs without a sandbox | Cleared by the caller unless the session inherits the environment, and credential variables (`*_TOKEN`, `*_API_KEY`, …) removed even then; the configured `PATH` is restored | No | The enclosing tool call is authorized by the approval broker before this spawn; `run_shell_outside_sandbox` additionally requires the user's approval for every call |
 | crumb-ui | `src/lib.rs:2452` | `git -C <cwd>` with read-only queries (`symbolic-ref`, `rev-parse`, `status --porcelain`) for the status display | No | No | No; automatic, read-only UI refresh |
 

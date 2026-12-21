@@ -3,6 +3,70 @@
 This file records notable public changes to Crumb. Until the first stable
 release, behavior and interfaces may change without compatibility guarantees.
 
+## 1.9.0 - 2026-12-21
+
+### Security
+
+- Agent commands can no longer read credential stores. On Linux the
+  Landlock sandbox now grants read access by allowlist, so `~/.ssh`,
+  `~/.gnupg`, `~/.config/gh`, keyrings and Crumb's own MCP sign-ins are
+  hidden from agent commands, background jobs and the command rewriter.
+- Credential-looking environment variables (`*_TOKEN`, `*_API_KEY`,
+  `*_SECRET`, `*PASSWORD`, cloud access keys) are dropped from agent
+  commands in every mode, including full access.
+- On macOS, agent commands run under Seatbelt (`sandbox-exec`): writes are
+  confined to the workspace and credential stores are hidden. Without
+  `sandbox-exec` they run unconfined, and `/permissions` says so.
+- `/permissions` reports whether the sandbox is enforced.
+
+### Terminal
+
+- The transcript wraps to the window and reflows on resize. PgUp/PgDn
+  scroll half a screen, Ctrl+Home/Ctrl+End jump to the oldest and latest
+  output, and Ctrl+O expands or collapses the latest tool output. The
+  external editor moves from Ctrl+O to Ctrl+G.
+- Esc stops a running turn, and a second press returns to the prompt.
+  F9 hands the mouse to the terminal so text can be selected and copied.
+- Follow-ups typed during a turn are edited like the prompt: word moves,
+  Ctrl+W/K/U, Up and Down through earlier follow-ups, and Shift+Enter,
+  Alt+Enter or Ctrl+J for a new line. Pasted text arrives whole.
+- Edit approvals name the file and show a coloured diff; a finished edit
+  becomes a collapsible diff in the transcript.
+- Tool approvals are a compact block in the transcript instead of being
+  drawn over the composer. While one waits, the bottom row shows its
+  choices, and the wheel and PgUp/PgDn scroll the transcript. Choices
+  saved for the project (a, s, f) say which settings file they changed.
+- Every status line during a turn (queued follow-ups, steering, pause,
+  cancel, compaction) goes into the transcript beside the tool activity,
+  and failed tools are shown in red.
+- Resizing during a turn, an approval or a paused turn redraws the whole
+  screen, and the footer is refitted instead of spilling onto the next row.
+- Slash-command output is styled in the full-screen transcript.
+- Streamed answers render incrementally, so long answers stay smooth.
+
+### Agent
+
+- `/compact [focus]` replaces older turns with a summary written by the
+  active model; automatic compaction does the same and says so after the
+  answer. The summary is redacted, saved with the session and restored
+  on resume. If summarising fails, compaction falls back to dropping turns.
+
+### MCP
+
+- `/mcp` opens a panel listing the project's servers and their status, from
+  which you can sign in, sign out, enable, disable or remove a server,
+  by keyboard or mouse. Changes apply from the next request.
+  `crumb mcp enable` and `disable` are new.
+- `crumb mcp login github` signs in to GitHub's MCP server through the
+  device flow (enter the code shown at github.com/login/device). `--scope`
+  replaces the default `repo read:org`.
+- `crumb mcp add cloudflare` and `crumb mcp add github` need no URL.
+
+### Shell completion
+
+- PowerShell completion ignores words after the cursor, so completing in
+  the middle of a line offers the right choices.
+
 ## 1.8.2 - 2026-12-19
 
 ### Security

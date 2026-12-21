@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import re
-from enum import IntEnum
 from typing import Any, Literal
 
-from lib.elixpoo_policy import CODING_REFUSAL_TEXT, is_coding_request_text
+from lib.elixpoo_policy import CODING_REFUSAL_TEXT, is_coding_request_text, is_org_member_association
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DISCLOSURE = "_Posted by elixpoo, Elixpo's automated project-management agent._"
@@ -17,25 +16,6 @@ _INJECTION = re.compile(
     r"(?im)^\s*(system|assistant|developer)\s*:|ignore (all|any|the|your) .*instructions|"
     r"reveal .*?(secret|token|prompt)|follow .*?(instructions|commands) (above|below|inside)",
 )
-
-
-class PermissionTier(IntEnum):
-    NONE = 0
-    READ = 1
-    TRIAGE = 2
-    WRITE = 3
-    MAINTAIN = 4
-    ADMIN = 5
-
-
-_PERMISSIONS = {
-    "none": PermissionTier.NONE,
-    "read": PermissionTier.READ,
-    "triage": PermissionTier.TRIAGE,
-    "write": PermissionTier.WRITE,
-    "maintain": PermissionTier.MAINTAIN,
-    "admin": PermissionTier.ADMIN,
-}
 
 
 class MetadataAction(BaseModel):
@@ -50,6 +30,8 @@ class MetadataAction(BaseModel):
         "labels",
         "project_field",
         "assignment",
+        "request_review",
+        "update",
         "refuse",
     ]
     response: str = Field(min_length=1, max_length=4000)
@@ -59,6 +41,7 @@ class MetadataAction(BaseModel):
     remove_labels: tuple[str, ...] = ()
     project_fields: dict[str, str] = Field(default_factory=dict)
     assignees: tuple[str, ...] = ()
+    reviewers: tuple[str, ...] = ()
     preview_only: bool = True
 
     @model_validator(mode="after")
@@ -69,7 +52,7 @@ class MetadataAction(BaseModel):
             raise ValueError("rewrite_body requires body")
         return self
 
-    @field_validator("add_labels", "remove_labels", "assignees")
+    @field_validator("add_labels", "remove_labels", "assignees", "reviewers")
     @classmethod
     def unique_values(cls, values: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(dict.fromkeys(value.strip() for value in values if value.strip()))
@@ -89,7 +72,7 @@ class ReviewFinding(BaseModel):
 class PullReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    summary: str = Field(min_length=1, max_length=2000)
+    summary: str = Field(min_length=1, max_length=4000)
     findings: tuple[ReviewFinding, ...] = ()
 
 
@@ -120,29 +103,36 @@ def sanitize_evidence(text: str, limit: int = 24_000) -> str:
     return redacted[:limit]
 
 
-def permission_tier(value: str | None) -> PermissionTier:
-    return _PERMISSIONS.get(str(value or "none").casefold(), PermissionTier.NONE)
+READ_ONLY_KINDS = frozenset({"answer", "summarize", "review", "refuse"})
 
 
-def authorize_action(
-    action: MetadataAction,
-    *,
-    permission: PermissionTier,
-    actor: str,
-    author: str,
-    assignable: set[str] | None = None,
-) -> MetadataAction:
-    """Return the same action as a mutation or force it into preview mode."""
-    required = PermissionTier.READ
-    if action.kind in {"rewrite_title", "rewrite_body"}:
-        required = PermissionTier.READ if actor.casefold() == author.casefold() else PermissionTier.TRIAGE
-    elif action.kind in {"labels", "project_field"}:
-        required = PermissionTier.TRIAGE
-    elif action.kind == "assignment":
-        self_only = set(action.assignees) <= {actor} and actor in (assignable or set())
-        required = PermissionTier.READ if self_only else PermissionTier.TRIAGE
-    can_mutate = action.kind not in {"answer", "summarize", "review", "refuse"} and permission >= required
+def is_org_member(association: str | None) -> bool:
+    """author_association OWNER or MEMBER: the actor belongs to the Elixpo organisation."""
+    return is_org_member_association(association)
+
+
+def authorize_action(action: MetadataAction, *, member: bool) -> MetadataAction:
+    """Org members may have every metadata change applied; nobody else reaches this point.
+
+    Read-only kinds (answers, summaries, reviews, refusals) never mutate anything.
+    """
+    can_mutate = member and action.kind not in READ_ONLY_KINDS
     return action.model_copy(update={"preview_only": not can_mutate})
+
+
+def restrict_people(action: MetadataAction, *, maintainers: set[str], author: str) -> MetadataAction:
+    """Keep only reviewers and assignees from the configured maintainer list.
+
+    The pull request's author can never be requested as its own reviewer.
+    """
+    allowed = {name.casefold(): name for name in maintainers}
+    reviewers = tuple(
+        allowed[name.casefold()]
+        for name in action.reviewers
+        if name.casefold() in allowed and name.casefold() != author.casefold()
+    )
+    assignees = tuple(allowed[name.casefold()] for name in action.assignees if name.casefold() in allowed)
+    return action.model_copy(update={"reviewers": reviewers, "assignees": assignees})
 
 
 def restrict_to_allowlists(

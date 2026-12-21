@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import AsyncIterator, Callable
 from enum import Enum
 from pathlib import Path
@@ -24,6 +25,7 @@ from typing import Any
 import structlog
 import yaml
 
+from rtk.breaker import CircuitBreaker
 from rtk.budget import Budget, BudgetExceeded
 from rtk.client import LLMClient
 from rtk.count import count_messages
@@ -69,6 +71,7 @@ class Router:
         ledger: TokenLedger | None = None,
         default_effort: Effort = Effort.MEDIUM,
         cache: Any | None = None,
+        breaker: CircuitBreaker | None = None,
     ):
         self.task_id = task_id
         self._models = models
@@ -83,6 +86,8 @@ class Router:
         self._default_effort = default_effort
         self._clients: dict[str, LLMClient] = {}
         self.cache = cache  # rtk.shared_cache.SharedCache, or None for uncached calls
+        self.breaker = breaker
+        self._run_id = os.environ.get("GITHUB_RUN_ID", "")
 
     # --- construction from global config ---
 
@@ -92,6 +97,12 @@ class Router:
 
         models = load_models_config(settings.config_dir / "models.yaml")
         ledger = TokenLedger(settings.state_dir / "token_log.jsonl")
+        if "breaker" not in kw:
+            try:
+                doctor = yaml.safe_load((settings.config_dir / "doctor.yaml").read_text()) or {}
+                kw["breaker"] = CircuitBreaker.from_config(doctor.get("circuit_breaker"))
+            except Exception as exc:  # a missing or broken doctor config leaves the budget as the only cap
+                log.warning("rtk.breaker_disabled", error=str(exc)[:300])
         if "cache" not in kw:
             try:
                 from rtk.shared_cache import SharedCache
@@ -152,16 +163,18 @@ class Router:
         temperature = EFFORT_TEMPERATURE[eff]
 
         namespace = f"model.{role}"
+        parts = (
+            role,
+            model,
+            _digest([m.model_dump(exclude_none=True) for m in messages]),
+            _digest([t.model_dump(exclude_none=True) for t in tools or []]),
+            _digest({"effort": eff.value, "max_tokens": max_tokens, "tool_choice": tool_choice}),
+        )
+        # Stable request digest: lets the Doctor spot repeated requests without storing prompts.
+        fingerprint = _digest(parts)[:16]
         key = None
         if self.cache is not None and validate is not None:
-            key = self.cache.key(
-                namespace,
-                role,
-                model,
-                _digest([m.model_dump(exclude_none=True) for m in messages]),
-                _digest([t.model_dump(exclude_none=True) for t in tools or []]),
-                _digest({"effort": eff.value, "max_tokens": max_tokens, "tool_choice": tool_choice}),
-            )
+            key = self.cache.key(namespace, *parts)
             hit = await self.cache.get(namespace, key)
             if hit is not None:
                 try:
@@ -174,11 +187,17 @@ class Router:
                     if self.ledger is not None:
                         self.ledger.record(
                             task_id=self.task_id, role=role, model=model, usage=Usage(),
-                            extra={"cache": "hit", "saved_tokens": cached.usage.total_tokens},
+                            extra={
+                                "cache": "hit",
+                                "saved_tokens": cached.usage.total_tokens,
+                                **self._trace(fingerprint),
+                            },
                         )
                     log.debug("rtk.cache_hit", role=role, model=model, saved=cached.usage.total_tokens)
                     return cached
 
+        if self.breaker is not None:
+            self.breaker.check(fingerprint)
         # pre-call budget gate (estimate)
         est = count_messages(messages)
         self.budget.check(est)
@@ -191,15 +210,21 @@ class Router:
         # charge real usage (fall back to estimate if the provider omits usage)
         used = resp.usage.total_tokens or est
         self.budget.charge(used)
-        if self.ledger is not None:
-            self.ledger.record(task_id=self.task_id, role=role, model=model, usage=resp.usage)
-        if key is not None:
+        if self.breaker is not None:
+            self.breaker.record(fingerprint, used)
+        valid = True
+        if validate is not None:
             try:
                 validate(resp)
             except Exception:
-                pass  # never cache a response the caller will reject; the caller raises its own error
-            else:
-                self.cache.put(namespace, key, resp.model_dump_json())
+                valid = False  # never cache a response the caller will reject; the caller raises its own error
+        if self.ledger is not None:
+            trace = self._trace(fingerprint)
+            if not valid:
+                trace["invalid_output"] = True
+            self.ledger.record(task_id=self.task_id, role=role, model=model, usage=resp.usage, extra=trace)
+        if key is not None and valid:
+            self.cache.put(namespace, key, resp.model_dump_json())
 
         log.debug(
             "rtk.call", role=role, model=model, effort=eff.value,
@@ -292,6 +317,12 @@ class Router:
                 f"breaching ceiling {self.budget.ceiling}"
             )
         return self.budget.spent
+
+    def _trace(self, fingerprint: str) -> dict[str, Any]:
+        trace: dict[str, Any] = {"fingerprint": fingerprint}
+        if self._run_id:
+            trace["run_id"] = self._run_id
+        return trace
 
     async def aclose(self) -> None:
         try:

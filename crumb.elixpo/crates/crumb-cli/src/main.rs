@@ -186,6 +186,20 @@ fn main() -> Result<()> {
 /// requested program.
 fn sandbox_exec(arguments: Vec<std::ffi::OsString>) -> Result<()> {
     let exec = crumb_tools::parse_sandbox_exec(arguments).map_err(anyhow::Error::msg)?;
+    #[cfg(target_os = "macos")]
+    if crumb_tools::sandbox_available() {
+        use std::os::unix::process::CommandExt;
+        let profile = crumb_tools::seatbelt_profile(&exec.writable, &exec.hidden);
+        let mut command = std::process::Command::new(crumb_tools::SEATBELT_EXEC);
+        command
+            .arg("-p")
+            .arg(profile)
+            .arg(&exec.program)
+            .args(&exec.arguments);
+        let error = command.exec();
+        return Err(error).context("failed to start the sandboxed command");
+    }
+    #[cfg(not(target_os = "macos"))]
     crumb_tools::restrict_current_thread(&exec.writable, &exec.hidden)
         .map_err(|error| anyhow::anyhow!("could not apply the agent command sandbox: {error}"))?;
     let mut command = std::process::Command::new(&exec.program);
@@ -1411,11 +1425,11 @@ fn shell_tool_config(config: &AgentConfig, max_output_bytes: usize) -> AgentShel
     }
 }
 
-/// Crumb's own executable, used to start sandboxed agent commands. Only Linux
-/// has an OS sandbox today; full access and `permissions.sandbox = false` run
-/// commands unconfined.
+/// Crumb's own executable, used to start sandboxed agent commands. Linux uses
+/// Landlock and macOS uses Seatbelt (`sandbox-exec`); full access and
+/// `permissions.sandbox = false` run commands unconfined.
 fn sandbox_launcher(config: &AgentConfig) -> Option<PathBuf> {
-    let wanted = cfg!(target_os = "linux")
+    let wanted = cfg!(any(target_os = "linux", target_os = "macos"))
         && config.permissions.sandbox
         && config.permissions.mode != ApprovalMode::FullAccess;
     wanted.then(std::env::current_exe).and_then(Result::ok)
@@ -9176,14 +9190,18 @@ fn show_permissions(cwd: &Path, writer: &mut dyn Write) -> Result<()> {
 
 /// Whether agent commands run confined, for `/permissions`.
 fn sandbox_status(config: &AgentConfig) -> &'static str {
-    if cfg!(not(target_os = "linux")) {
+    if cfg!(not(any(target_os = "linux", target_os = "macos"))) {
         "not available on this platform; agent commands run unconfined"
     } else if config.permissions.mode == ApprovalMode::FullAccess {
         "off in full access; agent commands can read and write what you can"
     } else if !config.permissions.sandbox {
         "off (permissions.sandbox = false); agent commands run unconfined"
     } else if !crumb_tools::sandbox_available() {
-        "not enforced: this kernel has no Landlock; agent commands run unconfined"
+        if cfg!(target_os = "macos") {
+            "not enforced: sandbox-exec is unavailable; agent commands run unconfined"
+        } else {
+            "not enforced: this kernel has no Landlock; agent commands run unconfined"
+        }
     } else {
         "on · writes stay in the workspace, temp and toolchain caches; credential folders (~/.ssh, ~/.gnupg, ~/.config/gh, …) cannot be read"
     }
@@ -18925,15 +18943,15 @@ mod tests {
     #[test]
     fn permissions_say_whether_the_sandbox_is_enforced() {
         let mut config = AgentConfig::default();
-        let expected = |linux: &str| {
-            if cfg!(target_os = "linux") {
-                linux.to_owned()
+        let expected = |supported: &str| {
+            if cfg!(any(target_os = "linux", target_os = "macos")) {
+                supported.to_owned()
             } else {
                 "not available".to_owned()
             }
         };
         let status = sandbox_status(&config);
-        if cfg!(target_os = "linux") {
+        if cfg!(any(target_os = "linux", target_os = "macos")) {
             assert_eq!(
                 status.starts_with("on · "),
                 crumb_tools::sandbox_available(),

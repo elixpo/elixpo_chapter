@@ -6,14 +6,13 @@ from pathlib import Path
 import pytest
 from agents.elixpoo_v2.core import (
     MetadataAction,
-    PermissionTier,
     authorize_action,
     coding_refusal,
     contains_exact_mention,
     is_coding_request,
     is_own_post,
-    permission_tier,
     public_body,
+    restrict_people,
     restrict_to_allowlists,
     review_marker,
     route_comment,
@@ -65,20 +64,21 @@ def test_mention_callers_skip_own_posts() -> None:
         assert "'<!-- elixpoo:'" in text
 
 
-def test_permission_tiers_and_authorization() -> None:
-    assert permission_tier("triage") == PermissionTier.TRIAGE
+def test_only_members_get_mutations_and_read_only_kinds_never_mutate() -> None:
     labels = MetadataAction(kind="labels", response="Apply bug.", add_labels=("bug",))
-    assert authorize_action(labels, permission=PermissionTier.READ, actor="a", author="b").preview_only
-    assert not authorize_action(labels, permission=PermissionTier.TRIAGE, actor="a", author="b").preview_only
-    title = MetadataAction(kind="rewrite_title", response="Clearer title.", title="Clear title")
-    assert not authorize_action(title, permission=PermissionTier.READ, actor="a", author="a").preview_only
-    assignment = MetadataAction(kind="assignment", response="Assigning you.", assignees=("a",))
-    assert not authorize_action(
-        assignment, permission=PermissionTier.READ, actor="a", author="b", assignable={"a"}
-    ).preview_only
-    assert authorize_action(
-        assignment, permission=PermissionTier.READ, actor="a", author="b", assignable=set()
-    ).preview_only
+    assert not authorize_action(labels, member=True).preview_only
+    assert authorize_action(labels, member=False).preview_only
+    for kind in ("answer", "summarize", "review", "refuse"):
+        assert authorize_action(MetadataAction(kind=kind, response="ok"), member=True).preview_only
+
+
+def test_reviewers_and_assignees_come_from_maintainers_only() -> None:
+    action = MetadataAction(
+        kind="update", response="Done.", reviewers=("ez-vivek", "stranger", "Author"), assignees=("EZ-VIVEK", "x")
+    )
+    restricted = restrict_people(action, maintainers={"ez-vivek", "author"}, author="author")
+    assert restricted.reviewers == ("ez-vivek",)
+    assert restricted.assignees == ("ez-vivek",)
 
 
 def test_coding_requests_are_deterministically_refused() -> None:
@@ -86,7 +86,23 @@ def test_coding_requests_are_deterministically_refused() -> None:
     refusal = coding_refusal()
     assert refusal.kind == "refuse"
     assert refusal.preview_only
-    assert "does not implement product code" in refusal.response
+    assert "doesn't change code directly" in refusal.response
+    for request in (
+        "@elixpoo fix this bug",
+        "@elixpoo open a PR for this",
+        "@elixpoo refactor the auth module",
+        "@elixpoo push a commit with the fix",
+    ):
+        assert is_coding_request(request), request
+    for request in (
+        "@elixpoo fix the title of this issue",
+        "@elixpoo rewrite the description",
+        "@elixpoo make this PR title clearer",
+        "@elixpoo change the title and add the bug label",
+        "@elixpoo review this PR",
+        "@elixpoo request review from maintainers",
+    ):
+        assert not is_coding_request(request), request
 
 
 def test_untrusted_instructions_and_secrets_are_neutralized() -> None:

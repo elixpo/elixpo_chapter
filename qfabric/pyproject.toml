@@ -9,7 +9,7 @@ description = "Contract-driven recovery across Linux and RTOS execution domains"
 readme = "README.md"
 license = "Apache-2.0"
 authors = [
-  { name = "Ayushman Bhattacharya", email = "ayushman@myceli.ai" },
+  { name = "Ayushman Bhattacharya", email = "ayushman.elixpo@gmail.com" },
   { name = "Anwesha Chakraborty", email = "anwesha.elixpo@gmail.com" },
 ]
 requires-python = ">=3.11"

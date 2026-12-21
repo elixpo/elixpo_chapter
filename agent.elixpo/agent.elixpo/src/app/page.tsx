@@ -23,15 +23,15 @@ export const metadata = pageMetadata("GitHub Project Management Agent", SITE_DES
 
 const capabilities = [
   { icon: Tags, title: "Triage", copy: "Classifies issues and pull requests, applies only centrally allowed labels, and synchronizes one Project V2 item." },
-  { icon: MessageSquareText, title: "Exact mentions", copy: "Responds to explicit @elixpoo requests after actor permissions and the requested action pass deterministic checks." },
-  { icon: GitPullRequest, title: "Review", copy: "Reads API-grounded pull-request evidence and publishes deduplicated, comment-only technical reviews." },
+  { icon: MessageSquareText, title: "Exact mentions", copy: "Answers explicit @elixpoo requests from Elixpo organisation members: titles, descriptions, labels, assignees and review requests." },
+  { icon: GitPullRequest, title: "Review", copy: "Reviews a pull request in detail when an organisation member asks, from API evidence, as a comment-only review." },
   { icon: GitMerge, title: "Merge memory", copy: "Records one compact, revision-checked Gist entry after a pull request merges." },
 ] as const;
 
 const protocol = [
   ["01", "Event", "A repository emits an issue, pull request, review, merge, or exact mention event."],
   ["02", "Evidence", "The central runtime loads bounded GitHub API evidence and treats repository text as untrusted data."],
-  ["03", "Decision", "A model may propose a typed result; deterministic policy validates permission, scope, and idempotency."],
+  ["03", "Decision", "Organisation members are answered; others get a polite pointer to a maintainer. A model may propose a typed result; deterministic policy validates scope, people, and idempotency."],
   ["04", "Action", "Only an allowlisted project-management mutation or disclosed public comment may be published."],
 ] as const;
 
@@ -77,7 +77,7 @@ export default function Home() {
       </section>
 
       <section className="section shell" id="capabilities">
-        <div className="section-heading"><span>01 / CAPABILITIES</span><h2>Small surface.<br />Clear authority.</h2><p>Four distributed callers share one reviewed runtime and one policy contract.</p></div>
+        <div className="section-heading"><span>01 / CAPABILITIES</span><h2>Small surface.<br />Clear authority.</h2><p>Three distributed callers share one reviewed runtime and one policy contract.</p></div>
         <div className="capability-grid">
           {capabilities.map(({ icon: Icon, title, copy }, index) => (
             <article key={title}><span className="card-index">0{index + 1}</span><Icon size={25} /><h3>{title}</h3><p>{copy}</p></article>
@@ -99,9 +99,9 @@ export default function Home() {
         <div className="distribution-grid">
           <div className="section-heading"><span>03 / DISTRIBUTION</span><h2>Thin in every repo.<br />Central by design.</h2><p>Participating repositories contain only event callers. Implementation, policy, model routing, and upgrades stay in this control repository under the rolling <code>v2</code> reference.</p><Link className="text-link" href="/docs#deployment">Deployment contract <ArrowRight size={15} /></Link></div>
           <div className="distribution-map">
-            <div className="satellite"><PanelsTopLeft /><span><strong>Repository A</strong><small>four caller workflows</small></span></div>
-            <div className="satellite"><PanelsTopLeft /><span><strong>Repository B</strong><small>four caller workflows</small></span></div>
-            <div className="satellite"><PanelsTopLeft /><span><strong>Repository N</strong><small>four caller workflows</small></span></div>
+            <div className="satellite"><PanelsTopLeft /><span><strong>Repository A</strong><small>three caller workflows</small></span></div>
+            <div className="satellite"><PanelsTopLeft /><span><strong>Repository B</strong><small>three caller workflows</small></span></div>
+            <div className="satellite"><PanelsTopLeft /><span><strong>Repository N</strong><small>three caller workflows</small></span></div>
             <div className="map-spine"><i /><i /><i /></div>
             <div className="runtime-box"><Workflow /><span><small>PINNED RUNTIME</small><strong>elixpo/agent.elixpo@v2</strong></span></div>
           </div>
@@ -109,7 +109,7 @@ export default function Home() {
       </section>
 
       <section className="section shell boundary-section">
-        <div className="boundary-card boundary-yes"><Check /><span><small>SUPPORTED</small><h3>Project-management work</h3><p>Labels, Project fields, exact mention answers, comment-only reviews, Discussions, and merge memory.</p></span></div>
+        <div className="boundary-card boundary-yes"><Check /><span><small>SUPPORTED</small><h3>Project-management work</h3><p>Labels, Project fields, titles and descriptions, review requests, on-request comment-only reviews, Discussions, and merge memory.</p></span></div>
         <div className="boundary-card boundary-no"><X /><span><small>OUT OF SCOPE</small><h3>Product-code work</h3><p>No repository checkout, source edit, solution commit, implementation branch, or autonomous code-solving pull request.</p></span></div>
       </section>
 

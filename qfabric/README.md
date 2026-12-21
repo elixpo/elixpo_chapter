@@ -119,7 +119,7 @@ and firmware builds require the UNO Q toolchain described in
 
 QFabric is authored by:
 
-- **Ayushman Bhattacharya** — [ayushman@myceli.ai](mailto:ayushman@myceli.ai)
+- **Ayushman Bhattacharya** — [ayushman.elixpo@gmail.com](mailto:ayushman.elixpo@gmail.com)
 - **Anwesha Chakraborty** — [anwesha.elixpo@gmail.com](mailto:anwesha.elixpo@gmail.com)
 
 Use [CITATION.cff](CITATION.cff) when citing the software or research artifact.

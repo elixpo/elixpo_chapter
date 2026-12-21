@@ -51,7 +51,7 @@ const plans = [
     annual: 199,
     annualTotal: 2388,
     cta: 'Request Pro access',
-    href: 'mailto:ayushman@myceli.ai?subject=LixSketch%20Pro%20early%20access',
+    href: 'mailto:elixpoo@gmail.com?subject=LixSketch%20Pro%20early%20access',
     badge: 'Most popular',
     features: [
       'Everything in Free',

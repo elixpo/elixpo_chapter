@@ -1,6 +1,7 @@
 //! Operating-system confinement for agent shell commands.
 //!
-//! On Linux, agent commands run under a Landlock ruleset. Writes are limited
+//! On Linux, agent commands run under a Landlock ruleset. On macOS, agent
+//! commands run under a Seatbelt (`sandbox-exec`) profile. Writes are limited
 //! to the workspace, temporary directories, `/dev` and the usual toolchain
 //! caches, so an agent command cannot change the user's other files (for
 //! example `~/.bashrc`). Everything else stays readable and executable except
@@ -18,19 +19,23 @@
 //!
 //! The command is started through Crumb's own executable
 //! (`crumb __sandbox-exec --write <dir>… -- <program> <args>…`), which
-//! restricts itself and then replaces itself with the real program. This
-//! needs no `unsafe` code: the restriction is applied by the helper process
-//! to itself while it is still single-threaded.
+//! restricts itself (or on macOS, execs `/usr/bin/sandbox-exec`) and then
+//! replaces itself with the real program. This needs no `unsafe` code: on
+//! Linux the restriction is applied by the helper process to itself while it
+//! is still single-threaded.
 //!
-//! The sandbox is best effort: on kernels without Landlock, and on other
-//! platforms, commands run unconfined. The interactive shell is never
-//! sandboxed; only agent-run commands are.
+//! The sandbox is best effort: on kernels without Landlock, on macOS without
+//! `sandbox-exec`, and on other platforms, commands run unconfined. The
+//! interactive shell is never sandboxed; only agent-run commands are.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Hidden subcommand that applies the sandbox and runs the real program.
 pub const SANDBOX_EXEC_ARG: &str = "__sandbox-exec";
+
+/// macOS Seatbelt wrapper binary.
+pub const SEATBELT_EXEC: &str = "/usr/bin/sandbox-exec";
 
 /// Appended to failed command output when the sandbox was active, so the
 /// model asks for approval instead of retrying blocked writes.
@@ -290,21 +295,94 @@ pub fn restrict_current_thread(writable: &[PathBuf], hidden: &[PathBuf]) -> Resu
     Ok(status.ruleset != RulesetStatus::NotEnforced)
 }
 
+/// On non-Linux targets, thread-level Landlock confinement is not used.
+///
+/// # Errors
+///
+/// Never returns an error on non-Linux targets.
 #[cfg(not(target_os = "linux"))]
 pub fn restrict_current_thread(_writable: &[PathBuf], _hidden: &[PathBuf]) -> Result<bool, String> {
     Ok(false)
 }
 
-/// Whether this system can enforce the agent command sandbox. The check
-/// restricts a short-lived thread of its own, so nothing else is affected.
+fn escape_seatbelt_string(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            '\0' => {}
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+fn expand_seatbelt_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let mut expanded = Vec::new();
+    for path in paths {
+        if let Ok(canonical) = std::fs::canonicalize(path)
+            && canonical != *path
+        {
+            expanded.push(canonical);
+        }
+        expanded.push(path.clone());
+    }
+    expanded.sort();
+    expanded.dedup();
+    expanded
+}
+
+/// Builds a macOS Seatbelt (SBPL) profile that allows reads everywhere except
+/// `hidden`, and denies writes everywhere except `writable`.
+#[must_use]
+pub fn seatbelt_profile(writable: &[PathBuf], hidden: &[PathBuf]) -> String {
+    use std::fmt::Write as _;
+
+    let mut profile = String::from("(version 1)\n(allow default)\n(deny file-write*)\n");
+    let writable = expand_seatbelt_paths(writable);
+    if !writable.is_empty() {
+        profile.push_str("(allow file-write*\n");
+        for path in writable {
+            let escaped = escape_seatbelt_string(&path.to_string_lossy());
+            let _ = writeln!(profile, "    (subpath \"{escaped}\")");
+        }
+        profile.push_str(")\n");
+    }
+    let hidden = expand_seatbelt_paths(hidden);
+    if !hidden.is_empty() {
+        profile.push_str("(deny file-read*\n");
+        for path in hidden {
+            let escaped = escape_seatbelt_string(&path.to_string_lossy());
+            let _ = writeln!(profile, "    (subpath \"{escaped}\")");
+        }
+        profile.push_str(")\n");
+    }
+    profile
+}
+
+/// Whether this system can enforce the agent command sandbox. On Linux, probes
+/// Landlock on a short-lived thread; on macOS, probes `/usr/bin/sandbox-exec`.
 #[must_use]
 pub fn sandbox_available() -> bool {
-    std::thread::Builder::new()
-        .name("crumb-sandbox-probe".to_owned())
-        .spawn(|| restrict_current_thread(&[], &[]).unwrap_or(false))
-        .ok()
-        .and_then(|probe| probe.join().ok())
-        .unwrap_or(false)
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new(SEATBELT_EXEC)
+            .args(["-p", "(version 1)(allow default)", "/usr/bin/true"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::thread::Builder::new()
+            .name("crumb-sandbox-probe".to_owned())
+            .spawn(|| restrict_current_thread(&[], &[]).unwrap_or(false))
+            .ok()
+            .and_then(|probe| probe.join().ok())
+            .unwrap_or(false)
+    }
 }
 
 #[cfg(test)]
@@ -489,5 +567,91 @@ mod tests {
         assert!(bashrc && git, "other home files stay readable");
         assert!(home_listing, "home can still be listed");
         assert!(system, "the rest of the system stays readable");
+    }
+
+    #[test]
+    fn seatbelt_profile_escapes_paths_and_includes_writable_and_hidden() {
+        let writable = vec![PathBuf::from(r#"/tmp/work "quoted"\dir"#)];
+        let hidden = vec![PathBuf::from("/Users/me/.ssh")];
+        let profile = seatbelt_profile(&writable, &hidden);
+        assert!(profile.starts_with("(version 1)\n(allow default)\n(deny file-write*)\n"));
+        assert!(profile.contains(r#"(subpath "/tmp/work \"quoted\"\\dir")"#));
+        assert!(profile.contains("(deny file-read*"));
+        assert!(profile.contains(r#"(subpath "/Users/me/.ssh")"#));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn seatbelt_confines_writes_to_workspace_and_hides_credentials() {
+        if !sandbox_available() {
+            return;
+        }
+        let workspace = tempfile::tempdir().expect("workspace");
+        let outside = tempfile::tempdir().expect("outside");
+        let secret_dir = tempfile::tempdir().expect("secret");
+        let secret_file = secret_dir.path().join("id_ed25519");
+        std::fs::write(&secret_file, "secret-key").expect("write secret");
+
+        let writable = vec![workspace.path().to_path_buf(), PathBuf::from("/dev")];
+        let hidden = vec![secret_dir.path().to_path_buf()];
+        let profile = seatbelt_profile(&writable, &hidden);
+
+        let inside_file = workspace.path().join("ok.txt");
+        let outside_file = outside.path().join("blocked.txt");
+
+        let inside_status = std::process::Command::new(SEATBELT_EXEC)
+            .args(["-p", &profile, "/bin/sh", "-c"])
+            .arg(format!("echo ok > \"{}\"", inside_file.display()))
+            .status()
+            .expect("run inside write");
+        assert!(inside_status.success(), "workspace write should succeed");
+        assert_eq!(
+            std::fs::read_to_string(&inside_file).expect("read written file"),
+            "ok\n"
+        );
+
+        let outside_status = std::process::Command::new(SEATBELT_EXEC)
+            .args(["-p", &profile, "/bin/sh", "-c"])
+            .arg(format!("echo no > \"{}\"", outside_file.display()))
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("run outside write");
+        assert!(!outside_status.success(), "outside write should fail");
+        assert!(!outside_file.exists());
+
+        let secret_status = std::process::Command::new(SEATBELT_EXEC)
+            .args(["-p", &profile, "/bin/cat"])
+            .arg(&secret_file)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("run hidden read");
+        assert!(
+            !secret_status.success(),
+            "hidden credential read should fail"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn seatbelt_allows_git_and_cargo_in_workspace() {
+        if !sandbox_available() {
+            return;
+        }
+        let workspace = tempfile::tempdir().expect("workspace");
+        let writable = writable_paths(workspace.path());
+        let profile = seatbelt_profile(&writable, &[]);
+        let status = std::process::Command::new(SEATBELT_EXEC)
+            .args([
+                "-p",
+                &profile,
+                "/bin/sh",
+                "-c",
+                "git --version >/dev/null && cargo --version >/dev/null",
+            ])
+            .current_dir(workspace.path())
+            .status()
+            .expect("run toolchain check");
+        assert!(status.success(), "git and cargo should work under seatbelt");
     }
 }

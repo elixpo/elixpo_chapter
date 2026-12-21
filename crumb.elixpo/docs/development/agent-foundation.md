@@ -167,12 +167,14 @@ In every mode, agent shell commands, background jobs and the command
 rewriter drop environment variables that look like credentials (`*_TOKEN`,
 `*_API_KEY`, `*_SECRET`, `*PASSWORD`, cloud access keys); outside full access
 the environment is cleared anyway. `/permissions` reports whether the sandbox
-is enforced, probing Landlock on a short-lived thread.
+is enforced, probing Landlock on Linux or `/usr/bin/sandbox-exec` on macOS.
 
 The sandbox is skipped in full-access mode, with
-`"permissions": {"sandbox": false}`, on kernels without Landlock, and on other
-platforms (macOS Seatbelt is a follow-up). Network access is not restricted
-yet. The interactive shell is never sandboxed.
+`"permissions": {"sandbox": false}`, on Linux kernels without Landlock, on
+macOS without `sandbox-exec`, and on other platforms. On macOS,
+`crumb __sandbox-exec` generates a Seatbelt profile from `writable_paths()` and
+`hidden_paths()` and executes `/usr/bin/sandbox-exec -p <profile>`. Network
+access is not restricted yet. The interactive shell is never sandboxed.
 ## GitHub write actions
 
 `github_write` posts to GitHub as the signed-in user: `create_pr` (head, base,

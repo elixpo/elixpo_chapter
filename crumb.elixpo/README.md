@@ -239,11 +239,20 @@ Crumb's code is licensed under the [MIT License](LICENSE). Visual assets under
 The Elixpo and Lumi names and marks are covered by [`TRADEMARKS.md`](TRADEMARKS.md).
 ## Google Summer of Code 2027
 
-Elixpo is applying to be a mentoring organisation for Google Summer of Code 2027. Google has not announced the 2027 programme yet, and Elixpo has not been accepted. Crumb hosts one proposed project idea:
+Elixpo is applying to be a mentoring organisation for Google Summer of Code
+2027 (organisation applications run 18 January – 2 February 2027). Crumb hosts
+one project idea, final since 21 December 2026:
 
-| Idea | Size | Difficulty | Mentors (primary / backup) |
-| --- | --- | --- | --- |
-| [Crumb connector contract and offline conformance kit](https://gsoc.elixpo.com/ideas/crumb-connector-contract/) | 175 h | Hard | [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) / [Vivek Yadav](https://github.com/ez-vivek) |
+| Idea | Size | Difficulty | Mentors (primary / backup) | Idea issue |
+| --- | --- | --- | --- | --- |
+| [Crumb Sandbox: one policy for everything an agent runs](https://gsoc.elixpo.com/ideas/crumb-sandbox/) | 175 h (350 h extended) | Hard | [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) / [Vivek Yadav](https://github.com/ez-vivek) | [#326](https://github.com/elixpo/crumb.elixpo/issues/326) |
+
+Each idea is split into milestone issues labelled
+[`gsoc-2027-locked`](https://github.com/elixpo/crumb.elixpo/issues?q=label%3Agsoc-2027-locked).
+They are reserved for the contributor selected for that idea, so please don't
+open implementation pull requests for them before the programme. Design
+questions and proposal drafts are welcome on the idea issue. To get to know the
+codebase now, take an [open, unassigned `warm-up` issue](https://github.com/elixpo/crumb.elixpo/issues?q=is%3Aissue+is%3Aopen+label%3Awarm-up+no%3Aassignee).
 
 **How to start**
 
@@ -254,7 +263,9 @@ Elixpo is applying to be a mentoring organisation for Google Summer of Code 2027
 
 **Configuration and access:** no keys are needed to apply; see [Configuration and access](#configuration-and-access) above.
 
-Questions go to **gsoc@elixpo.com**. GitHub Discussions for GSoC open once Google announces the 2027 dates.
+Questions about an idea go to its Discussions thread ([Crumb Sandbox](https://github.com/orgs/elixpo/discussions/94));
+programme questions to **gsoc@elixpo.com**. For quick help, join the
+[Elixpo Discord](https://discord.gg/j22vEqEy4b).
 
 _Google Summer of Code is a programme of Google LLC; Elixpo is applying as a mentoring organisation and is not affiliated with or endorsed by Google._
 

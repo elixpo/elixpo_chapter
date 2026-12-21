@@ -28,7 +28,7 @@ class FakeApi:
         self.comments.append({"body": body})
 
     async def get_pull_reviews(self, owner, repo, number):
-        return []
+        return [{"body": body} for body in self.reviews]
 
     async def get_pull_files(self, owner, repo, number):
         return [{"filename": "app.py", "status": "modified", "changes": 3}]
@@ -109,7 +109,7 @@ def _pull_event(user=HUMAN) -> dict:
     return {"repository": {"full_name": "elixpo/demo"}, "pull_request": pull}
 
 
-def _review(monkeypatch, api, event, findings=()) -> dict:
+def _review(monkeypatch, api, event, findings=(), key="k1") -> dict:
     async def review_pull(router, evidence):
         return PullReview(summary="Reviewed.", findings=tuple(findings))
 
@@ -119,16 +119,16 @@ def _review(monkeypatch, api, event, findings=()) -> dict:
     monkeypatch.setattr(cli, "review_pull", review_pull)
     monkeypatch.setattr(cli, "safety_check", nothing)
     monkeypatch.setattr(cli, "_repo_guidance", nothing)
-    return asyncio.run(cli.review_one(api, None, event))
+    return asyncio.run(cli.review_one(api, None, event, key=key))
 
 
-def test_review_posts_nothing_without_findings(monkeypatch) -> None:
+def test_requested_review_is_posted_even_without_findings(monkeypatch) -> None:
     api = FakeApi()
     assert _review(monkeypatch, api, _pull_event())["findings"] == 0
-    assert api.reviews == []
+    assert len(api.reviews) == 1 and "No blocking problems" in api.reviews[0]
 
 
-def test_review_posts_when_there_is_a_finding(monkeypatch) -> None:
+def test_requested_review_lists_findings(monkeypatch) -> None:
     finding = ReviewFinding(
         severity="blocking", path="app.py", line=3, title="Unchecked input",
         evidence="The value is used before validation.", recommendation="Validate it first.",
@@ -138,10 +138,17 @@ def test_review_posts_when_there_is_a_finding(monkeypatch) -> None:
     assert len(api.reviews) == 1 and "Unchecked input" in api.reviews[0]
 
 
-def test_review_skips_bot_authored_pull_requests(monkeypatch) -> None:
+def test_one_request_gives_one_review(monkeypatch) -> None:
     api = FakeApi()
-    result = _review(monkeypatch, api, _pull_event({"login": "elixpoo", "type": "User"}))
-    assert result["status"] == "skipped" and api.reviews == []
+    _review(monkeypatch, api, _pull_event())
+    assert _review(monkeypatch, api, _pull_event())["status"] == "duplicate"
+    _review(monkeypatch, api, _pull_event(), key="k2")
+    assert len(api.reviews) == 2
+
+
+def test_automatic_review_mode_does_nothing(capsys) -> None:
+    assert asyncio.run(cli._run("review")) == 0
+    assert "reviews run on request" in capsys.readouterr().out
 
 
 def test_bot_author_detection() -> None:
@@ -162,15 +169,6 @@ def test_model_audit_flags_paid_only_and_missing_models() -> None:
         "triage: nova-fast (amazon/nova-micro-v1) is paid-only",
         "x: gone is not in the Pollinations catalog",
     ]
-
-
-def test_review_skips_draft_pull_requests(monkeypatch) -> None:
-    event = _pull_event()
-    event["pull_request"]["draft"] = True
-    api = FakeApi()
-    result = _review(monkeypatch, api, event)
-    assert result["reason"] == "draft pull request"
-    assert api.reviews == []
 
 
 def test_merge_summary_is_deterministic() -> None:

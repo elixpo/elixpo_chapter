@@ -19,6 +19,7 @@ import { IconShape } from '../shapes/IconShape.js';
 import { applyContainerLabel, serializeContainerLabel } from './ShapeLabelState.js';
 import { applySerializedAppearance, serializeAppearance } from './ShapeAppearance.js';
 import { readArrowheads, readLineArrowheads, serializeLineArrowheads } from './ArrowHeads.js';
+import { setArrowBinding } from './SceneSerializer.js';
 
 // Clipboard storage
 let clipboard = null; // { shapes: [...clonedData], centerX, centerY }
@@ -55,16 +56,53 @@ function cloneOptions(options) {
     return options ? JSON.parse(JSON.stringify(options)) : {};
 }
 
+function createCopyContext(roots = []) {
+    const idByShape = new WeakMap();
+    let nextId = 1;
+    const registerTree = (shape, visited = new Set()) => {
+        if (!shape || visited.has(shape)) return;
+        visited.add(shape);
+        if (!idByShape.has(shape)) {
+            idByShape.set(shape, `copy-${nextId++}`);
+        }
+        if (shape.shapeName === 'frame' && Array.isArray(shape.containedShapes)) {
+            for (const child of shape.containedShapes) {
+                registerTree(child, visited);
+            }
+        }
+    };
+    for (const root of roots) {
+        registerTree(root);
+    }
+    return { idByShape };
+}
+
+function serializeCopyBinding(attachment, legacyRef, context) {
+    const target = attachment?.shape || legacyRef;
+    if (!target || !context?.idByShape) return null;
+    const copyId = context.idByShape.get(target);
+    if (!copyId) return null;
+    return {
+        copyId,
+        side: attachment?.side ?? null,
+        offset: attachment?.offset ? { ...attachment.offset } : null,
+    };
+}
+
 // ============================================================
 // SERIALIZE: Extract copyable data from a shape
 // ============================================================
-export function serializeShape(shape, visited = new Set()) {
-    const data = serializeShapeGeometry(shape, visited);
+export function serializeShape(shape, visited = new Set(), context = null) {
+    const copyContext = context || createCopyContext([shape]);
+    const data = serializeShapeGeometry(shape, visited, copyContext);
+    if (!data) return null;
+    const copyId = copyContext.idByShape.get(shape);
+    if (copyId) data.copyId = copyId;
     // Opacity / edges ride along with every shape (defaults omitted).
-    return data ? { ...data, ...serializeAppearance(shape) } : data;
+    return { ...data, ...serializeAppearance(shape) };
 }
 
-function serializeShapeGeometry(shape, visited) {
+function serializeShapeGeometry(shape, visited, context) {
     if (!shape || visited.has(shape)) return null;
     visited.add(shape);
     switch (shape.shapeName) {
@@ -103,8 +141,8 @@ function serializeShapeGeometry(shape, visited) {
                 ...serializeLineArrowheads(shape),
             };
 
-        case 'arrow':
-            return {
+        case 'arrow': {
+            const data = {
                 type: 'arrow',
                 startPoint: { x: shape.startPoint.x, y: shape.startPoint.y },
                 endPoint: { x: shape.endPoint.x, y: shape.endPoint.y },
@@ -117,6 +155,12 @@ function serializeShapeGeometry(shape, visited) {
                 arrowCurved: shape.arrowCurved,
                 arrowCurveAmount: shape.arrowCurveAmount
             };
+            const startBinding = serializeCopyBinding(shape.attachedToStart, shape.startAttachment, context);
+            const endBinding = serializeCopyBinding(shape.attachedToEnd, shape.endAttachment, context);
+            if (startBinding) data.startBinding = startBinding;
+            if (endBinding) data.endBinding = endBinding;
+            return data;
+        }
 
         case 'freehandStroke':
             return {
@@ -144,7 +188,7 @@ function serializeShapeGeometry(shape, visited) {
                 gridColor: shape.gridColor,
                 options: cloneOptions(shape.options),
                 children: (shape.containedShapes || [])
-                    .map(child => serializeShape(child, visited))
+                    .map(child => serializeShape(child, visited, context))
                     .filter(Boolean),
             };
 
@@ -537,7 +581,8 @@ function collectSelectionData() {
     // child only through the frame. This preserves ownership without creating
     // a second loose duplicate beside the pasted frame.
     const copyRoots = getCopyRoots(getSelectedShapesForCopy());
-    const shapesToCopy = copyRoots.map(shape => serializeShape(shape)).filter(Boolean);
+    const context = createCopyContext(copyRoots);
+    const shapesToCopy = copyRoots.map(shape => serializeShape(shape, new Set(), context)).filter(Boolean);
 
     if (shapesToCopy.length === 0) return null;
 
@@ -616,11 +661,21 @@ function placeShapeData(shapeDataList, groupOffsetX, groupOffsetY, undoLabel) {
     }
 
     const pastedShapes = [];
+    const createdByCopyId = new Map();
+    const pendingBindings = [];
     const undoBatch = beginUndoBatch();
 
     const pasteShapeTree = (data, parentFrame = null) => {
         const newShape = createShapeFromData(data, groupOffsetX, groupOffsetY);
         if (!newShape) return null;
+        if (data.copyId) createdByCopyId.set(data.copyId, newShape);
+        if (data.type === 'arrow' && (data.startBinding || data.endBinding)) {
+            pendingBindings.push({
+                arrow: newShape,
+                startBinding: data.startBinding || null,
+                endBinding: data.endBinding || null,
+            });
+        }
         if (typeof shapes !== 'undefined' && Array.isArray(shapes)) shapes.push(newShape);
         if (parentFrame?.addShapeToFrame) parentFrame.addShapeToFrame(newShape);
 
@@ -637,6 +692,14 @@ function placeShapeData(shapeDataList, groupOffsetX, groupOffsetY, undoLabel) {
         const newShape = pasteShapeTree(data);
         if (newShape) pastedShapes.push(newShape);
     });
+
+    for (const { arrow, startBinding, endBinding } of pendingBindings) {
+        const startTarget = startBinding?.copyId ? createdByCopyId.get(startBinding.copyId) : null;
+        const endTarget = endBinding?.copyId ? createdByCopyId.get(endBinding.copyId) : null;
+        if (startTarget) setArrowBinding(arrow, true, startTarget, startBinding);
+        if (endTarget) setArrowBinding(arrow, false, endTarget, endBinding);
+    }
+
     endUndoBatch(undoBatch, undoLabel);
 
     // Select the pasted shapes
@@ -810,4 +873,4 @@ function initCopyPaste() {
     window.duplicateSelected = duplicateSelected;
 }
 
-export { initCopyPaste, copySelected, pasteClipboard, duplicateSelected };
+export { initCopyPaste, copySelected, pasteClipboard, duplicateSelected, collectSelectionData, placeShapeData };

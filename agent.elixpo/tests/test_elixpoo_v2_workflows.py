@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CALLERS = (
     "elixpoo-triage.yml",
     "elixpoo-mentions.yml",
-    "elixpoo-review.yml",
     "elixpoo-merge-memory.yml",
 )
 REUSABLES = (
@@ -90,7 +89,7 @@ def test_callers_pass_exactly_the_secrets_their_reusable_declares() -> None:
                 assert required <= passed, (folder.name, name, required - passed)
 
 
-CACHED = ("elixpoo-triage-reusable.yml", "elixpoo-mention-reusable.yml", "elixpoo-review-reusable.yml")
+CACHED = ("elixpoo-triage-reusable.yml", "elixpoo-mention-reusable.yml")
 
 
 def test_shared_cache_is_optional_and_never_reaches_private_repositories() -> None:
@@ -103,3 +102,11 @@ def test_shared_cache_is_optional_and_never_reaches_private_repositories() -> No
             "&& vars.ELIXPOO_CACHE_GIST_ID || '' }}"
         ) in text, name
         assert "ELIXPOO_GIST_AGENTIC_TOKEN: ${{ secrets.gist_token }}" in text, name
+
+
+def test_review_reusable_is_retired_and_never_runs() -> None:
+    text = (ROOT / ".github/workflows/elixpoo-review-reusable.yml").read_text()
+    assert "if: ${{ false }}" in text
+    assert "python -m agents" not in text
+    assert not (ROOT / "distribution/workflows/elixpoo-review.yml").exists()
+    assert not (ROOT / ".github/workflows/elixpoo-review.yml").exists()

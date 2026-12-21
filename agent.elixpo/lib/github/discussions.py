@@ -94,7 +94,7 @@ class GitHubDiscussions:
               repository(owner: $owner, name: $repo) {
                 discussions(first: $limit, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
                   nodes {
-                    id number title body url createdAt author { login }
+                    id number title body url createdAt authorAssociation author { login }
                   }
                   pageInfo { hasNextPage endCursor }
                 }
@@ -126,8 +126,8 @@ class GitHubDiscussions:
                 discussion(number: $number) {
                   comments(first: $limit, after: $cursor) {
                     nodes {
-                      id body createdAt author { login }
-                      replies(first: 50) { nodes { id body createdAt author { login } } }
+                      id body createdAt authorAssociation author { login }
+                      replies(first: 50) { nodes { id body createdAt authorAssociation author { login } } }
                     }
                     pageInfo { hasNextPage endCursor }
                   }
@@ -254,8 +254,8 @@ class GitHubDiscussions:
                 discussion(number: $number) {
                   comments(last: $limit) {
                     nodes {
-                      id body createdAt author { login }
-                      replies(last: 20) { nodes { id body createdAt author { login } } }
+                      id body createdAt authorAssociation author { login }
+                      replies(last: 20) { nodes { id body createdAt authorAssociation author { login } } }
                     }
                   }
                 }

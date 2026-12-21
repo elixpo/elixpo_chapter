@@ -657,12 +657,19 @@ Registry, PyPI, CircuitPython).
 ### Google Summer of Code 2027
 
 Elixpo is applying to be a mentoring organisation for Google Summer of Code
-2027. Google has not announced the 2027 programme yet, and Elixpo has not been
-accepted. Falera hosts one proposed project idea:
+2027 (organisation applications run 18 January – 2 February 2027). Falera hosts
+one project idea, final since 21 December 2026:
 
-| Idea | Size | Difficulty | Mentors (primary / backup) |
-| --- | --- | --- | --- |
-| [Falera badge simulator and CLI test bench](https://gsoc.elixpo.com/ideas/oreo-badge-simulator/) | 175 h | Intermediate | [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) / [Vivek Yadav](https://github.com/ez-vivek) |
+| Idea | Size | Difficulty | Mentors (primary / backup) | Idea issue |
+| --- | --- | --- | --- | --- |
+| [Falera Simulator: FaleraOS and its CLI without a badge](https://gsoc.elixpo.com/ideas/oreo-badge-simulator/) | 175 h (350 h extended) | Intermediate | [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) / [Vivek Yadav](https://github.com/ez-vivek) | [#64](https://github.com/elixpo/falera/issues/64) |
+
+Each idea is split into milestone issues labelled
+[`gsoc-2027-locked`](https://github.com/elixpo/falera/issues?q=label%3Agsoc-2027-locked).
+They are reserved for the contributor selected for that idea, so please don't
+open implementation pull requests for them before the programme. Design
+questions and proposal drafts are welcome on the idea issue. To get to know the
+codebase now, take an [open, unassigned `warm-up` issue](https://github.com/elixpo/falera/issues?q=is%3Aissue+is%3Aopen+label%3Awarm-up+no%3Aassignee).
 
 **How to start** (no badge hardware needed)
 
@@ -685,8 +692,9 @@ decrypting configuration. Once accepted, contributors receive SOPS access
 scoped to their project (for example for integration tests or staging), which
 is revoked when the programme ends.
 
-Questions go to **gsoc@elixpo.com**. GitHub Discussions for GSoC open once
-Google announces the 2027 dates.
+Questions about an idea go to its Discussions thread ([Falera Simulator](https://github.com/orgs/elixpo/discussions/96));
+programme questions to **gsoc@elixpo.com**. For quick help, join the
+[Elixpo Discord](https://discord.gg/j22vEqEy4b).
 
 _Google Summer of Code is a programme of Google LLC; Elixpo is applying as a
 mentoring organisation and is not affiliated with or endorsed by Google._

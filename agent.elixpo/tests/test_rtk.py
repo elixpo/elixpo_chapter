@@ -184,3 +184,133 @@ def test_cache_backends():
 
     assert cache_key("emb", "abc") == cache_key("emb", "abc")
     assert cache_key("emb", "abc") != cache_key("emb", "xyz")
+
+
+def test_compress_code_python_rules_and_token_savings():
+    from rtk.compress import compress_code
+    from rtk.count import count_text
+
+    original = (
+        "# Module header comment\n"
+        "def build_link(tag: str) -> str:\n"
+        '    """Build an anchor link for the tag."""\n'
+        "    # Keep '#' inside string literals\n"
+        '    url = "https://example.com/#section"  # trailing comment\n'
+        "\n\n\n"
+        '    return f"{url}-{tag}"\n'
+    )
+    compressed = compress_code(original, "python")
+
+    assert "# Module header comment" not in compressed
+    assert "# Keep '#'" not in compressed
+    assert "# trailing comment" not in compressed
+    assert '"""Build an anchor link for the tag."""' in compressed
+    assert '    url = "https://example.com/#section"' in compressed
+    assert '    return f"{url}-{tag}"' in compressed
+    assert "\n\n\n" not in compressed
+    assert "\n\n" in compressed
+    assert count_text(compressed) < count_text(original)
+
+
+def test_compress_code_ts_js_and_unknown_language():
+    from rtk.compress import compress_code
+    from rtk.count import count_text
+
+    ts_original = (
+        "// File header\n"
+        "/* Multi-line\n"
+        "   block comment */\n"
+        "export function fetchPath(id: string): string {\n"
+        "  // Keep // inside strings\n"
+        '  const base = "https://example.com//v1"; // inline note\n'
+        "\n\n\n"
+        "  return `${base}/${id}`;\n"
+        "}\n"
+    )
+    ts_compressed = compress_code(ts_original, "typescript")
+
+    assert "// File header" not in ts_compressed
+    assert "Multi-line" not in ts_compressed
+    assert "// Keep // inside strings" not in ts_compressed
+    assert "// inline note" not in ts_compressed
+    assert '  const base = "https://example.com//v1";' in ts_compressed
+    assert "  return `${base}/${id}`;" in ts_compressed
+    assert "\n\n\n" not in ts_compressed
+    assert count_text(ts_compressed) < count_text(ts_original)
+
+    unknown = "# Keep this comment\n\n\nfn main() {}\n"
+    assert compress_code(unknown, "rust") == unknown
+
+
+def test_dedup_block_first_repeat_changed_and_isolated():
+    from rtk.dedup import ContextDeduper
+
+    deduper = ContextDeduper()
+    other = ContextDeduper()
+    original = "def add(a, b):\n    return a + b\n"
+
+    assert deduper.dedup_block("path/to/file.py", original, turn=2) == original
+    assert (
+        deduper.dedup_block("path/to/file.py", original, turn=3)
+        == "[unchanged: path/to/file.py, sent in turn 2]"
+    )
+
+    # One-character change must resend in full and update turn reference
+    modified = "def add(a, b):\n    return a + c\n"
+    assert deduper.dedup_block("path/to/file.py", modified, turn=4) == modified
+    assert (
+        deduper.dedup_block("path/to/file.py", modified, turn=5)
+        == "[unchanged: path/to/file.py, sent in turn 4]"
+    )
+
+    # State lives per instance (no globals)
+    assert other.dedup_block("path/to/file.py", original, turn=1) == original
+
+
+def test_dedup_messages_never_replaces_system_or_latest_user():
+    from rtk.dedup import ContextDeduper
+    from rtk.models import Message
+
+    deduper = ContextDeduper()
+
+    turn1 = deduper.dedup_messages(
+        [
+            Message(role="system", content="You are a concise assistant."),
+            Message(role="user", content="Context block A"),
+        ],
+        turn=1,
+    )
+    assert [m.content for m in turn1] == [
+        "You are a concise assistant.",
+        "Context block A",
+    ]
+
+    # Exact same system and latest user messages stay intact
+    turn2_same = deduper.dedup_messages(
+        [
+            Message(role="system", content="You are a concise assistant."),
+            Message(role="user", content="Context block A"),
+        ],
+        turn=2,
+    )
+    assert [m.content for m in turn2_same] == [
+        "You are a concise assistant.",
+        "Context block A",
+    ]
+
+    # Once a newer user message appears, the earlier user block is deduplicated,
+    # while system and the latest user message remain intact
+    turn3 = deduper.dedup_messages(
+        [
+            Message(role="system", content="You are a concise assistant."),
+            Message(role="user", content="Context block A"),
+            Message(role="assistant", content="Understood."),
+            Message(role="user", content="Now explain line 1."),
+        ],
+        turn=3,
+    )
+    assert turn3[0].content == "You are a concise assistant."
+    assert turn3[1].content == "[unchanged: user:1, sent in turn 1]"
+    assert turn3[2].content == "Understood."
+    assert turn3[3].content == "Now explain line 1."
+

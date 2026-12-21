@@ -1,5 +1,9 @@
 schema_version: 2
 disclosure: "_Posted by elixpoo, Elixpo's automated project-management agent._"
+# Elixpo organisation members other than elixpoo. Org members (author_association
+# OWNER or MEMBER) may ask @elixpoo for metadata changes and reviews; these are the
+# people it may request as reviewers or assign. Keep in step with the org.
+maintainers: [Circuit-Overtime, anwe-ch, dasouvik122005, ez-vivek, IgYaHiko, karanray06, nihal-gazi, Yush404]
 labels:
   type: [bug, feature, documentation, question, maintenance]
   area: [area/frontend, area/backend, area/infrastructure, area/documentation, area/security]

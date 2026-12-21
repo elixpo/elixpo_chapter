@@ -6,8 +6,8 @@ Elixpoo v2 can:
 
 - classify issues and pull requests with a centrally allowed label taxonomy;
 - add each opted-in item to GitHub Project V2 and update supported fields;
-- answer exact `@elixpoo` mentions or perform permission-checked metadata actions;
-- leave evidence-grounded, COMMENT-only pull-request reviews;
+- answer exact `@elixpoo` mentions from Elixpo organisation members and apply the metadata changes they ask for: titles, descriptions, labels, assignees, Project fields, and review requests to maintainers;
+- review a pull request in detail, COMMENT-only, when an organisation member asks;
 - answer mentions and curate activity on the canonical `elixpo/elixpo` Discussions surface;
 - record one compact, schema-versioned Gist entry after each merged PR.
 
@@ -15,12 +15,13 @@ It never edits repository source, creates solution branches or commits, or opens
 
 ## Architecture
 
-Participating repositories install thin callers from [`distribution/workflows`](distribution/workflows). They invoke four pinned reusable workflows hosted here:
+Participating repositories install thin callers from [`distribution/workflows`](distribution/workflows). They invoke three pinned reusable workflows hosted here:
 
 - triage;
-- exact mentions;
-- PR review;
+- exact mentions (including requested PR reviews);
 - merged-change memory.
+
+Mentions from anyone outside the Elixpo organisation get one fixed, polite pointer to a maintainer or the Discord review channel, with no model call. A scheduled sweep posts one welcome comment on every open pull request. See [`docs/elixpoo-agentic-system.md`](docs/elixpoo-agentic-system.md) for when models are and are not used.
 
 Permissions, label and Project-field allowlists, idempotency, revision checks, and mutation authorization are deterministic. Pollinations models are reached only through `rtk.Router` for classification, rewriting, summaries, answers, and review reasoning. Public generated text passes the safety route before publication.
 

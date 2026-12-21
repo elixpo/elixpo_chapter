@@ -100,8 +100,10 @@ export default function SVGCanvas() {
     <svg
       id="freehand-canvas"
       ref={svgRef}
+      tabIndex={-1}
       className="absolute inset-0 w-full h-full"
       style={{
+        outline: 'none',
         background: canvasBackground,
         cursor,
         userSelect: 'none',

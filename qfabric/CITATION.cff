@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: "Bhattacharya"
     given-names: "Ayushman"
-    email: "ayushman@myceli.ai"
+    email: "ayushman.elixpo@gmail.com"
   - family-names: "Chakraborty"
     given-names: "Anwesha"
     email: "anwesha.elixpo@gmail.com"
@@ -23,7 +23,7 @@ preferred-citation:
   authors:
     - family-names: "Bhattacharya"
       given-names: "Ayushman"
-      email: "ayushman@myceli.ai"
+      email: "ayushman.elixpo@gmail.com"
     - family-names: "Chakraborty"
       given-names: "Anwesha"
       email: "anwesha.elixpo@gmail.com"

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import structlog
-from lib.elixpoo_policy import CODING_REFUSAL_TEXT, is_coding_request_text
+from lib.elixpoo_policy import CODING_REFUSAL_TEXT, guest_reply_text, is_coding_request_text, is_org_member_association
 
 from agents.discussions.core import (
     UnsafeDraft,
@@ -313,12 +313,18 @@ async def _handle_response(discussions, router, event: dict, bot_username: str, 
     if not discussion or not contains_mention(body) or _authored_by_bot(author, bot_username):
         log.info("discussions.response_skipped", reason="no eligible @elixpoo mention")
         return None
+    # Only Elixpo organisation members can direct elixpoo. Anyone else gets one
+    # fixed, polite pointer per Discussion, with no model call.
+    member = is_org_member_association(source.get("author_association"))
 
     source_id = source.get("node_id") or source.get("id")
     if memory is not None and memory.handled(source_id):
         log.info("discussions.duplicate_skipped", source_id=source_id)
         return None
-    marker = _marker("reply", source_id)
+    if member:
+        marker = _marker("reply", source_id)
+    else:
+        marker = _marker("guest", f"{discussion.get('node_id') or discussion.get('number')}-{author.casefold()}")
     number = int(discussion["number"])
     comments = await discussions.comments(number)
     if any(marker in item.get("body", "") for item in comments):
@@ -328,13 +334,17 @@ async def _handle_response(discussions, router, event: dict, bot_username: str, 
         return None
 
     mention = comment or {"body": discussion.get("body", ""), "user": discussion.get("user", {})}
-    draft = (
-        CODING_REFUSAL_TEXT
-        if is_coding_request_text(body)
-        else await reply_draft(router, discussion, mention, comments)
-    )
-    reply = public_body(draft, marker)
-    await safety_check(router, reply)
+    if not member:
+        log.info("discussions.guest_pointer", author=author)
+        reply = public_body(guest_reply_text(author), marker)
+    else:
+        draft = (
+            CODING_REFUSAL_TEXT
+            if is_coding_request_text(body)
+            else await reply_draft(router, discussion, mention, comments)
+        )
+        reply = public_body(draft, marker)
+        await safety_check(router, reply)
     reply_to = None
     if comment:
         # GitHub accepts replies only to a top-level Discussion comment. Polling
@@ -387,6 +397,7 @@ async def _poll_mentions(discussions, router, bot_username: str, memory=None) ->
             "body": raw_discussion.get("body", ""),
             "html_url": raw_discussion.get("url", ""),
             "user": _webhook_actor(raw_discussion),
+            "author_association": raw_discussion.get("authorAssociation", ""),
         }
         try:
             comment_cursor = memory.comment_cursors.get(raw_discussion["id"])
@@ -412,6 +423,7 @@ async def _poll_mentions(discussions, router, bot_username: str, memory=None) ->
                         "reply_to_node_id": reply_to_node_id,
                         "body": raw_source.get("body", ""),
                         "user": _webhook_actor(raw_source),
+                        "author_association": raw_source.get("authorAssociation", ""),
                     }
                 result = await _handle_response(
                     discussions,

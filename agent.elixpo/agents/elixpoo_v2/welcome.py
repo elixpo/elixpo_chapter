@@ -1,4 +1,4 @@
-"""Welcome outside contributors on their open pull requests, once per pull request.
+"""Post the welcome comment on every open pull request, once per pull request.
 
 A scheduled sweep instead of a per-repository trigger: pull requests from forks
 never receive secrets on `pull_request`, and Elixpo does not use
@@ -16,27 +16,24 @@ from typing import Any
 
 import httpx
 import structlog
+from lib.elixpoo_policy import DISCORD_INVITE
 
 from agents.elixpoo_v2.core import has_marker, public_body
 
 log = structlog.get_logger()
 
 OWNER = "elixpo"
-DISCORD_INVITE = "https://discord.gg/PpUYZy65G8"
 PORTFOLIO_URL = "https://me.elixpo.com"
 OPERATION = "pr-welcome"
-# Maintainers and Elixpo's own accounts; their pull requests need no welcome.
-TEAM = frozenset({"circuit-overtime", "ez-vivek", "divyanshuj91", "dasouvik122005", "anwe-ch", "elixpoo"})
-SKIP_ASSOCIATIONS = frozenset({"OWNER"})
+# Every author gets the welcome, maintainers and bots included, except elixpoo
+# itself: it opens rollout pull requests and would only be thanking itself.
+SELF = "elixpoo"
 MAX_POSTS_PER_RUN = 40
 
 
 def should_welcome(item: dict[str, Any]) -> bool:
-    user = item.get("user") or {}
-    login = str(user.get("login") or "").casefold()
-    if not login or login in TEAM or login.endswith("[bot]") or user.get("type") == "Bot":
-        return False
-    return str(item.get("author_association") or "") not in SKIP_ASSOCIATIONS
+    login = str((item.get("user") or {}).get("login") or "").casefold()
+    return bool(login) and login != SELF
 
 
 def repository_name(item: dict[str, Any]) -> str:
@@ -115,7 +112,7 @@ async def sweep(api, *, owner: str = OWNER, dry_run: bool = False, limit: int = 
                 failed.append(f"{repository}#{number}: {reason}")
                 continue
         posted.append(f"{repository}#{number}")
-    return {"dry_run": dry_run, "posted": posted, "failed": failed, "skipped_team_or_bot": skipped}
+    return {"dry_run": dry_run, "posted": posted, "failed": failed, "skipped_own": skipped}
 
 
 async def _main(dry_run: bool) -> int:
