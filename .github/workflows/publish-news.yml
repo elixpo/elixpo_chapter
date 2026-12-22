@@ -1,0 +1,69 @@
+name: Publish news
+
+# Merging a `news` review PR adds news/posts/<date>-<slug>/ to main; this posts it to Discord,
+# Instagram and LinkedIn. Only posts *added* in the push are published, so editing an old post
+# never posts it again. Re-run one platform by hand with workflow_dispatch.
+on:
+  push:
+    branches: [main]
+    paths: ["news/posts/**"]
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: Post folder, e.g. news/posts/2026-12-25-some-slug
+        required: true
+        type: string
+      platform:
+        description: Which platform to post to
+        type: choice
+        options: [all, discord, instagram, linkedin]
+        default: all
+      dry_run:
+        description: Print what would be posted, send nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-news
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Publish
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          LINKEDIN_ACCESS_TOKEN: ${{ secrets.LINKEDIN_ACCESS_TOKEN }}
+          LINKEDIN_ORG_ID: ${{ secrets.LINKEDIN_ORG_ID }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          FOLDER: ${{ inputs.folder }}
+          PLATFORM: ${{ inputs.platform }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "$EVENT" == "push" ]]; then
+            python -m agents.news.publish --since "$BEFORE" --until "$AFTER" --ref "$AFTER"
+          else
+            if [[ ! "$FOLDER" =~ ^news/posts/[A-Za-z0-9._-]+/?$ ]]; then echo "folder must be news/posts/<name>"; exit 1; fi
+            args=("${FOLDER%/}" --ref "$AFTER")
+            if [[ "$PLATFORM" != "all" ]]; then args+=(--only "$PLATFORM"); fi
+            if [[ "$DRY_RUN" == "true" ]]; then args+=(--dry-run); fi
+            python -m agents.news.publish "${args[@]}"
+          fi
