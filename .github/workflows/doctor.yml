@@ -1,0 +1,52 @@
+name: Doctor
+
+on:
+  schedule:
+    - cron: "53 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Diagnose and preview the incident without posting
+        type: boolean
+        default: true
+
+concurrency:
+  group: doctor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Diagnose token spend and loops
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Used only for the qwen-safety check, and only when an incident is about to be posted.
+          ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
+        run: |
+          args=(--timeout 120)
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.dry_run }}" == "true" ]]; then args+=(--dry-run); fi
+          python -m agents.doctor "${args[@]}"
+      # main requires a pull request, so the report is kept as a run artifact.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: doctor
+          path: state/doctor.json
+          if-no-files-found: ignore
+          retention-days: 30
