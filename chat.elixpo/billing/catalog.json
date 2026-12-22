@@ -1,0 +1,107 @@
+{
+  "app": {
+    "homepage_url": "https://chat.elixpo.com",
+    "pricing_url": "https://chat.elixpo.com/pricing"
+  },
+  "products": [
+    {
+      "tier": "plus",
+      "name": "Elixpo Chat Plus",
+      "description": "90 credits a day and the Deep pack.",
+      "prices": [
+        {
+          "nickname": "India monthly",
+          "currency": "INR",
+          "unit_amount": 39900,
+          "interval": "month",
+          "region": "IN"
+        },
+        {
+          "nickname": "India yearly",
+          "currency": "INR",
+          "unit_amount": 399000,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global monthly",
+          "currency": "USD",
+          "unit_amount": 800,
+          "interval": "month"
+        },
+        {
+          "nickname": "Global yearly",
+          "currency": "USD",
+          "unit_amount": 8000,
+          "interval": "year"
+        }
+      ]
+    },
+    {
+      "tier": "pro",
+      "name": "Elixpo Chat Pro",
+      "description": "450 credits a day, the Deep and Code packs, and video generation.",
+      "prices": [
+        {
+          "nickname": "India monthly",
+          "currency": "INR",
+          "unit_amount": 199900,
+          "interval": "month",
+          "region": "IN"
+        },
+        {
+          "nickname": "India yearly",
+          "currency": "INR",
+          "unit_amount": 1999000,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global monthly",
+          "currency": "USD",
+          "unit_amount": 2000,
+          "interval": "month"
+        },
+        {
+          "nickname": "Global yearly",
+          "currency": "USD",
+          "unit_amount": 20000,
+          "interval": "year"
+        }
+      ]
+    },
+    {
+      "tier": "max",
+      "name": "Elixpo Chat Max",
+      "description": "1,100 credits a day and everything in Pro.",
+      "prices": [
+        {
+          "nickname": "India monthly",
+          "currency": "INR",
+          "unit_amount": 499900,
+          "interval": "month",
+          "region": "IN"
+        },
+        {
+          "nickname": "India yearly",
+          "currency": "INR",
+          "unit_amount": 4999000,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global monthly",
+          "currency": "USD",
+          "unit_amount": 5000,
+          "interval": "month"
+        },
+        {
+          "nickname": "Global yearly",
+          "currency": "USD",
+          "unit_amount": 50000,
+          "interval": "year"
+        }
+      ]
+    }
+  ]
+}

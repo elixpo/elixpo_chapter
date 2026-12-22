@@ -1,0 +1,51 @@
+{
+  "name": "chat.elixpo",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start",
+    "preview": "npx @opennextjs/cloudflare build && npx wrangler dev",
+    "deploy": "npx @opennextjs/cloudflare build && npx wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply elixpochat --local",
+    "db:migrate:prod": "wrangler d1 migrations apply elixpochat --remote",
+    "generate": "node src/lib/pipeline/run.js",
+    "generate:news": "node src/lib/pipeline/run.js --news",
+    "generate:podcast": "node src/lib/pipeline/run.js --podcast",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome ci .",
+    "test": "vitest run",
+    "models:sync": "node scripts/sync-models.mjs",
+    "models:check": "node scripts/sync-models.mjs --check",
+    "mock": "node tests/mock-pollinations.mjs"
+  },
+  "dependencies": {
+    "cloudinary": "^2.6.0",
+    "dotenv": "^16.4.0",
+    "lucide-react": "^1.8.0",
+    "nanoid": "^5.1.11",
+    "next": "^16.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "sonner": "^2.0.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@cloudflare/workers-types": "^4.20250327.0",
+    "@opennextjs/cloudflare": "^1.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.14.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
