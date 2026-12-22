@@ -1,0 +1,29 @@
+# Role -> Pollinations model. Squads request a ROLE; the rtk router resolves the
+# model. Swap models here without touching squad code. Names validated against
+# docs/model.txt (Pollinations /v1/models). Legacy role history is archived under docs/archive/.
+#
+# Every model here must be free-tier (paid_only: false at
+# https://gen.pollinations.ai/text/models): paid-only models draw on paid pollen
+# and return 402 once it runs out. Use canonical names, not aliases: an alias can
+# be repointed to a paid model (nova and nova-fast were, in December 2026).
+
+base_url: https://gen.pollinations.ai/v1
+
+defaults:
+  effort: medium          # low | medium | high  -> temperature in rtk.router
+
+roles:
+  # cheap classification
+  classify:      { model: openai/gpt-5.4-nano }
+
+  # project-management classification
+  triage:        { model: openai/gpt-5.4-nano }        # cheap, free-tier, reliable forced tool calls
+
+  # exact mentions and COMMENT-only reviews
+  repository_agent: { model: openai/gpt-5.4-nano }  # free-tier, 400k ctx; not a reasoning model, so forced tool calls fit in max_tokens  # free-tier, 1M ctx; mention answers and reviews
+
+  # GitHub Discussions
+  discussions:   { model: openai/gpt-5.4-nano }
+
+  # safety gate before any public post — costs ~nothing
+  safety:        { model: qwen-safety, tools: false }

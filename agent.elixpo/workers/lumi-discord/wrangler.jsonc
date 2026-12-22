@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "lumi-discord",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-08",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Served at https://lumi-discord.<account>.workers.dev. A custom domain (lumi.elixpo.com) can be added later.
+  // Public values. Secrets (set once with `wrangler secret put`): DISCORD_PUBLIC_KEY, and optionally GITHUB_TOKEN (read),
+  // GITHUB_WRITE_TOKEN, POLLINATIONS_KEY and AUDIT_WEBHOOK. A feature whose secret is missing says so instead of failing.
+  "vars": {
+    "GITHUB_ORG": "elixpo",
+    "STATUS_FEED": "https://status.elixpo.com/api/status",
+    "GSOC_SITE": "https://gsoc.elixpo.com",
+    // Roles that may change existing issues and PRs through /ask, besides Administrators: Maintainer, GSoC Mentor.
+    "STAFF_ROLE_IDS": "1582283234836881511,1582122776075182201",
+    // Admin roles (Elixpo, Org Admin), for chat messages, which carry roles but not permissions.
+    "ADMIN_ROLE_IDS": "1582073772079456366,1582122773193433171",
+    "TEXT_MODEL": "openai/gpt-5.4-nano"
+  },
+  // Each person may call /ask and "Ask Lumi" 5 times a minute (free Workers rate limiting).
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  // One Durable Object holds the Gateway connection, so Lumi sees @mentions and replies to her.
+  "durable_objects": { "bindings": [{ "name": "GATEWAY", "class_name": "LumiGateway" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LumiGateway"] }],
+  // Every minute the Worker checks the connection and brings it back if it dropped.
+  "triggers": { "crons": ["* * * * *"] }
+}
