@@ -2,7 +2,17 @@ from datetime import date
 
 import pytest
 from agents.news import style as art
-from agents.news.trial import caption_prompt, check_direction, estimate_cost, lint_caption, price_label, salvage
+from agents.news.trial import (
+    caption_prompt,
+    check_direction,
+    estimate_cost,
+    lint_caption,
+    no_dashes,
+    price_label,
+    salvage,
+    strip_handles,
+    tidy_caption,
+)
 
 
 @pytest.mark.parametrize(
@@ -53,7 +63,7 @@ def test_unknown_theme():
 
 def test_caption_lint():
     style = art.load_style()
-    assert lint_caption(" ".join(style["caption"]["example"].split()) + " #Elixpo", style) == []
+    assert lint_caption(style["caption"]["example"], style) == []
     problems = lint_caption("We are excited to announce a seamless thing!! #a #b #c #d", style)
     assert any("excited" in p for p in problems)
     assert any("hashtags" in p for p in problems)
@@ -191,4 +201,74 @@ def test_caption_never_thanks_bots():
     style = art.load_style()
     problems = lint_caption("Thanks @ann and @dependabot[bot]. #Elixpo", style)
     assert any("bot" in p for p in problems)
-    assert lint_caption("Thanks @ann. #Elixpo", style) == []
+    assert lint_caption("Thanks ann on GitHub. #Elixpo", style) == []
+
+
+def test_caption_has_no_links():
+    style = art.load_style()
+    assert any("link" in p for p in lint_caption("Get it at crumb.elixpo.com today. #Elixpo", style))
+    assert any("link" in p for p in lint_caption("See https://github.com/elixpo. #Elixpo", style))
+    assert lint_caption("Crumb is on our GitHub, elixpo. Mail gsoc@elixpo.com. #Elixpo", style) == []
+
+
+def test_caption_never_tags_handles():
+    style = art.load_style()
+    assert any("@handles" in p for p in lint_caption("Thanks @ann. #Elixpo", style))
+    assert lint_caption("Mail gsoc@elixpo.com. #Elixpo", style) == []  # an email is not a tag
+    assert strip_handles("Thanks @ann, @bob-2 and gsoc@elixpo.com.") == "Thanks ann, bob-2 and gsoc@elixpo.com."
+    assert "no @" in caption_prompt({"kind": "pr", "text": "x"}, art.theme_by_id("winter"), style)[0]
+
+
+def test_captions_lose_em_dashes():
+    assert no_dashes("Crumb got nicer \u2014 and faster") == "Crumb got nicer, and faster"
+    assert no_dashes("15\u201330 Mar") == "15-30 Mar"
+
+
+def test_tidy_caption():
+    raw = "Hey all.\n\nThanks to ann on GitHub and bob on GitHub \u2014 lovely.\n\nCrumb is here. #Elixpo #OpenSource"
+    assert tidy_caption(raw) == ("Hey all.\n\nThanks to ann on GitHub and bob, lovely.\n\n"
+                                 "Crumb is here.\n\n#Elixpo #OpenSource")
+
+
+def test_tidy_caption_gives_the_hello_its_own_paragraph():
+    assert tidy_caption("Hey all, Merry Christmas in advance. 🎄 This week we shipped Crumb.") == (
+        "Hey all, Merry Christmas in advance. 🎄\n\nThis week we shipped Crumb.")
+    assert tidy_caption("This week we shipped Crumb. Hey, try it.") == "This week we shipped Crumb. Hey, try it."
+
+
+def test_caption_jargon_is_flagged():
+    style = art.load_style()
+    problems = lint_caption("It reads the RTK token ledger and adds a circuit breaker. #Elixpo", style)
+    assert any("jargon" in p and "circuit breaker" in p and "token ledger" in p for p in problems)
+    assert any("retry storm" in p for p in lint_caption("It spots retry storms. #Elixpo", style))
+    assert lint_caption("It now stops itself before it wastes anything. #Elixpo", style) == []
+
+
+def test_web_dressing_comes_from_the_festive_calendar():
+    from datetime import date
+
+    calendar = {"services": ["elixpo.com", "sketch.elixpo.com"], "override": None,
+                "defaults": {"before": 7, "after": 3},
+                "festivals": [{"id": "christmas", "name": "Christmas", "every_year": "12-25"},
+                              {"id": "gsoc", "name": "GSoC", "every_year": "01-18", "web": False}]}
+    christmas = art.Theme("christmas", "Christmas", "festival")
+    text = art.web_dressing(christmas, date(2026, 12, 22), calendar)
+    assert "the Elixpo home page, LixSketch" in text and "18 Dec to 28 Dec" in text
+    assert art.web_dressing(christmas, date(2026, 12, 30), calendar) == ""  # window over
+    assert art.web_dressing(art.Theme("gsoc", "GSoC", "festival"), date(2027, 1, 18), calendar) == ""  # web: false
+    assert art.web_dressing(christmas, date(2026, 12, 22), {**calendar, "override": "none"}) == ""
+
+
+def test_festive_look_comes_from_the_engine():
+    christmas = art.festive_look("christmas")
+    assert "gently falling snow" in christmas and "a string of lights along the top" in christmas
+    assert not any("Lumi" in part for part in christmas)  # Lumi only joins themes with lumi: true
+    assert any("Lumi" in part for part in art.festive_look("birthday"))
+
+
+def test_image_lettering_has_no_dashes():
+    from agents.news.trial import _undash
+
+    out = _undash({"title": "Merry Christmas", "subtitle": "Dressed up 18 Dec\u201328 Dec\u2014come look.",
+                   "notes": ["18\u201328 Dec"]})
+    assert out["subtitle"] == "Dressed up 18 Dec-28 Dec, come look." and out["notes"] == ["18-28 Dec"]

@@ -26,9 +26,11 @@ def _record(**update) -> MergeRecord:
     return MergeRecord(**data)
 
 
-def _client(seen: list, status: int = 204) -> httpx.AsyncClient:
+def _client(seen: list, status: int = 204, requests: list | None = None) -> httpx.AsyncClient:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(json.loads(request.content))
+        if requests is not None:
+            requests.append(request)
         return httpx.Response(status)
 
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -37,7 +39,7 @@ def _client(seen: list, status: int = 204) -> httpx.AsyncClient:
 def test_message_links_the_pull_request_and_pings_nobody() -> None:
     message = changelog_message(_record(release=True))
     embed = message["embeds"][0]
-    # No name override: the webhook posts as the one Elixpo app identity.
+    # No name override: Lumi posts as herself.
     assert "username" not in message
     assert message["allowed_mentions"] == {"parse": []}
     assert embed["url"] == "https://github.com/elixpo/repo/pull/7"
@@ -46,6 +48,7 @@ def test_message_links_the_pull_request_and_pings_nobody() -> None:
 
 
 async def test_posts_public_merges(monkeypatch) -> None:
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
     monkeypatch.setenv("LUMI_CHANGELOG_WEBHOOK", HOOK)
     seen: list = []
     async with _client(seen) as client:
@@ -53,7 +56,21 @@ async def test_posts_public_merges(monkeypatch) -> None:
     assert seen[0]["embeds"][0]["description"] == "Updates repository metadata."
 
 
+async def test_lumi_posts_herself_when_the_bot_token_is_set(monkeypatch) -> None:
+    from agents.elixpoo_v2.discord import PR_UPDATES
+
+    monkeypatch.setenv("DISCORD_BOT_TOKEN", "bot")
+    monkeypatch.setenv("LUMI_CHANGELOG_WEBHOOK", HOOK)  # ignored once the bot can post
+    seen: list = []
+    requests: list = []
+    async with _client(seen, 200, requests) as client:
+        assert await announce_merge(_record(), private=False, client=client)
+    assert str(requests[0].url) == f"https://discord.com/api/v10/channels/{PR_UPDATES}/messages"
+    assert requests[0].headers["Authorization"] == "Bot bot"
+
+
 async def test_skips_private_repositories_and_missing_webhook(monkeypatch) -> None:
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
     seen: list = []
     monkeypatch.setenv("LUMI_CHANGELOG_WEBHOOK", HOOK)
     async with _client(seen) as client:
@@ -65,6 +82,7 @@ async def test_skips_private_repositories_and_missing_webhook(monkeypatch) -> No
 
 
 async def test_rejected_post_does_not_raise(monkeypatch) -> None:
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
     monkeypatch.setenv("LUMI_CHANGELOG_WEBHOOK", HOOK)
     async with _client([], status=429) as client:
         assert not await announce_merge(_record(), private=False, client=client)

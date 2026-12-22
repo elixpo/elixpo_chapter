@@ -8,6 +8,7 @@
 # labels the issue `dismiss` or `takedown` (moderation.yml).
 #
 # Tune with repository variables:
+#   AUTOMATION_APP_URL       (default https://lixblogs.pages.dev)
 #   MODERATION_MAX_PER_RUN   (default 10, max 25)
 #   MODERATION_DAILY_BUDGET  (default 200 model calls per UTC day)
 #   MODERATION_ASSIGNEES     (default: CODEOWNERS catch-all line)
@@ -60,7 +61,7 @@ jobs:
 
       - name: Moderate pending posts
         env:
-          APP_URL: ${{ vars.APP_URL || 'https://blogs.elixpo.com' }}
+          APP_URL: ${{ vars.AUTOMATION_APP_URL || 'https://lixblogs.pages.dev' }}
           MODERATION_SECRET: ${{ secrets.MODERATION_SECRET }}
           POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_MODERATION_KEY || secrets.ELIXPO_POLLINATIONS_API_KEY_GITHUB }}
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,6 @@
 # Elixpoo v2 repository callers
 
-Copy the four files in `distribution/workflows/` to a participating repository's
+Copy the files in `distribution/workflows/` to a participating repository's
 `.github/workflows/` directory. They contain triggers and least-privilege job
 permissions only; all Python runtime code remains centralized here.
 
@@ -17,10 +17,22 @@ Required organization/repository secrets:
 - `ELIXPO_POLLINATIONS_API_KEY`: model routing and safety.
 - `ELIXPOO_GIST_AGENTIC_TOKEN`: Gists write plus repository metadata/read for
   merge memory.
-- `ELIXPOO_FOLLOWUP_GIST_ID`: approved organization-context Gist identifier.
 - `ELIXPOO_GITHUB_PROJECT_TOKEN`: Projects read/write and repository metadata
   read. Set `ELIXPO_GITHUB_PROJECT_OWNER` and `ELIXPO_GITHUB_PROJECT_NUMBER`
   as repository or organization variables.
+
+Optional secret:
+
+- `DISCORD_BOT_TOKEN`: Lumi's bot token. Merge memory uses it to post each
+  merged pull request in `#pr-updates` as Lumi. Share it only with the
+  participating repositories. Without it, nothing is posted.
+
+Required organization/repository variable:
+
+- `ELIXPOO_FOLLOWUP_GIST_ID`: approved organization-context Gist identifier.
+  Set it before moving the `v2` tag. Updated merge-memory callers pass it as the
+  `gist_id` input. Existing callers can still pass the `gist_id` secret. Keep the
+  existing Actions secret until every participating repository has updated its caller.
 
 Never add `pull_request_target`; reviews inspect API evidence and never check out
 or execute contributor code.

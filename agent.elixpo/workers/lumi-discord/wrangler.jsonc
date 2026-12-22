@@ -21,8 +21,12 @@
   // Each person may call /ask and "Ask Lumi" 5 times a minute (free Workers rate limiting).
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   // One Durable Object holds the Gateway connection, so Lumi sees @mentions and replies to her.
-  "durable_objects": { "bindings": [{ "name": "GATEWAY", "class_name": "LumiGateway" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LumiGateway"] }],
+  // A second one holds the /digest subscriptions.
+  "durable_objects": {
+    "bindings": [{ "name": "GATEWAY", "class_name": "LumiGateway" }, { "name": "DIGEST", "class_name": "LumiDigest" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LumiGateway"] }, { "tag": "v2", "new_sqlite_classes": ["LumiDigest"] }],
   // Every minute the Worker checks the connection and brings it back if it dropped.
-  "triggers": { "crons": ["* * * * *"] }
+  // 03:30 UTC (09:00 in India) it posts the /digest threads; keep in step with DIGEST_CRON in src/digest.ts.
+  "triggers": { "crons": ["* * * * *", "30 3 * * *"] }
 }

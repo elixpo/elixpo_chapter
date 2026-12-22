@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import httpx
 from rtk.models import FunctionDef, Message, ToolDef
 
 from agents.discussions.mood import MOOD_EMOJI, Genre, MoodDecision
@@ -106,8 +107,22 @@ async def _structured_call(
 
 
 async def safety_check(router, text: str) -> None:
-    """Fail closed unless qwen-safety explicitly labels the complete post safe."""
-    response = await router.call(
+    """Fail closed unless the safety model explicitly labels the complete post safe."""
+    try:
+        response = await _safety_call(router, text)
+    except httpx.HTTPStatusError as exc:
+        from agents.elixpoo_v2.model import content_filtered
+
+        if content_filtered(exc):
+            raise UnsafeDraft("public-post safety gate: refused by the provider's content filter") from exc
+        raise
+    verdict = _content(response).casefold()
+    if re.search(r"\bunsafe\b", verdict) or not re.search(r"\bsafe\b", verdict):
+        raise UnsafeDraft(f"public-post safety gate returned: {verdict[:120] or 'empty response'}")
+
+
+async def _safety_call(router, text: str):
+    return await router.call(
         "safety",
         [
             Message(
@@ -125,9 +140,6 @@ async def safety_check(router, text: str) -> None:
         max_tokens=40,
         validate=_safety_verdict,
     )
-    verdict = _content(response).casefold()
-    if re.search(r"\bunsafe\b", verdict) or not re.search(r"\bsafe\b", verdict):
-        raise UnsafeDraft(f"public-post safety gate returned: {verdict[:120] or 'empty response'}")
 
 
 def public_body(body: str, marker: str) -> str:

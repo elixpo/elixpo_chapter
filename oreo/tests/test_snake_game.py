@@ -112,6 +112,13 @@ class StepTest(unittest.TestCase):
         self.assertEqual(new_score, 5)
         self.assertEqual(new_step, g.STEP_SEC0)
 
+    def test_moving_into_tail_without_eating_is_a_collision(self):
+        # The head turns left into the tail before a non-eating move drops it.
+        snake = [(6, 5), (6, 6), (5, 6), (5, 5)]
+        food = (0, 0)
+        result = g.step(snake, (-1, 0), food, 5, g.STEP_SEC0)
+        self.assertEqual(result, (snake, food, 5, g.STEP_SEC0, False, True))
+
 
 class RandomFoodTest(unittest.TestCase):
     def test_random_food_avoids_snake_and_is_deterministic(self):

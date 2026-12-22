@@ -96,3 +96,40 @@ test('command help keeps README-documented contest and blog flags', () => {
   assert.match(commandHelp(['blog', 'create']), /cover zoom factor, 0\.5 to 4 \(1 = no zoom\)/);
   assert.match(commandHelp(['blog', 'edit']), /cover zoom factor, 0\.5 to 4 \(1 = no zoom\)/);
 });
+
+test('notification command routes through module scope and reports missing credentials as JSON', () => {
+  const entrypoint = fileURLToPath(new URL('../bin/lixblogs.mjs', import.meta.url));
+  const result = spawnSync(
+    process.execPath,
+    [entrypoint, 'notification', 'list', '--json', '--profile', '__missing_test_profile__', '--allow-insecure-fallback'],
+    {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        LIXBLOGS_TOKEN: '',
+        LIXBLOGS_TOKEN_FILE: '',
+      },
+    },
+  );
+
+  assert.doesNotMatch(result.stderr, /ReferenceError/);
+  assert.notEqual(result.status, 0);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.ok, false);
+  assert.ok(parsed.error?.code);
+});
+
+test('every ROUTES handler in bin/lixblogs.mjs resolves to a top-level run* function', () => {
+  const entrypoint = readFileSync(new URL('../bin/lixblogs.mjs', import.meta.url), 'utf8');
+  const topLevelHandlers = new Set(
+    [...entrypoint.matchAll(/^async function (run[A-Z]\w*)\(/gm)].map((match) => match[1]),
+  );
+  const routesMatch = entrypoint.match(/const ROUTES = \{([\s\S]*?)^\};/m);
+  assert.ok(routesMatch, 'Expected ROUTES table in bin/lixblogs.mjs');
+
+  const referencedHandlers = [...routesMatch[1].matchAll(/\b(run[A-Z]\w*)\b/g)].map((match) => match[1]);
+  assert.ok(referencedHandlers.length > 0);
+  for (const handlerName of referencedHandlers) {
+    assert.ok(topLevelHandlers.has(handlerName), `Expected top-level declaration for ${handlerName}`);
+  }
+});

@@ -28,7 +28,7 @@ jobs:
       ACTION: ${{ github.event.label.name }}
       ISSUE_NUMBER: ${{ github.event.issue.number }}
       ISSUE_BODY: ${{ github.event.issue.body }}
-      APP_URL: ${{ vars.APP_URL }}
+      APP_URL: ${{ vars.AUTOMATION_APP_URL || 'https://lixblogs.pages.dev' }}
       MODERATION_SECRET: ${{ secrets.MODERATION_SECRET }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -49,8 +49,7 @@ jobs:
 
       - name: Call moderation endpoint
         run: |
-          APP_URL="${APP_URL:-https://blogs.elixpo.com}"
-          RESP=$(curl -sS -w '\n%{http_code}' -X POST "$APP_URL/api/moderation/action" \
+          RESP=$(curl -sS -w '\n%{http_code}' -X POST "${APP_URL%/}/api/moderation/action" \
             -H "Content-Type: application/json" \
             -H "x-moderation-secret: $MODERATION_SECRET" \
             -d "{\"action\":\"$ACTION\",\"blogId\":\"${{ steps.extract.outputs.blog_id }}\"}")

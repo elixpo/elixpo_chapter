@@ -35,6 +35,7 @@ jobs:
 
       - name: Compare and post
         env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           LUMI_STATUS_WEBHOOK: ${{ secrets.LUMI_STATUS_WEBHOOK }}
           LUMI_ALERTS_WEBHOOK: ${{ secrets.LUMI_ALERTS_WEBHOOK }}
           LUMI_EMOJIS: ${{ vars.LUMI_EMOJIS }}

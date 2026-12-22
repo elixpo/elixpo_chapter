@@ -33,6 +33,13 @@ on:
     paths:
       - 'cli/**'
       - '.github/workflows/cli-release.yml'
+      - 'oreoOS/**'
+      - 'oreoWare/**'
+      - 'apps/transfer/src/proto.py'
+      - 'tools/validate_app.py'
+      - 'tools/fetch_avatar.py'
+      - 'app_templates/**'
+      - 'docs/CLI.md'
 
 permissions:
   contents: read

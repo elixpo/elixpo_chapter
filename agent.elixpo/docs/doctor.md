@@ -5,7 +5,7 @@ loops. It reports at most one GitHub incident at a time and never becomes a
 source of runaway cost itself:
 
 - diagnosis is deterministic and makes no model call;
-- the only model call is a `qwen-safety` check on an incident body, made only
+- the only model call is a `safety` check on an incident body, made only
   when an incident is about to be posted, under a 400-token ceiling and a
   one-call circuit breaker;
 - it never changes another squad's state, re-runs a squad, retries itself or

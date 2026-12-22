@@ -1,9 +1,9 @@
 /**
  * What Lumi may do on GitHub, and for whom.
  *
- * /ask plans actions; this file decides which of them the asker may run, shows them for
- * confirmation and runs them. The asker's tier comes from their Discord roles and permissions,
- * checked again when they press Confirm, never from what a message says.
+ * @Lumi and /ask plan actions; this file decides which of them the asker may run and runs them
+ * straight away (no confirmation step). The asker's tier comes from their Discord roles and
+ * permissions, never from what a message says.
  *
  * - Everyone: open a new issue.
  * - Mentors and admins: also rename, edit descriptions, comment, label, assign, close and reopen
@@ -14,6 +14,7 @@
 import type { Env, Json } from "./env.ts";
 import { PROJECTS } from "./data.ts";
 import { REPOS } from "./repos.ts";
+import { member } from "./team.ts";
 import { COLOR, UA, card, clip } from "./ui.ts";
 
 export type Tier = "admin" | "mentor" | "member";
@@ -112,8 +113,14 @@ export function check(raw: Json, t: Tier): Action | string {
     action.labels = labels;
   }
   if (spec.needs.includes("login")) {
-    const login = String(raw.login || "").replace(/^@/, "").trim();
-    if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) return "That isn't a GitHub username.";
+    // The core team maps to GitHub by name, Discord username or mention. Anyone else needs their
+    // GitHub username: a Discord mention or display name is never a GitHub login.
+    const asked = String(raw.login || "").trim();
+    const known = member(asked);
+    const login = known?.github || asked.replace(/^@/, "");
+    if (!known && (/^<@!?\d+>$|^\d{15,}$/.test(asked) || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login))) {
+      return `I need their GitHub username to assign ${action.repo}#${action.number}. What is it?`;
+    }
     action.login = login;
   }
   if (tool === "close") action.reason = raw.reason === "not_planned" ? "not_planned" : "completed";
@@ -231,18 +238,37 @@ export async function run(env: Env, a: Action, who: string, t: Tier): Promise<Re
       return { done: `${a.append ? "Added to" : "Replaced"} the description of ${ref}`, url };
     }
     case "comment": {
-      const c = await gh(env, "POST", `${base}/comments`, { body: `${a.body}\n\n<sub>— ${neutralise(who)}, through Lumi on Discord</sub>` });
+      const c = await gh(env, "POST", `${base}/comments`, { body: `${a.body}\n\n<sub>From ${neutralise(who)}, through Lumi on Discord</sub>` });
       return { done: `Commented on ${ref}`, url: c.html_url || url };
     }
-    case "add_labels":
-      await gh(env, "POST", `${base}/labels`, { labels: a.labels });
-      return { done: `Added ${a.labels!.join(", ")} to ${ref}`, url };
+    case "add_labels": {
+      // GitHub quietly creates a label that doesn't exist, so a typo would make a new one: match existing labels only.
+      const existing: Json[] = await gh(env, "GET", `/repos/${org}/${a.repo}/labels?per_page=100`);
+      const byName = new Map(existing.map((l) => [String(l.name).toLowerCase(), String(l.name)]));
+      const missing = a.labels!.filter((l) => !byName.has(l.toLowerCase()));
+      if (missing.length) {
+        const some = existing.slice(0, 15).map((l) => l.name).join(", ");
+        throw new Error(`${a.repo} has no label ${missing.map((l) => `"${l}"`).join(", ")}. Labels there: ${some}`);
+      }
+      const labels = a.labels!.map((l) => byName.get(l.toLowerCase())!);
+      await gh(env, "POST", `${base}/labels`, { labels });
+      return { done: `Added ${labels.join(", ")} to ${ref}`, url };
+    }
     case "remove_labels":
       for (const l of a.labels!) await gh(env, "DELETE", `${base}/labels/${encodeURIComponent(l)}`);
       return { done: `Removed ${a.labels!.join(", ")} from ${ref}`, url };
-    case "assign":
-      await gh(env, "POST", `${base}/assignees`, { assignees: [a.login] });
-      return { done: `Assigned ${ref} to @${a.login}`, url };
+    case "assign": {
+      try {
+        await gh(env, "GET", `/users/${a.login}`);
+      } catch {
+        throw new Error(`There's no GitHub user called ${a.login}. What's their GitHub username?`);
+      }
+      // GitHub answers 201 even when it skips an assignee it won't accept, so check who is actually assigned.
+      const after = await gh(env, "POST", `${base}/assignees`, { assignees: [a.login] });
+      const assigned = (after.assignees || []).some((u: Json) => String(u.login).toLowerCase() === a.login!.toLowerCase());
+      if (!assigned) throw new Error(`GitHub didn't let me assign ${a.login} to ${ref}: they need to be in the Elixpo organisation or to have commented on it first.`);
+      return { done: `Assigned ${ref} to ${a.login}`, url };
+    }
     case "close":
       await gh(env, "PATCH", base, { state: "closed", state_reason: a.reason });
       return { done: `Closed ${ref}`, url };
@@ -254,13 +280,39 @@ export async function run(env: Env, a: Action, who: string, t: Tier): Promise<Re
   }
 }
 
-/** One line in #mod-log through the Lumi Audit webhook. Never fails the action; the URL is never logged. */
+/**
+ * Checks and runs planned actions straight away, logs each change to #mod-log, and returns one line
+ * per action for Lumi's reply: ✅ done (with link), ❓ something she needs to ask, ⛔ not allowed, ⚠️ failed.
+ */
+export async function applyActions(env: Env, raws: Json[], t: Tier, who: { id: string; name: string }): Promise<string[]> {
+  const lines: string[] = [];
+  for (const raw of raws.slice(0, 5)) {
+    const a = check(raw, t);
+    if (typeof a === "string") {
+      lines.push(`${a.endsWith("?") ? "❓" : "⛔"} ${a}`);
+      continue;
+    }
+    try {
+      const r = await run(env, a, who.name, t);
+      lines.push(`✅ [${r.done}](<${r.url}>)`);
+      await audit(env, who, t, r.done, r.url);
+    } catch (err) {
+      const msg = (err as Error).message;
+      lines.push(`${msg.endsWith("?") ? "❓" : "⚠️"} ${msg}`);
+    }
+  }
+  return lines;
+}
+
+export const MOD_LOG = "1582129263572820031"; // #mod-log
+
+/** One line in #mod-log, posted by Lumi herself. Never fails the action; the token is never logged. */
 export async function audit(env: Env, who: { id: string; name: string }, t: Tier, done: string, url: string): Promise<void> {
-  if (!env.AUDIT_WEBHOOK) return;
+  if (!env.DISCORD_BOT_TOKEN) return;
   try {
-    await fetch(env.AUDIT_WEBHOOK, {
+    await fetch(`https://discord.com/api/v10/channels/${MOD_LOG}/messages`, {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": UA },
+      headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json", "user-agent": UA },
       body: JSON.stringify({
         allowed_mentions: { parse: [] },
         embeds: [card({

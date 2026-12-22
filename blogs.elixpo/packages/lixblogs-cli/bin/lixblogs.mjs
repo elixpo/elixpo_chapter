@@ -911,35 +911,6 @@ async function runAnalytics(opts, _args, action) {
       console.log(successLine(`Exported ${result.rows} rows to ${result.output}.`, colorEnabled()));
       return;
     }
-
-    async function runNotification(opts, args, action) {
-      const context = await authenticatedBlogClient(opts);
-      if (!context) return;
-      const client = new NotificationClient(context.http);
-      const normalized = {
-        ...opts,
-        limit: opts.limit === undefined ? undefined : Number.parseInt(opts.limit, 10),
-      };
-      try {
-        const result = await withProgress(
-          opts,
-          action === 'list' ? 'Loading notifications…' : 'Updating notifications…',
-          () => NOTIFICATION_COMMANDS[action]({ client, id: args[0], options: normalized }),
-        );
-        output(opts, { ok: true, data: result });
-        if (opts.json || opts.quiet) return;
-        if (action === 'list') {
-          for (const row of result.data || []) {
-            console.log(`${row.id}\t${row.read ? 'read' : 'unread'}\t${row.type}\t${row.target?.title || row.target?.url || ''}`);
-          }
-          if (result.meta?.nextCursor) console.log(infoLine(`Next cursor: ${result.meta.nextCursor}`, colorEnabled()));
-        } else {
-          console.log(successLine(opts.all ? 'All notifications marked as read.' : `Notification ${args[0]} marked as read.`, colorEnabled()));
-        }
-      } catch (error) {
-        fail(opts, error, error.status === 401 || error.status === 403 ? EXIT_CODES.AUTH : EXIT_CODES.ERROR);
-      }
-    }
     const payload = result.data;
     console.log(`${payload.scope.label} · ${payload.dimension} · ${payload.range.key}`);
     if (payload.dimension === 'overview') {
@@ -951,6 +922,35 @@ async function runAnalytics(opts, _args, action) {
     } else {
       for (const row of payload.values) console.log(Object.values(row).join('\t'));
       if (result.meta?.nextCursor) console.log(`Next cursor: ${result.meta.nextCursor}`);
+    }
+  } catch (error) {
+    fail(opts, error, error.status === 401 || error.status === 403 ? EXIT_CODES.AUTH : EXIT_CODES.ERROR);
+  }
+}
+
+async function runNotification(opts, args, action) {
+  const context = await authenticatedBlogClient(opts);
+  if (!context) return;
+  const client = new NotificationClient(context.http);
+  const normalized = {
+    ...opts,
+    limit: opts.limit === undefined ? undefined : Number.parseInt(opts.limit, 10),
+  };
+  try {
+    const result = await withProgress(
+      opts,
+      action === 'list' ? 'Loading notifications…' : 'Updating notifications…',
+      () => NOTIFICATION_COMMANDS[action]({ client, id: args[0], options: normalized }),
+    );
+    output(opts, { ok: true, data: result });
+    if (opts.json || opts.quiet) return;
+    if (action === 'list') {
+      for (const row of result.data || []) {
+        console.log(`${row.id}\t${row.read ? 'read' : 'unread'}\t${row.type}\t${row.target?.title || row.target?.url || ''}`);
+      }
+      if (result.meta?.nextCursor) console.log(infoLine(`Next cursor: ${result.meta.nextCursor}`, colorEnabled()));
+    } else {
+      console.log(successLine(opts.all ? 'All notifications marked as read.' : `Notification ${args[0]} marked as read.`, colorEnabled()));
     }
   } catch (error) {
     fail(opts, error, error.status === 401 || error.status === 403 ? EXIT_CODES.AUTH : EXIT_CODES.ERROR);
@@ -1087,4 +1087,7 @@ async function main() {
   await handler(values, positionals.slice(2));
 }
 
-main();
+main().catch((error) => {
+  const args = process.argv.slice(2);
+  fail({ json: args.includes('--json'), quiet: args.includes('--quiet') }, error, EXIT_CODES.ERROR);
+});

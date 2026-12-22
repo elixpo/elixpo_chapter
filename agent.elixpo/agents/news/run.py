@@ -3,6 +3,9 @@
     python -m agents.news.run                 # today: decide, make the post, open the review PR
     python -m agents.news.run --no-pr         # everything except git and the PR (news-trials/posts/)
     python -m agents.news.run --date 2026-12-25 --no-pr
+    python -m agents.news.run --ref elixpo/crumb.elixpo@v1.9.0   # skip deciding: post this release
+    python -m agents.news.run --ref elixpo/agent.elixpo#86       # or this merged PR
+    python -m agents.news.run --greeting                         # a greeting for today's festival
 
 Steps:
   1. Worktree: a temporary git worktree on origin/main, so the caller's checkout is never touched.
@@ -169,18 +172,41 @@ def open_pr(worktree: Path, folder: Path, branch: str, title: str, body: str) ->
     return created.stdout.strip()
 
 
-def run(day: date, *, open_pull_request: bool, judge_model: str, director: str, image_model: str) -> int:
+def chosen(ref: str) -> plan.Decision:
+    """A decision picked by hand: owner/repo@tag is a release, owner/repo#N a merged PR."""
+    if "@" in ref:
+        return plan.Decision("announcement", f"chosen by hand: release {ref}", ref=ref, ref_kind="release")
+    if "#" in ref and ref.rsplit("#", 1)[1].isdigit():
+        return plan.Decision("announcement", f"chosen by hand: {ref}", ref=ref, ref_kind="pr")
+    raise SystemExit(f"--ref must be owner/repo@tag or owner/repo#N, not {ref!r}")
+
+
+def festival_greeting(day: date) -> plan.Decision:
+    """A greeting for the festival whose window covers `day` (its lead-in days count)."""
+    theme = art.theme_for(day)
+    if theme.kind == "season":
+        raise SystemExit(f"--greeting: no festival around {day}; it's {theme.name}")
+    return plan.Decision("greeting", f"chosen by hand: {theme.name} greeting", theme=theme.id)
+
+
+def run(day: date, *, open_pull_request: bool, judge_model: str, director: str, image_model: str,
+        ref: str = "", greeting: bool = False) -> int:
     with main_worktree() if open_pull_request else _no_worktree() as worktree:
-        posted_dir = known_posts(worktree)
-        try:
-            trial._check_free("text", judge_model, False)
+        if greeting:
+            decision = festival_greeting(day)
+        elif ref:
+            decision = chosen(ref)
+        else:
+            posted_dir = known_posts(worktree)
+            try:
+                trial._check_free("text", judge_model, False)
 
-            def chat(system: str, user: str) -> str:
-                return trial._chat(judge_model, system, user, 120, json_mode=True)[0]
+                def chat(system: str, user: str) -> str:
+                    return trial._chat(judge_model, system, user, 120, json_mode=True)[0]
 
-            decision = plan.decide(day, chat, posts_dir=posted_dir)
-        finally:
-            shutil.rmtree(posted_dir, ignore_errors=True)
+                decision = plan.decide(day, chat, posts_dir=posted_dir)
+            finally:
+                shutil.rmtree(posted_dir, ignore_errors=True)
         print(f"{day}: {decision.kind}: {decision.reason}")
         if decision.kind == "quiet":
             return 0
@@ -214,13 +240,15 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--date", help="YYYY-MM-DD; default today")
     parser.add_argument("--no-pr", action="store_true", help="write the post locally; no branch, push or PR")
+    parser.add_argument("--ref", default="", help="skip deciding and post this: owner/repo@tag or owner/repo#N")
+    parser.add_argument("--greeting", action="store_true", help="skip deciding: a greeting for today's festival")
     parser.add_argument("--judge", default=JUDGE)
     parser.add_argument("--director", default=DIRECTOR)
     parser.add_argument("--image-model", default=trial.DEFAULT_IMAGE_MODEL)
     args = parser.parse_args(argv)
     day = date.fromisoformat(args.date) if args.date else date.today()
     return run(day, open_pull_request=not args.no_pr, judge_model=args.judge, director=args.director,
-               image_model=args.image_model)
+               image_model=args.image_model, ref=args.ref, greeting=args.greeting)
 
 
 if __name__ == "__main__":

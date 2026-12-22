@@ -40,6 +40,7 @@ jobs:
     outputs:
       pages: ${{ steps.select.outputs.pages }}
       worker: ${{ steps.select.outputs.worker }}
+      cron: ${{ steps.select.outputs.cron }}
       lixeditor: ${{ steps.select.outputs.lixeditor }}
       cli: ${{ steps.select.outputs.cli }}
       vscode: ${{ steps.select.outputs.vscode }}
@@ -60,6 +61,7 @@ jobs:
         run: |
           pages=false
           worker=false
+          cron=false
           lixeditor=false
           cli=false
           vscode=false
@@ -68,9 +70,9 @@ jobs:
 
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "$MANUAL_TARGET" in
-              all) pages=true; worker=true; lixeditor=true; cli=true; vscode=true; catalog=true ;;
+              all) pages=true; worker=true; cron=true; lixeditor=true; cli=true; vscode=true; catalog=true ;;
               pages) pages=true ;;
-              worker) worker=true ;;
+              worker) worker=true; cron=true ;;
               packages) lixeditor=true; cli=true ;;
               vscode) vscode=true ;;
               catalog) catalog=true ;;
@@ -87,6 +89,7 @@ jobs:
                 packages/lixeditor/*) lixeditor=true ;;
                 packages/lixblogs-cli/*|.agents/skills/*) cli=true ;;
                 packages/vscode-lixeditor/*) vscode=true ;;
+                worker/cron/*) cron=true ;;
                 worker/*) worker=true ;;
                 payouts.catalog.json|scripts/sync-payouts-tiers.mjs) catalog=true ;;
               esac
@@ -98,7 +101,7 @@ jobs:
             done <<< "$files"
           fi
 
-          for output in pages worker lixeditor cli vscode catalog bump; do
+          for output in pages worker cron lixeditor cli vscode catalog bump; do
             printf '%s=%s\n' "$output" "${!output}" >> "$GITHUB_OUTPUT"
           done
 
@@ -288,9 +291,7 @@ jobs:
   # Collab Worker through the shared Elixpo workflow. Today's job deployed it with the
   # repository root's wrangler (`--config worker/collab/wrangler.toml`), so the same
   # locked version is installed into worker/collab before the bundle check and deploy;
-  # worker/collab's own lockfile still pins wrangler 3. The cron Worker stays off in CI:
-  # deploy.sh only ships it when the encrypted .env greps as ENABLE_WEEKLY_DIGEST=true,
-  # which it never does in CI.
+  # worker/collab's own lockfile still pins wrangler 3.
   worker:
     name: Cloudflare Workers
     needs: changes
@@ -308,6 +309,41 @@ jobs:
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  cron:
+    name: Cloudflare Cron Worker
+    needs: changes
+    if: >-
+      github.repository == 'elixpo/blogs.elixpo' &&
+      github.ref == 'refs/heads/main' && needs.changes.outputs.cron == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Deploy cron Worker and its secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          secrets_file=$(mktemp)
+          trap 'rm -f "$secrets_file"' EXIT
+          node --input-type=module <<'NODE' > "$secrets_file"
+          const secret = process.env.CRON_SECRET;
+          if (!secret) throw new Error('CRON_SECRET is not configured');
+          process.stdout.write(JSON.stringify({ CRON_SECRET: secret }));
+          NODE
+          version=$(node -p "require('./package-lock.json').packages['node_modules/wrangler'].version")
+          npm exec --yes --package "wrangler@$version" -- wrangler deploy \
+            --config worker/cron/wrangler.toml --secrets-file "$secrets_file"
 
   # Pages through the shared Elixpo workflow: npm ci, the OAuth client-id check, the
   # next-on-pages build, D1 migrations on lixblogs, then `wrangler pages deploy`.

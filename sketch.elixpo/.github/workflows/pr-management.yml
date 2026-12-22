@@ -212,10 +212,15 @@ jobs:
               return;
             }
 
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              body: closingComment,
-            });
-            console.log(`Added comment: ${closingComment}`);
+            // Best-effort: fork PRs have a read-only token (see header note).
+            try {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body: closingComment,
+              });
+              console.log(`Added comment: ${closingComment}`);
+            } catch (error) {
+              console.log(`Could not add comment ${closingComment}: ${error.message}`);
+            }

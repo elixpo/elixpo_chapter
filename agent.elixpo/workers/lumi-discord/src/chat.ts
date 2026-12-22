@@ -9,9 +9,10 @@
  */
 
 import { plan } from "./ai.ts";
-import { THREAD_FOR, THREAD_TYPES, answerCard, bot, confirmMessage, threadHistory } from "./discord.ts";
+import { digestAction } from "./digest.ts";
+import { THREAD_FOR, THREAD_TYPES, answerCard, bot, threadHistory } from "./discord.ts";
 import type { Env, Json } from "./env.ts";
-import { type Action, check, tierFromRoles } from "./github.ts";
+import { applyActions, tierFromRoles } from "./github.ts";
 import { NO_PINGS, clip } from "./ui.ts";
 
 /** True when the message is for Lumi: it mentions her or replies to her, in a server, from a person. */
@@ -70,22 +71,14 @@ export async function onMessage(env: Env, msg: Json, me: string): Promise<void> 
   await bot(env, "POST", `/channels/${target}/typing`).catch(() => undefined);
 
   const history = inThread ? await threadHistory(env, target, me, msg.id) : "";
-  const planned: Action[] = [];
-  const refused: string[] = [];
+  const who = { id: String(msg.author.id), name: String(msg.author.global_name || msg.author.username || "someone") };
   try {
-    const p = await plan(env, request, t, history);
-    for (const raw of p.actions) {
-      const checked = check(raw, t);
-      if (typeof checked === "string") refused.push(checked);
-      else planned.push(checked);
-    }
-    await reply(answerCard(p.reply, refused), target, inPlace);
+    const p = await plan(env, request, t, history, who.id);
+    // GitHub changes run straight away (no confirmation); the results go under her reply.
+    const done = p.actions.length ? await applyActions(env, p.actions, t, who) : [];
+    const outcome = p.digest ? await digestAction(env, p.digest.do, who, channel, p.digest.github) : "";
+    await reply(answerCard([p.reply, outcome, ...done].filter(Boolean).join("\n"), []), target, inPlace);
   } catch (err) {
     await reply({ content: `-# I tripped over some bamboo (${(err as Error).message}). Try again in a minute.` }, target, inPlace);
-    return;
-  }
-  if (planned.length) {
-    const thread = inThread || !inPlace ? target : "";
-    await bot(env, "POST", `/channels/${target}/messages`, { ...confirmMessage(planned, thread, String(msg.author.id)), allowed_mentions: NO_PINGS });
   }
 }

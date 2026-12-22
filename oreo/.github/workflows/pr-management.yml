@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   pr-management:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

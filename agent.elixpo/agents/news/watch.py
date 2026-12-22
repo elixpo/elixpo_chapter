@@ -136,11 +136,14 @@ def fetch_release(ref: str) -> dict:
     response = httpx.get(f"{picks.GITHUB}/repos/{repo}/releases/tags/{tag}", headers=picks._headers(), timeout=30)
     response.raise_for_status()
     data = response.json()
+    about = httpx.get(f"{picks.GITHUB}/repos/{repo}", headers=picks._headers(), timeout=30)
+    description = (about.json().get("description") or "") if about.status_code < 300 else ""
     return {"repo": repo, "tag": tag, "title": data.get("name") or tag, "url": data["html_url"],
-            "body": (data.get("body") or "")[:3000], "author": (data.get("author") or {}).get("login", "")}
+            "body": (data.get("body") or "")[:3000], "author": (data.get("author") or {}).get("login", ""),
+            "description": description}
 
 
 def describe_release(release: dict) -> str:
-    return "\n".join([f"Release of an Elixpo project: {release['repo']} {release['tag']}",
-                      f"Title: {release['title']}", f"Link: {release['url'].removeprefix('https://')}",
-                      "Release notes:", "<<<", release["body"], ">>>"])
+    about = [f"What the project is (its own description): {d}"] if (d := release.get("description")) else []
+    return "\n".join([f"Release of an Elixpo project: {release['repo']} {release['tag']}", *about,
+                      f"Title: {release['title']}", "Release notes:", "<<<", release["body"], ">>>"])

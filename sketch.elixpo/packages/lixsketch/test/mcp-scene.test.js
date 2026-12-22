@@ -77,3 +77,18 @@ test('estimates MCP text bounds for one-line, multi-line, and large-font text', 
   assert.ok(byId['large-text'].width > byId['short-text'].width * 2);
   assert.ok(byId['large-text'].height > byId['short-text'].height * 2);
 });
+
+test('allows clearing parentFrame and groupId on text shapes', () => {
+  const { scene: initial } = applyScenePatch(createEmptyScene(), [
+    { op: 'add', shape: { type: 'frame', shapeID: 'f1', x: 0, y: 0, width: 300, height: 200 } },
+    { op: 'add', shape: { type: 'text', shapeID: 't1', x: 20, y: 20, text: 'Hello', parentFrame: 'f1', groupId: 'g1' } },
+  ]);
+  const { scene: updated } = applyScenePatch(initial, [
+    { op: 'update', shapeID: 't1', changes: { parentFrame: null, groupId: null } },
+  ]);
+  const textShape = updated.shapes.find((s) => s.shapeID === 't1');
+  const frameShape = updated.shapes.find((s) => s.shapeID === 'f1');
+  assert.equal(textShape.parentFrame, null);
+  assert.equal(textShape.groupId, null);
+  assert.deepEqual(frameShape.containedShapeIDs, []);
+});

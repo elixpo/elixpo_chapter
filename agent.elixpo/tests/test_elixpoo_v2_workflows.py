@@ -89,6 +89,25 @@ def test_callers_pass_exactly_the_secrets_their_reusable_declares() -> None:
                 assert required <= passed, (folder.name, name, required - passed)
 
 
+def test_merge_memory_accepts_the_gist_id_input_and_legacy_secret() -> None:
+    for folder in (ROOT / ".github/workflows", ROOT / "distribution/workflows"):
+        caller = yaml.safe_load((folder / "elixpoo-merge-memory.yml").read_text())
+        job = caller["jobs"]["remember"]
+        assert job["with"]["gist_id"] == "${{ vars.ELIXPOO_FOLLOWUP_GIST_ID }}", folder
+        assert "gist_id" not in (job.get("secrets") or {}), folder
+
+    reusable = yaml.safe_load((ROOT / ".github/workflows/elixpoo-merge-memory-reusable.yml").read_text())
+    call = reusable[True]["workflow_call"]
+    assert call["inputs"]["gist_id"]["type"] == "string"
+    assert call["inputs"]["gist_id"]["required"] is False
+    assert call["secrets"]["gist_id"]["required"] is False
+    step = next(
+        step for step in reusable["jobs"]["remember"]["steps"]
+        if step.get("run") == "python -m agents.elixpoo_v2 merge-memory"
+    )
+    assert step["env"]["ELIXPOO_FOLLOWUP_GIST_ID"] == "${{ inputs.gist_id || secrets.gist_id }}"
+
+
 CACHED = ("elixpoo-triage-reusable.yml", "elixpoo-mention-reusable.yml")
 
 

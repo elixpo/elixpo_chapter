@@ -230,6 +230,7 @@ function formatStars(n) {
 const GH_REPO = 'elixpo/sketch.elixpo'
 const STARS_CACHE_KEY = `gh-stars:${GH_REPO}`
 const STARS_TTL_MS = 10 * 60 * 1000 // 10 minutes — unauth GitHub API is 60 req/hr
+const SITE_THEME_KEY = 'lixsketch-site-theme'
 
 function useGitHubStars(repo) {
   const [stars, setStars] = useState(null)
@@ -273,6 +274,7 @@ function useGitHubStars(repo) {
 export default function LandingNav() {
   const [resourcesOpen, setResourcesOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [siteTheme, setSiteTheme] = useState('light')
   const dropdownRef = useRef(null)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
   const initAuth = useAuthStore((state) => state.init)
@@ -281,6 +283,18 @@ export default function LandingNav() {
   const { t } = useTranslation()
 
   useEffect(() => { initAuth() }, [initAuth])
+
+  useEffect(() => {
+    let storedTheme = document.documentElement.dataset.siteTheme
+    try {
+      storedTheme = localStorage.getItem(SITE_THEME_KEY) || storedTheme
+    } catch {
+      // Keep the theme initialized by the document when storage is unavailable.
+    }
+    const theme = storedTheme === 'dark' ? 'dark' : 'light'
+    setSiteTheme(theme)
+    document.documentElement.dataset.siteTheme = theme
+  }, [])
 
   useEffect(() => {
     function handleOutsideClick(e) {
@@ -298,6 +312,17 @@ export default function LandingNav() {
     { href: '/templates', label: t('landing.nav.templates') },
     { href: '/docs', label: t('landing.resources.docs') },
   ]
+
+  const toggleSiteTheme = () => {
+    const nextTheme = siteTheme === 'dark' ? 'light' : 'dark'
+    setSiteTheme(nextTheme)
+    document.documentElement.dataset.siteTheme = nextTheme
+    try {
+      localStorage.setItem(SITE_THEME_KEY, nextTheme)
+    } catch {
+      // The current page still changes theme when storage is unavailable.
+    }
+  }
 
   return (
     <>
@@ -354,6 +379,17 @@ export default function LandingNav() {
         </nav>
 
         <div className="lx-header-actions">
+          <button
+            type="button"
+            onClick={toggleSiteTheme}
+            aria-label={`Switch to ${siteTheme === 'dark' ? 'light' : 'dark'} mode`}
+            aria-pressed={siteTheme === 'dark'}
+            title={`Switch to ${siteTheme === 'dark' ? 'light' : 'dark'} mode`}
+            className="lx-ghost lx-theme-toggle"
+          >
+            <i className={`bx ${siteTheme === 'dark' ? 'bx-sun' : 'bx-moon'} text-base`} aria-hidden="true" />
+            <span>{siteTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
           <a
             href={`https://github.com/${GH_REPO}`}
             target="_blank"

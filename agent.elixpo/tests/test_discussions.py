@@ -290,6 +290,25 @@ async def test_safety_gate_accepts_only_explicit_safe_verdict():
             await safety_check(router, "draft")
 
 
+@pytest.mark.asyncio
+async def test_safety_gate_treats_a_content_filter_refusal_as_unsafe():
+    import httpx
+
+    class Refusing:
+        async def call(self, *args, **kwargs):
+            request = httpx.Request("POST", "https://gen.pollinations.ai/v1/chat/completions")
+            raise httpx.HTTPStatusError("422: The response was filtered due to the prompt triggering "
+                                        "Azure OpenAI's content management policy", request=request,
+                                        response=httpx.Response(422, request=request))
+
+    with pytest.raises(UnsafeDraft):
+        await safety_check(Refusing(), "draft")
+    from agents.elixpoo_v2.model import safety_check as v2_safety_check
+
+    with pytest.raises(ValueError, match="content filter"):
+        await v2_safety_check(Refusing(), "draft")
+
+
 class FakeGraphQLAPI:
     def __init__(self):
         self.calls = []

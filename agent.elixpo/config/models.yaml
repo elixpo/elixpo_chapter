@@ -25,5 +25,6 @@ roles:
   # GitHub Discussions
   discussions:   { model: openai/gpt-5.4-nano }
 
-  # safety gate before any public post — costs ~nothing
-  safety:        { model: qwen-safety, tools: false }
+  # safety gate before any public post. Pollinations made qwen-safety (qwen3guard) paid-only in
+  # December 2026 and no free guard model is left, so a free general model gives the SAFE/UNSAFE verdict.
+  safety:        { model: openai/gpt-5.4-nano, tools: false }

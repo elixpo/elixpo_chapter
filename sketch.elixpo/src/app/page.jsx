@@ -282,7 +282,7 @@ export default function LandingPage() {
               className="lx-card lx-card-hover"
             >
               <div className="lx-card-body min-h-[260px]">
-                <IconBlob tone={artTone(i)} icon={feature.icon} size={56} className="mb-6" />
+                <IconBlob tone={artTone(i)} icon={feature.icon} size={56} className="lx-pastel-icon mb-6" />
                 <small>{String(i + 1).padStart(2, '0')} / Feature</small>
                 <h3>{feature.title}</h3>
                 <p>{feature.description}</p>
@@ -340,7 +340,7 @@ export default function LandingPage() {
               className="lx-card flex items-center justify-between gap-3 p-5"
             >
               <span className="text-lg font-semibold tracking-tight">{tool.name}</span>
-              <IconBlob tone={artTone(i)} icon={`bx ${tool.icon}`} size={44} round />
+              <IconBlob tone={artTone(i)} icon={`bx ${tool.icon}`} size={44} round className="lx-pastel-icon" />
             </motion.div>
           ))}
         </div>

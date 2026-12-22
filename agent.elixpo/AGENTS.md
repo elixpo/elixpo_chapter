@@ -16,7 +16,7 @@ Elixpoo v2 is Elixpo's organization-wide GitHub project-management agent. It cla
 - Thin callers: `distribution/workflows/`.
 - Rollout policy: `config/elixpoo_rollout.yaml`; audit with `python -m agents.rollout_audit`.
 - Durable authority: GitHub repositories and Project V2. The approved Gist is a bounded, revision-checked cache and merged-change ledger.
-- All model calls use `rtk.Router`; every public model-authored response passes `qwen-safety`.
+- All model calls use `rtk.Router`; every public model-authored response passes the `safety` role (a SAFE/UNSAFE verdict; see `config/models.yaml`).
 
 ## Authorization
 

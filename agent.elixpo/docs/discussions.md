@@ -113,4 +113,4 @@ the safety gate and prints the exact preview without creating a post or label.
 - Mood variance: stable for the same merge set, weighted only among genres whose
   evidence thresholds passed, and biased away from recently repeated mood labels.
 - Hard constraints: maintenance-only changes rest, critical changes announce as
-  alert, every public draft passes `qwen-safety`, and idempotency markers remain stable.
+  alert, every public draft passes the `safety` model, and idempotency markers remain stable.

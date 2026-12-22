@@ -8,8 +8,9 @@ pub use client::{McpDiagnostic, StdioMcpLimits, register_stdio_servers};
 pub use http_client::{StreamableHttpLimits, register_streamable_http_servers};
 pub use oauth::{DefaultTokenStore, FileTokenStore, KeyringTokenStore, OAuthTokenStore};
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -30,6 +31,55 @@ pub struct McpDispatcher {
     approvals: Arc<dyn ApprovalBroker>,
     mode: AgentMode,
     server_version: String,
+    in_flight: Mutex<HashMap<RequestKey, CancellationToken>>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+enum RequestKey {
+    String(String),
+    Int(i64),
+    Uint(u64),
+    Other(String),
+}
+
+impl RequestKey {
+    fn from_value(value: &Value) -> Option<Self> {
+        if value.is_null() {
+            return None;
+        }
+        if let Some(int) = value.as_i64() {
+            Some(Self::Int(int))
+        } else if let Some(uint) = value.as_u64() {
+            Some(Self::Uint(uint))
+        } else if let Some(text) = value.as_str() {
+            Some(Self::String(text.to_owned()))
+        } else {
+            Some(Self::Other(value.to_string()))
+        }
+    }
+}
+
+struct InFlightRequestGuard<'a> {
+    in_flight: &'a Mutex<HashMap<RequestKey, CancellationToken>>,
+    key: Option<RequestKey>,
+    token: CancellationToken,
+}
+
+impl Drop for InFlightRequestGuard<'_> {
+    fn drop(&mut self) {
+        let Some(key) = self.key.take() else {
+            return;
+        };
+        let mut active = self
+            .in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(current) = active.get(&key)
+            && current.shares_signal_with(&self.token)
+        {
+            active.remove(&key);
+        }
+    }
 }
 
 impl McpDispatcher {
@@ -45,6 +95,7 @@ impl McpDispatcher {
             approvals,
             mode,
             server_version: server_version.into(),
+            in_flight: Mutex::new(HashMap::new()),
         }
     }
 
@@ -74,7 +125,7 @@ impl McpDispatcher {
         let params = object.get("params").unwrap_or(&Value::Null);
         let Some(id) = id else {
             if method == "notifications/cancelled" {
-                cancellation.cancel();
+                self.cancel_request(params);
             }
             return None;
         };
@@ -139,12 +190,13 @@ impl McpDispatcher {
         if !arguments.is_object() {
             return response_error(id, -32602, "tool arguments must be an object");
         }
+        let guard = self.register_request(id, cancellation);
         match self.host.call(
             name,
             &arguments,
             self.mode,
             self.approvals.as_ref(),
-            cancellation,
+            &guard.token,
         ) {
             Ok(output) => response_result(id, &tool_result(output)),
             Err(error) if error.kind == ToolCallErrorKind::UnknownTool => {
@@ -157,6 +209,43 @@ impl McpDispatcher {
                     "isError": true
                 }),
             ),
+        }
+    }
+
+    fn register_request(
+        &self,
+        id: &Value,
+        cancellation: &CancellationToken,
+    ) -> InFlightRequestGuard<'_> {
+        let request_token = CancellationToken::default();
+        if cancellation.is_cancelled() {
+            request_token.cancel();
+        }
+        let key = RequestKey::from_value(id);
+        if let Some(key) = key.as_ref() {
+            let mut active = self
+                .in_flight
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            active.insert(key.clone(), request_token.clone());
+        }
+        InFlightRequestGuard {
+            in_flight: &self.in_flight,
+            key,
+            token: request_token,
+        }
+    }
+
+    fn cancel_request(&self, params: &Value) {
+        let Some(key) = params.get("requestId").and_then(RequestKey::from_value) else {
+            return;
+        };
+        let active = self
+            .in_flight
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(token) = active.get(&key) {
+            token.cancel();
         }
     }
 }
@@ -402,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn cancellation_notification_sets_the_shared_token() {
+    fn cancellation_notification_does_not_cancel_later_tool_calls() {
         let dispatcher = dispatcher(AgentMode::Auto, RiskClass::ReadOnly);
         let cancellation = CancellationToken::default();
         assert!(
@@ -413,7 +502,105 @@ mod tests {
                 )
                 .is_none()
         );
-        assert!(cancellation.is_cancelled());
+        assert!(!cancellation.is_cancelled());
+
+        let result = response(
+            &dispatcher
+                .handle_line(
+                    r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fixture","arguments":{}}}"#,
+                    &cancellation,
+                )
+                .expect("request receives a response"),
+        );
+        assert_eq!(result["id"], 2);
+        assert_eq!(result["result"]["isError"], false);
+        assert_eq!(result["result"]["content"][0]["text"], "called");
+    }
+
+    #[test]
+    fn cancellation_notification_cancels_only_matching_in_flight_request() {
+        struct CancellableHandler {
+            started: std::sync::mpsc::Sender<()>,
+        }
+
+        impl ToolHandler for CancellableHandler {
+            fn call(
+                &self,
+                _arguments: &serde_json::Value,
+                cancellation: &CancellationToken,
+            ) -> Result<ToolOutput> {
+                let _ = self.started.send(());
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                while !cancellation.is_cancelled() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                if cancellation.is_cancelled() {
+                    Ok(ToolOutput::text("cancelled"))
+                } else {
+                    Ok(ToolOutput::text("completed"))
+                }
+            }
+        }
+
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let mut host = ToolHost::default();
+        host.register(
+            ToolDescriptor {
+                name: "waiter".to_owned(),
+                description: "Waiter tool".to_owned(),
+                input_schema: serde_json::json!({"type":"object"}),
+                risk: RiskClass::ReadOnly,
+                transport: ToolTransport::Native,
+            },
+            Arc::new(CancellableHandler {
+                started: started_tx,
+            }),
+        )
+        .expect("waiter registration succeeds");
+        let dispatcher =
+            McpDispatcher::new(host, Arc::new(DenyAllApprovals), AgentMode::Auto, "test");
+        let cancellation = CancellationToken::default();
+
+        let first = std::thread::scope(|scope| {
+            let handle = scope.spawn(|| {
+                response(
+                    &dispatcher
+                        .handle_line(
+                            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"waiter","arguments":{}}}"#,
+                            &cancellation,
+                        )
+                        .expect("first request receives a response"),
+                )
+            });
+            started_rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("first request started");
+            assert!(
+                dispatcher
+                    .handle_line(
+                        r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+                        &cancellation,
+                    )
+                    .is_none()
+            );
+            handle.join().expect("first request finishes")
+        });
+
+        assert_eq!(first["id"], 1);
+        assert_eq!(first["result"]["isError"], true);
+        assert_eq!(first["result"]["content"][0]["text"], "tool call cancelled");
+        assert!(!cancellation.is_cancelled());
+
+        let messages = serve(concat!(
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fixture","arguments":{}}}"#,
+            "\n",
+        ));
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert_eq!(messages[0]["id"], 2);
+        assert_eq!(messages[0]["result"]["isError"], false);
+        assert_eq!(messages[0]["result"]["content"][0]["text"], "called");
     }
 
     /// Serves `requests` with a short heartbeat and returns every message sent.

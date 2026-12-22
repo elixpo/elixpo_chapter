@@ -87,8 +87,8 @@ A 2-inch full-colour LCD running at 33 fps with PWM-dimmed backlight. Every app 
 </td>
 <td width="33%" valign="top">
 
-### 📡 Real WiFi + Bluetooth
-Weather, GitHub commits, OTA updates — all live. WiFi power-capped at 11 dBm so a bench supply can run it. BLE for badge-to-badge swaps.
+### 📡 Wi-Fi + USB (Bluetooth planned)
+Weather, GitHub commits, OTA updates and the App Store over Wi-Fi (power-capped at 11 dBm). Talk to a computer over USB with the `falera` CLI; Bluetooth is planned (#101, #124).
 
 </td>
 </tr>
@@ -108,7 +108,7 @@ The badge SHA-checks GitHub Releases in the background. Small patches install th
 <td valign="top">
 
 ### 🤝 Talks to other badges
-IR beacons, BLE advertise + scan, a quest system. Hand someone your badge — they hand you back a new app, a new puzzle, a new high score.
+IR beacons and an IR quest system between badges. Hand someone your badge — they hand you back a new puzzle or a new high score.
 
 </td>
 </tr>

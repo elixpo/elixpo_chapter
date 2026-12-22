@@ -34,7 +34,7 @@ All model traffic goes through `rtk.Router` to Pollinations
 | `triage` | `openai/gpt-5.4-nano` | Elixpoo triage | 1 per human-authored issue or PR event |
 | `repository_agent` | `openai/gpt-5.4-nano` | `@elixpoo` mentions from org members, including requested reviews | 1 per mention |
 | `discussions` | `openai/gpt-5.4-nano` | Discussions posts and replies | 1 per post or reply |
-| `safety` | `qwen-safety` | Gate before posting model-written text publicly | 1 per public post |
+| `safety` | `openai/gpt-5.4-nano` (no free guard model is left) | Gate before posting model-written text publicly | 1 per public post |
 | `classify` | `openai/gpt-5.4-nano` | Older squads (not on the v2 event path) | — |
 
 Every configured model must be free-tier: `paid_only: false` at

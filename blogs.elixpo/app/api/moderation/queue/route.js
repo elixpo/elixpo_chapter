@@ -33,7 +33,7 @@ export async function GET(request) {
     const rows = await selectModerationQueue(db, { limit, now, backfill, blogId });
     const { decompressBlogContent } = await import('../../../../lib/compress');
     const { getBlogCanonicalPath } = await import('../../../../lib/blogUrl');
-    const origin = new URL(request.url).origin;
+    const origin = (process.env.NEXT_PUBLIC_URL || new URL(request.url).origin).replace(/\/+$/, '');
     const posts = [];
     for (const row of rows) {
       let content = null;

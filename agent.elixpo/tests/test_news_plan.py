@@ -118,3 +118,25 @@ def test_last_post(tmp_path):
     _recent_post(tmp_path, "2027-02-08")
     _recent_post(tmp_path, "2027-02-10")
     assert plan.last_post(tmp_path) == date(2027, 2, 10)
+
+
+def test_a_hand_picked_ref_skips_deciding():
+    import pytest
+    from agents.news.run import chosen
+
+    release = chosen("elixpo/crumb.elixpo@v1.9.0")
+    assert (release.kind, release.ref_kind, release.ref) == ("announcement", "release", "elixpo/crumb.elixpo@v1.9.0")
+    assert chosen("elixpo/agent.elixpo#86").ref_kind == "pr"
+    with pytest.raises(SystemExit):
+        chosen("crumb")
+
+
+def test_greeting_by_hand_needs_a_festival():
+    from datetime import date
+
+    import pytest
+    from agents.news.run import festival_greeting
+
+    assert festival_greeting(date(2026, 12, 22)).theme == "christmas"
+    with pytest.raises(SystemExit):
+        festival_greeting(date(2026, 7, 15))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -86,6 +87,69 @@ def occasion_on(day: date, calendar: dict[str, Any] | None = None) -> Theme | No
         if first == day:
             return theme
     return None
+
+
+# How a caption names each themed site: Instagram can't link, so names people recognise, not hosts.
+SITE_NAMES = {"elixpo.com": "the Elixpo home page", "lixrl.com": "LixRL, our link shortener",
+              "sketch.elixpo.com": "LixSketch", "blogs.elixpo.com": "LixBlogs",
+              "accounts.elixpo.com": "Elixpo sign-in", "mail.elixpo.com": "Elixpo Mails",
+              "me.elixpo.com": "our member pages"}
+
+
+ENGINE = ROOT / "agent.elixpo/festive/engine.js"
+PARTICLES = {"snow": "gently falling snow", "sparkle": "sparkles", "confetti": "confetti", "petal": "falling petals",
+             "powder": "drifting colour powder", "sun": "warm sun flecks"}
+GARLANDS = {"lights": "a string of lights along the top", "bunting": "bunting along the top",
+            "toran": "a toran along the top"}
+
+
+def festive_look(theme_id: str, engine: Path = ENGINE) -> list[str]:
+    """What the festive engine actually draws for a theme, read from engine.js so a caption never
+    promises something the sites don't show (Lumi only joins themes that set `lumi: true`)."""
+    try:
+        source = engine.read_text()
+    except OSError:
+        return []
+    line = re.search(rf'^\s*"{re.escape(theme_id)}":\s*\{{(.*?)\}},?\s*$', source, re.M | re.S)
+    if not line:
+        return []
+    body = line.group(1)
+    look = []
+    garland = re.search(r'garland:\s*"(\w+)"', body)
+    if garland:
+        look.append(GARLANDS.get(garland.group(1), "a garland along the top"))
+    particle = re.search(r'particle:\s*"(\w+)"', body)
+    if particle:
+        look.append(PARTICLES.get(particle.group(1), "a few gently falling particles"))
+    if re.search(r"diyas:\s*true", body):
+        look.append("glowing diyas")
+    look.append("a soft glow")
+    if re.search(r"lumi:\s*true", body):
+        look.append("Lumi waving from the corner")
+    return look
+
+
+def web_dressing(theme: Theme, day: date, calendar: dict[str, Any] | None = None) -> str:
+    """What Elixpo's sites look like for this festival right now, from the shared festive calendar
+    (the same file theme.js is built from), or "" when no site is dressed up for it."""
+    calendar = calendar or load_calendar()
+    services = calendar.get("services") or []
+    override = calendar.get("override")
+    festival = next((f for f in calendar.get("festivals") or [] if f["id"] == theme.id), None)
+    if not festival or festival.get("web") is False or not services or override == "none" \
+            or (override and override != theme.id):
+        return ""
+    windows = [w for w in _windows(festival, day.year, calendar.get("defaults") or {}) if w[0] <= day <= w[1]]
+    if not windows and override != theme.id:
+        return ""
+    start, end = (windows[0][0], windows[0][1]) if windows else (day, day)
+    names = [SITE_NAMES.get(host, host) for host in services]
+    look = festive_look(theme.id) or ["a garland along the top", "a soft glow"]
+    badge = f'a small "{festival["greeting"]}" badge' if festival.get("greeting") else "a small greeting badge"
+    look.append(badge)
+    return (f"Elixpo's websites ({', '.join(names)}) are dressed up for {theme.name} from "
+            f"{start:%-d %b} to {end:%-d %b}: {', '.join(look[:-1])} and {look[-1]}. Mention only these "
+            "details. It switches off by itself afterwards.")
 
 
 def season_for(day: date, calendar: dict[str, Any] | None = None) -> str:

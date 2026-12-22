@@ -63,16 +63,22 @@ function niceInterval(range) {
 /**
  * Render graph as SVG markup string.
  * @param {Array} equations - [{expression: string, color: string}]
- * @param {Object} settings - {xMin, xMax, yMin, yMax, showGrid, width, height}
+ * @param {Object} settings - {xMin, xMax, yMin, yMax, showGrid, width, height}; inverted bounds are normalized.
  * @returns {string} SVG markup
  */
 export function renderGraphSVG(equations, settings) {
     const {
-        xMin = -10, xMax = 10,
-        yMin = -10, yMax = 10,
+        xMin: requestedXMin = -10, xMax: requestedXMax = 10,
+        yMin: requestedYMin = -10, yMax: requestedYMax = 10,
         showGrid = true,
         width = 600, height = 400,
     } = settings || {};
+
+    // Normalize each axis before calculating ticks, transforms, and samples.
+    const xMin = Math.min(requestedXMin, requestedXMax);
+    const xMax = Math.max(requestedXMin, requestedXMax);
+    const yMin = Math.min(requestedYMin, requestedYMax);
+    const yMax = Math.max(requestedYMin, requestedYMax);
 
     const pad = { top: 20, right: 20, bottom: 35, left: 45 };
     const plotW = width - pad.left - pad.right;

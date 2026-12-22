@@ -293,6 +293,10 @@ async def mention_one(api, router, event: dict, config: dict, project=None) -> d
     action = authorize_action(action, member=True)
     applied: list[str] = []
     if not action.preview_only:
+        # New public text is checked before anything is written, not only the reply afterwards.
+        new_text = "\n\n".join(part for part in (action.title, action.body) if part)
+        if new_text:
+            await safety_check(router, new_text)
         if action.title and action.title.strip() != str(subject.get("title") or "").strip():
             await api.update_issue(owner, repo, number, title=action.title)
             applied.append("title")

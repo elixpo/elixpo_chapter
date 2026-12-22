@@ -900,33 +900,19 @@ def main():
         ef.parent.mkdir(parents=True, exist_ok=True); ef.write_text(json.dumps(emap, indent=1))
         print(f"saved {len(emap)} emoji codes to {ef} (for the Lumi feeds)")
 
-    print("\n== 10b. Webhooks for the watcher bots (URLs saved privately, never printed)")
-    hooks_file = Path.home() / ".config/elixpo-discord/webhooks.json"
-    hooks = json.loads(hooks_file.read_text()) if hooks_file.exists() else {}
-    LUMI_ICON = LUMI.parents[2] / "pitch-deck/assets/lumi-mark.webp"
+    print("\n== 10b. One identity: Lumi posts every feed herself, so webhooks this app made are removed")
+    # Feeds (#status, #infra-alerts, #pr-updates, #announcements, #mod-log) are posted with the bot
+    # token by status.elixpo, merge memory, the news publisher and the Worker. Webhooks show under
+    # their own names, so the ones this app (or an older run of this script) created are deleted.
     app_id = (call("GET", "/applications/@me", fatal=False) or {}).get("id")
-    # announcements: the news pipeline's posts; mod-log: an audit line for every GitHub action Lumi takes
-    for ch, hook_name in [("status", "Lumi Status"), ("deployments", "Lumi Deploys"),
-                          ("infra-alerts", "Lumi Alerts"), ("pr-updates", "Lumi Changelog"),
-                          ("announcements", "Lumi News"), ("mod-log", "Lumi Audit")]:
-        cid = ids.get(ch)
-        if not cid or str(cid).startswith("<"):
-            print(f"would create webhook {hook_name} in {ch}"); continue
-        # Reuse any webhook this app made in the channel, whatever it is called now, so re-runs never duplicate.
-        found = next((w for w in call("GET", f"/channels/{cid}/webhooks", fatal=False) or []
-                      if w.get("token") and (w.get("application_id") == app_id or w.get("name") == hook_name)), None)
-        if not found:
-            found = write("POST", f"/channels/{cid}/webhooks", {"name": hook_name, "avatar": png_data(LUMI_ICON, 256)}, f"webhook {hook_name} in {ch}", fatal=False)
-        elif found.get("name") != hook_name:
-            write("PATCH", f"/webhooks/{found['id']}", {"name": hook_name, "avatar": png_data(LUMI_ICON, 256)}, f"webhook {found['name']} → {hook_name}", fatal=False)
-        else:
-            print(f"ok webhook {hook_name} in {ch}")
-        if found and found.get("token"):
-            hooks[ch] = f"https://discord.com/api/webhooks/{found['id']}/{found['token']}"
-    if hooks and not DRY:
-        hooks_file.parent.mkdir(parents=True, exist_ok=True)
-        hooks_file.write_text(json.dumps(hooks, indent=1)); hooks_file.chmod(0o600)
-        print(f"saved {len(hooks)} webhook URLs to {hooks_file} (chmod 600)")
+    old_names = {"Lumi Status", "Lumi Deploys", "Lumi Alerts", "Lumi Changelog", "Lumi News", "Lumi Audit"}
+    for hook in call("GET", f"/guilds/{gid}/webhooks", fatal=False) or []:
+        if hook.get("application_id") == app_id or hook.get("name") in old_names:
+            write("DELETE", f"/webhooks/{hook['id']}", None, f"remove webhook {hook['name']}", fatal=False)
+    hooks_file = Path.home() / ".config/elixpo-discord/webhooks.json"
+    if hooks_file.exists() and not DRY:
+        hooks_file.unlink()
+        print(f"removed {hooks_file}: the webhook URLs in it no longer work")
 
     print("\n== 10c. Server stickers (5 free slots)")
     have_st = {s["name"] for s in call("GET", f"/guilds/{gid}/stickers") or []}

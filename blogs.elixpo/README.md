@@ -369,13 +369,20 @@ our **[Code of Conduct](CODE_OF_CONDUCT.md)** before participating.
 ## Google Summer of Code 2027
 
 Elixpo is applying to be a mentoring organisation for Google Summer of Code
-2027. Google has not announced the 2027 programme yet, and Elixpo has not been
-accepted. LixBlogs hosts two proposed project ideas:
+2027 (organisation applications run 18 January – 2 February 2027). LixBlogs hosts
+two project ideas, final since 21 December 2026:
 
-| Idea | Size | Difficulty | Mentors (primary / backup) |
-| --- | --- | --- | --- |
-| [LixBlogs read-access policy and offline conformance harness](https://gsoc.elixpo.com/ideas/lixblogs-read-access-policy/) | 175 h | Hard | [Divyanshu](https://github.com/divyanshuj91) / [Vivek Yadav](https://github.com/ez-vivek) |
-| [LixBlogs CLI automation contract v1](https://gsoc.elixpo.com/ideas/lixblogs-cli-contract/) | 90 h | Easy | [Divyanshu](https://github.com/divyanshuj91) / [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) |
+| Idea | Size | Difficulty | Mentors (primary / backup) | Idea issue |
+| --- | --- | --- | --- | --- |
+| [LixBlogs on the Fediverse: ActivityPub and Webmention](https://gsoc.elixpo.com/ideas/lixblogs-fediverse/) | 175 h (350 h extended) | Hard | [Souvik Das](https://github.com/dasouvik122005) / [Ayushman Bhattacharya](https://github.com/Circuit-Overtime) | [#685](https://github.com/elixpo/blogs.elixpo/issues/685) |
+| [Portable LixBlogs: import from anywhere, export everything](https://gsoc.elixpo.com/ideas/lixblogs-portable/) | 175 h (350 h extended) | Intermediate | [Divyanshu Jha](https://github.com/divyanshuj91) / [Souvik Das](https://github.com/dasouvik122005) | [#686](https://github.com/elixpo/blogs.elixpo/issues/686) |
+
+Each idea is split into milestone issues labelled
+[`gsoc-2027-locked`](https://github.com/elixpo/blogs.elixpo/issues?q=label%3Agsoc-2027-locked).
+They are reserved for the contributor selected for that idea, so please don't
+open implementation pull requests for them before the programme. Design
+questions and proposal drafts are welcome on the idea issue. To get to know the
+codebase now, take an [open, unassigned `warm-up` issue](https://github.com/elixpo/blogs.elixpo/issues?q=is%3Aissue+is%3Aopen+label%3Awarm-up+no%3Aassignee).
 
 **How to start**
 
@@ -394,8 +401,9 @@ decrypting configuration. Once accepted, contributors receive SOPS access
 scoped to their project (for example for integration tests or staging), which
 is revoked when the programme ends.
 
-Questions go to **gsoc@elixpo.com**. GitHub Discussions for GSoC open once
-Google announces the 2027 dates.
+Questions about an idea go to its Discussions thread ([LixBlogs on the Fediverse](https://github.com/orgs/elixpo/discussions/127) and [Portable LixBlogs](https://github.com/orgs/elixpo/discussions/128));
+programme questions to **gsoc@elixpo.com**. For quick help, join the
+[Elixpo Discord](https://discord.gg/j22vEqEy4b).
 
 _Google Summer of Code is a programme of Google LLC; Elixpo is applying as a
 mentoring organisation and is not affiliated with or endorsed by Google._

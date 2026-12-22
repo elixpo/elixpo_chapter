@@ -1,7 +1,7 @@
 """Deterministic token and loop diagnosis over the RTK ledger, plus one deduplicated incident.
 
 Diagnosis never calls a model. The only model call in the squad is the
-qwen-safety check on an incident body, made only when one is about to be
+safety check on an incident body, made only when one is about to be
 posted. The Doctor reads ledger rows and GitHub issues. It never changes
 another squad's state, re-runs a squad or raises a budget.
 """
@@ -292,7 +292,7 @@ async def report_incident(
                 "fingerprint": previous, "reported_at": previous_at.isoformat()}
 
     body = render_incident(report, repository=repository)
-    await safety(body)  # raises when qwen-safety does not return SAFE; nothing is posted
+    await safety(body)  # raises when the safety model does not return SAFE; nothing is posted
     stamp = f"<!-- elixpoo:doctor fingerprint={report['fingerprint']} at={current.isoformat()} -->"
     if dry_run:
         return {"status": "preview", "issue": incident["number"] if incident else None, "body": body}

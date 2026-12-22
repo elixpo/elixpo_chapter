@@ -9,9 +9,8 @@ const SITE_TAGLINE = 'Open Source Infinite Canvas, Hand Drawn Aesthetics, Built 
 const SITE_DESCRIPTION =
   'LixSketch is a free, open-source collaborative whiteboard for technical diagrams, wireframes, flowcharts, architecture drawings, and presentations. No login required — start drawing instantly as a guest. Features AI-powered smart editing (Beta), end-to-end encrypted sharing, real-time collaboration with live cursors, a Notion-style docs editor, LixScript DSL for scripted diagrams, 5,000+ icons, and a VS Code extension. Runs entirely in the browser. Forever free.'
 
-// Site routes always render light. Only the workspace routes (/c, /room, /s)
-// restore persisted themes, and they restore two independent values before
-// React hydrates so neither flashes:
+// The public site restores its own theme. Workspace routes (/c, /room, /s)
+// restore two independent themes before React hydrates so neither flashes:
 //   - canvas theme  -> localStorage 'lixsketch-canvas-theme' (legacy 'theme'
 //                      is read as a fallback; useUIStore migrates it)
 //   - UI theme      -> localStorage 'lix_ui_prefs'.uiTheme
@@ -19,7 +18,11 @@ const SITE_DESCRIPTION =
 const canvasThemeBootstrap = `
   (() => {
     try {
-      if (!/^\\/(c|room|s)\\//.test(location.pathname)) return;
+      if (!/^\\/(c|room|s)\\//.test(location.pathname)) {
+        document.documentElement.dataset.siteTheme =
+          localStorage.getItem('lixsketch-site-theme') === 'dark' ? 'dark' : 'light';
+        return;
+      }
       const themes = ['light', 'dark', 'system'];
       let prefs = {};
       try { prefs = JSON.parse(localStorage.getItem('lix_ui_prefs') || '{}') || {}; } catch (_) {}

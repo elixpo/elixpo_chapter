@@ -289,10 +289,12 @@ class MPU6050:
     def enable_motion_int(self, thresh_mg=128, duration_ms=1):
         """Configure the chip to raise INT when |accel| jerks above thresh."""
         # Registers per the MPU6050 RM (Motion Detection Mode).
+        thresh_byte = max(1, min(255, int(thresh_mg / 2)))
+        dur_byte = max(1, min(255, int(duration_ms)))
         self._w(0x37, 0x60)                            # INT pin latched, push-pull
         self._w(0x38, 0x40)                            # int enable: motion only
-        self._w(0x1F, max(1, int(thresh_mg / 2)))      # thresh, 2 mg/LSB
-        self._w(0x20, max(1, int(duration_ms)))        # duration, ms
+        self._w(0x1F, thresh_byte)                     # thresh, 2 mg/LSB (1..255)
+        self._w(0x20, dur_byte)                        # duration, ms (1..255)
 
     def clear_int(self):
         self._i2c.readfrom_mem(self._addr, 0x3A, 1)    # INT_STATUS read clears it

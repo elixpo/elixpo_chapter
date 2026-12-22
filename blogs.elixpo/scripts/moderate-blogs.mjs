@@ -144,21 +144,29 @@ function github(cfg, fetchImpl) {
 
 function app(cfg, fetchImpl) {
   const headers = { 'x-moderation-secret': cfg.moderationSecret, 'Content-Type': 'application/json' };
+  async function readResponse(res, operation) {
+    if (res.ok) return res.json();
+
+    let body = await res.text().catch(() => '');
+    if (cfg.moderationSecret) body = body.replaceAll(cfg.moderationSecret, '[redacted]');
+    const preview = oneLine(body).replaceAll('##[', '## [').slice(0, 200);
+    const challenge = res.headers.get('cf-mitigated') === 'challenge' ? ' (Cloudflare challenge)' : '';
+    throw new Error(`Moderation ${operation} returned HTTP ${res.status}${challenge}${preview ? `: ${preview}` : ''}`);
+  }
+
   return {
     async queue() {
       const q = new URLSearchParams({ limit: String(cfg.maxPerRun), budget: String(cfg.dailyBudget) });
       if (cfg.backfill) q.set('backfill', '1');
       if (cfg.blogId) q.set('blogId', cfg.blogId);
-      const res = await fetchImpl(`${cfg.appUrl}/api/moderation/queue?${q}`, { headers });
-      if (!res.ok) throw new Error(`Moderation queue returned HTTP ${res.status}`);
-      return res.json();
+      const res = await fetchImpl(`${cfg.appUrl}/api/moderation/queue?${q}`, { headers, redirect: 'manual' });
+      return readResponse(res, 'queue');
     },
     async result(payload) {
       const res = await fetchImpl(`${cfg.appUrl}/api/moderation/result`, {
-        method: 'POST', headers, body: JSON.stringify(payload),
+        method: 'POST', headers, redirect: 'manual', body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error(`Moderation result returned HTTP ${res.status}`);
-      return res.json();
+      return readResponse(res, 'result');
     },
   };
 }

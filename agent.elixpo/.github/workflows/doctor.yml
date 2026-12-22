@@ -36,7 +36,7 @@ jobs:
       - name: Diagnose token spend and loops
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          # Used only for the qwen-safety check, and only when an incident is about to be posted.
+          # Used only for the safety check, and only when an incident is about to be posted.
           ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
         run: |
           args=(--timeout 120)

@@ -19,8 +19,16 @@ jobs:
     # Skip elixpoo's own posts: they are made with a personal token, so they
     # start this workflow again and it would answer itself in a loop.
     if: >-
-      ${{ !contains(github.event.comment.body || github.event.review.body ||
-      github.event.pull_request.body || github.event.issue.body, '<!-- elixpoo:') }}
+      ${{
+        !contains(github.event.comment.body || github.event.review.body ||
+        github.event.pull_request.body || github.event.issue.body, '<!-- elixpoo:') &&
+        (
+          (github.event_name != 'pull_request' &&
+           github.event_name != 'pull_request_review' &&
+           github.event_name != 'pull_request_review_comment') ||
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      }}
     permissions:
       contents: read
       issues: write

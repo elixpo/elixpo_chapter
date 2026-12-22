@@ -16,7 +16,8 @@ import time
 
 MAX_ITEMS    = 12   # ring size — last 12 events kept, oldest evicted
 _items       = []   # newest-first
-_last_seen   = 0    # ts of the newest item the user has acknowledged
+_seq         = 0    # monotonic sequence counter incremented on each push()
+_last_seen   = 0    # seq of the newest item the user has acknowledged
 
 
 def _now():
@@ -35,7 +36,10 @@ def push(kind, title, body="", target=None):
       body   one-line subtitle, optional
       target app dir to launch when the user hits A on this entry, or None
     """
+    global _seq
+    _seq += 1
     item = {
+        "seq":    _seq,
         "ts":     _now(),
         "kind":   kind,
         "title":  title,
@@ -57,7 +61,7 @@ def unread_count():
     """How many entries are newer than the last mark_read() call."""
     n = 0
     for it in _items:
-        if it["ts"] > _last_seen:
+        if it["seq"] > _last_seen:
             n += 1
         else:
             break
@@ -65,9 +69,9 @@ def unread_count():
 
 
 def mark_read():
-    """Stamp the read cursor at the newest item's ts (or now if empty)."""
+    """Advance the read cursor to the newest item's sequence number."""
     global _last_seen
-    _last_seen = _items[0]["ts"] if _items else _now()
+    _last_seen = _items[0]["seq"] if _items else _seq
 
 
 def clear():

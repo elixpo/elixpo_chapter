@@ -2,6 +2,11 @@ name: Elixpoo v2 reusable merge memory
 
 on:
   workflow_call:
+    inputs:
+      gist_id:
+        description: Follow-up Gist ID from the ELIXPOO_FOLLOWUP_GIST_ID variable.
+        type: string
+        required: false
     secrets:
       agentic_token:
         required: true
@@ -10,8 +15,12 @@ on:
       pollinations_key:
         required: true
       gist_id:
-        required: true
+        required: false
+      discord_bot_token:
+        description: Lumi's bot token; she posts the changelog herself in #pr-updates.
+        required: false
       discord_webhook:
+        description: Legacy webhook for callers that have not switched to discord_bot_token.
         required: false
 
 jobs:
@@ -37,7 +46,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.agentic_token }}
           ELIXPOO_GIST_AGENTIC_TOKEN: ${{ secrets.gist_token }}
-          ELIXPOO_FOLLOWUP_GIST_ID: ${{ secrets.gist_id }}
+          ELIXPOO_FOLLOWUP_GIST_ID: ${{ inputs.gist_id || secrets.gist_id }}
           ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.pollinations_key }}
+          DISCORD_BOT_TOKEN: ${{ secrets.discord_bot_token }}
           LUMI_CHANGELOG_WEBHOOK: ${{ secrets.discord_webhook }}
         run: python -m agents.elixpoo_v2 merge-memory

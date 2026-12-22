@@ -321,23 +321,43 @@ scene:
 # Caption voice: shared by Instagram, LinkedIn and Discord.
 caption:
   voice: >-
-    A small, warm note from the Elixpo team to the people around us: what changed, why it
-    helps, and who made it happen. Like telling a friend over chai. Technical but plain.
-    Never salesy, never hype.
+    A genuine post from the Elixpo team to everyone who follows us, most of whom are not
+    developers. It reads like a short story told to a friend: hello, here's what happened this
+    week, here's why it's nice, and here are the people who made it. Warm, human and plain;
+    clear, short and crisp. The same caption goes to Instagram and LinkedIn, so it must read
+    well on both: a few short paragraphs, blank lines between them, nothing a reader has to
+    decode. Never a changelog, never salesy, never hype.
   shape:
-    - one short opening line that sets the scene (the season or the occasion)
-    - two or three sentences on the update itself, concrete and specific
-    - thank contributors by GitHub handle when they made the change
-    - one link (the PR, release or project page)
-  length: {instagram_max_chars: 600, linkedin_max_chars: 900}
+    - "open with a hello to everyone on its own line, tied to the season or occasion when there is one (\"Hey all, Merry Christmas in advance!\"), then a blank line"
+    - "tell what happened as a small story (\"This week ...\"): first what the project is, in one plain sentence for someone who has never heard of it, then what changed and why it makes life nicer for the people who use it"
+    - "explain in everyday words: no jargon (TUI, MCP, CLI, API, sandbox, device flow, OTA, transcript, turn, approvals, tool output, token, router), no commands, flags, shortcuts or file names; say what a person sees or gets (\"long answers wrap and page\", \"one key stops the AI mid-answer\", \"your passwords stay out of the AI's reach\")"
+    - "stay accurate while simplifying: each sentence must still be true to the source; never blur a change into something vaguer or different"
+    - "pick the one or two changes people will care about most; never list every feature"
+    - "thank the people who did it in one warm sentence: every human contributor the source names, as a proper list (\"A big thank you to ann, bob and cat on GitHub for building it\"), \"on GitHub\" once at the end; when the source lists someone as a new or first-time contributor, add a warm welcome to them by name"
+    - "close by saying where to find it in words, naming this post's own project with its capital letter, as its own paragraph (\"<Project> is on our GitHub, elixpo\"), never a web address: Instagram links are not clickable"
+    - "short paragraphs with a blank line between them"
+  length: {instagram_max_chars: 900, linkedin_max_chars: 1200}
   hashtags: {max: 3, always: ["#Elixpo"], optional: ["#OpenSource", "#BuiltInTheOpen"]}
   avoid:
     - "exclamation-mark chains, and more than one emoji per paragraph"
     - "words like revolutionary, game-changing, excited to announce, unlock, leverage, seamless"
     - "claims the PR or release does not support"
+    - "links and web addresses of any kind (the Discord post adds the links itself)"
+    - "lines about what is missing (\"none\", \"n/a\", \"no first-time contributors\"): leave them out"
+    - "calling the project \"Elixpo\": Elixpo is the organisation, name the project itself"
+    - "reading like release notes: brackets full of features, version-speak, slashes and jargon"
     - "anything about GSoC acceptance before it is public"
-  example: >-
-    Snow outside, cocoa inside. ☕ Elixpoo, the agent that keeps our GitHub tidy, got a
-    Doctor this week: it watches how many tokens each run spends and stops a run that starts
-    looping, before it costs anything. Thanks to @koustavx08 for building it.
-    github.com/elixpo/agent.elixpo/pull/86
+  example: |-
+    Hey all, Merry Christmas in advance! 🎄
+
+    This week we shipped a new version of Crumb, our open-source terminal with a built-in AI helper that always asks before it acts.
+
+    Long answers are now much easier to read: they wrap neatly, you can page through them, and one key stops the AI mid-answer.
+
+    Crumb also keeps your passwords and tokens out of the AI's reach, so your secrets stay yours.
+
+    A big thank you to Circuit-Overtime, ArnabOPP and sumitkhond111-del on GitHub for building it, and a warm welcome to sumitkhond111-del for their very first contribution.
+
+    Crumb v1.9.0 is on our GitHub, elixpo.
+
+    #Elixpo #OpenSource #BuiltInTheOpen

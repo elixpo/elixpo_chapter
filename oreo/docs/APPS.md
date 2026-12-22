@@ -19,7 +19,8 @@ python3 tools/validate_app.py apps_market/my_app
 Then put it on a badge over USB (see [CLI.md](CLI.md) for the `falera`
 tool, or `python tools/deploy.py` for the whole OS) and open it from the
 Apps drawer. For the App Store, also run `python3 tools/build_store_index.py`
-(see [`apps_market/README.md`](../apps_market/README.md)).
+(see [`apps_market/README.md`](../apps_market/README.md) and the
+[App Store catalogue format](APP_STORE.md)).
 
 ## Folder layout
 

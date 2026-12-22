@@ -22,7 +22,7 @@ detectors:
 incident:
   label: doctor-incident
   cooldown_hours: 24            # the same anomaly fingerprint is reported at most once per cooldown
-  model_token_ceiling: 400      # the qwen-safety check is the only model call, made only when reporting
+  model_token_ceiling: 400      # the safety check is the only model call, made only when reporting
 
 # Per-run limits enforced inside rtk.Router. Model calls stop once one is reached.
 circuit_breaker:

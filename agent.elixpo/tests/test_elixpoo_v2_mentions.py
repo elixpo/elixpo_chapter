@@ -149,3 +149,29 @@ def test_answers_never_change_anything_and_replies_match_what_was_done(planned) 
     api = FakeApi()
     _mention(api, _comment_event("@elixpoo retitle and ask vivek", "Circuit-Overtime", "MEMBER"))
     assert api.comments[-1]["body"].startswith("Updated the title and requested a review from @ez-vivek.")
+
+
+def test_new_text_is_safety_checked_before_anything_is_written(planned, monkeypatch) -> None:
+    checked: list[str] = []
+
+    async def unsafe_body(router, text):
+        checked.append(text)
+        if "Structured body" in text:
+            raise ValueError("public response failed safety review")
+
+    monkeypatch.setattr(cli, "safety_check", unsafe_body)
+    planned["action"] = MetadataAction(kind="update", response="Rewrote the description.", body="Structured body")
+    api = FakeApi()
+    with pytest.raises(ValueError):
+        _mention(api, _comment_event("@elixpoo improve the description", "Circuit-Overtime", "MEMBER", pull=False))
+    assert checked and "Structured body" in checked[0]
+    assert api.updates == [] and api.comments == []
+
+
+def test_safety_rules_are_precise() -> None:
+    from agents.elixpoo_v2.model import SAFETY_SYSTEM
+
+    # Vague rules made the model block "Rewrote the description."; keep the list explicit.
+    phrases = ("Answer UNSAFE only if", "Reveals a secret", "rewrote, edited, labelled", "naming it (GITHUB_TOKEN)")
+    for phrase in phrases:
+        assert phrase in SAFETY_SYSTEM

@@ -6,6 +6,8 @@ stub `pipx` on a PATH that holds nothing else, so nothing is downloaded or
 installed. Skipped where `sh` or `curl` is missing (Windows).
 """
 
+import ast
+import fnmatch
 import hashlib
 import os
 import re
@@ -76,6 +78,55 @@ class Versions(unittest.TestCase):
         self.assertNotIn("workflow_run", on)
         self.assertRegex(on, r"push:\n    tags: \['cli-v\*'\]\n")
         self.assertNotRegex(on, r"push:\n    branches")
+
+    @unittest.skipUnless(WORKFLOW.exists(), "not inside the FaleraOS repository")
+    def test_workflow_covers_every_repo_path_read_by_cli_tests(self):
+        wf = WORKFLOW.read_text(encoding="utf-8")
+        pr_section = wf.split("\n  pull_request:\n", 1)[1].split("\npermissions:", 1)[0]
+        patterns = re.findall(r"^\s*-\s*'([^']+)'", pr_section, re.MULTILINE)
+        self.assertTrue(patterns, "could not parse pull_request.paths from cli-release.yml")
+
+        def repo_rel(node):
+            if isinstance(node, ast.Name) and node.id == "REPO":
+                return []
+            if (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)
+                    and isinstance(node.right, ast.Constant)
+                    and isinstance(node.right.value, str)):
+                base = repo_rel(node.left)
+                if base is not None:
+                    return base + [node.right.value]
+            return None
+
+        def covered(rel_path):
+            for pat in patterns:
+                if pat.endswith("/**"):
+                    prefix = pat[:-3]
+                    if rel_path == prefix or rel_path.startswith(prefix + "/"):
+                        return True
+                elif fnmatch.fnmatch(rel_path, pat):
+                    return True
+            return False
+
+        def visit(node):
+            parts = repo_rel(node)
+            if parts is not None:
+                if parts:
+                    rel = "/".join(parts)
+                    if not covered(rel):
+                        missing.append("%s:%d: %s" % (test_file.name, node.lineno, rel))
+                return
+            for child in ast.iter_child_nodes(node):
+                visit(child)
+
+        missing = []
+        for test_file in sorted((CLI / "tests").glob("*.py")):
+            tree = ast.parse(test_file.read_text(encoding="utf-8"), filename=str(test_file))
+            visit(tree)
+
+        self.assertEqual(
+            missing, [],
+            "cli/tests reads REPO paths not covered by cli-release.yml pull_request.paths",
+        )
 
 
 @unittest.skipUnless(INSTALL_SH.exists() and _have("sh", "curl", "mktemp", "awk"),

@@ -104,9 +104,26 @@ export function hideLinkPreviews(text: string): string {
     });
 }
 
+/** No em or en dashes in Lumi's text: number ranges get a hyphen, everything else a comma. */
+export function noDashes(text: string): string {
+  return text
+    .replace(/(\d)\s*[–—]\s*(\d)/g, "$1-$2")
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/, ([.,!?;:])/g, "$1");
+}
+
+/** Puts each sentence of a long paragraph on its own line, so answers read as short lines. Lists and code are left alone. */
+export function shortLines(text: string): string {
+  if (text.includes("```")) return text;
+  return text
+    .split("\n")
+    .map((line) => (/^\s*([-*>#]|\d+\.)\s/.test(line) ? line : line.replace(/([.!?])\s+(?=[A-Z"'(*<])/g, "$1\n")))
+    .join("\n");
+}
+
 /** A plain-text answer: the question quoted on one line, then the answer, within Discord's 2000 characters. */
 export function plainAnswer(question: string, answer: string, note = ""): Json {
   const quote = question ? `> ${clip(question.replace(/\s+/g, " "), 200)}\n` : "";
-  const tail = note ? `\n-# ${note}` : "";
-  return { content: quote + clip(hideLinkPreviews(linkChannels(answer)), 2000 - quote.length - tail.length) + tail, embeds: [] };
+  const tail = note ? `\n-# ${noDashes(note)}` : "";
+  return { content: quote + clip(hideLinkPreviews(linkChannels(shortLines(noDashes(answer)))), 2000 - quote.length - tail.length) + tail, embeds: [] };
 }

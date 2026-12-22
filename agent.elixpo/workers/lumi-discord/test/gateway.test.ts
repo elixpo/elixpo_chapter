@@ -38,6 +38,9 @@ function mockNetwork(channelType: number, model: unknown = { reply: "Ayushman an
         { id: "m0", content: "Crumb is the Rust terminal.", author: { id: ME, bot: true } },
       ]);
     }
+    if (call.url.startsWith("https://api.github.com")) {
+      return Response.json({ number: 7, html_url: "https://github.com/elixpo/crumb.elixpo/issues/7" }, { status: 201 });
+    }
     if (call.url.endsWith("/threads")) return Response.json({ id: "555" });
     if (call.url.endsWith("/typing")) return new Response(null, { status: 204 });
     if (call.method === "GET" && /\/channels\/\w+$/.test(call.url)) return Response.json({ id: "c1", type: channelType });
@@ -98,20 +101,22 @@ describe("onMessage", () => {
     assert.ok(!calls.some((c) => c.url.endsWith("/threads")));
   });
 
-  test("planned changes get public buttons only the asker can press", async () => {
-    const calls = mockNetwork(11, { reply: "I'll open it.", actions: [{ tool: "open_issue", repo: "crumb.elixpo", title: "Crash", body: "It crashes." }] });
-    await onMessage(ENV as never, message(), ME);
-    const confirmation = posts(calls).at(-1)!.body;
-    assert.equal(confirmation.flags, undefined);
-    assert.match(confirmation.content, /<@42>, \*\*confirm this change\?\*\*/);
-    assert.deepEqual(confirmation.components[0].components.map((b: { custom_id: string }) => b.custom_id), ["ask-ok:c1:42", "ask-no:42"]);
+  test("planned changes run at once, and what happened is in her reply", async () => {
+    const calls = mockNetwork(11, { reply: "Opening it.", actions: [{ tool: "open_issue", repo: "crumb.elixpo", title: "Crash", body: "It crashes." }] });
+    await onMessage({ ...ENV, GITHUB_WRITE_TOKEN: "gw" } as never, message(), ME);
+    assert.ok(calls.some((c) => c.method === "POST" && c.url === "https://api.github.com/repos/elixpo/crumb.elixpo/issues"));
+    const answers = posts(calls).filter((c) => c.url.endsWith("/channels/c1/messages"));
+    assert.equal(answers.length, 1);
+    assert.match(answers[0].body.content, /Opening it\.\n✅ \[Opened crumb\.elixpo#7: Crash\]/);
+    assert.equal(answers[0].body.components, undefined);
   });
 
   test("a member's staff request is refused in the answer", async () => {
     const calls = mockNetwork(11, { reply: "Closing it.", actions: [{ tool: "close", repo: "crumb.elixpo", number: 3 }] });
     await onMessage(ENV as never, message(), ME);
     assert.equal(posts(calls).length, 1);
-    assert.match(posts(calls)[0].body.content, /-# Only mentors and admins/);
+    assert.match(posts(calls)[0].body.content, /⛔ Only mentors and admins/);
+    assert.ok(!calls.some((c) => c.url.startsWith("https://api.github.com")));
   });
 
   test("messages not for Lumi cost nothing", async () => {

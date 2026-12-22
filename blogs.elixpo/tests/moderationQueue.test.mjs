@@ -97,6 +97,24 @@ test('the queue lists live pending posts oldest first, retrying failures after a
   });
 });
 
+test('the Pages endpoint returns public reader URLs to moderation', async (t) => {
+  const previous = process.env.NEXT_PUBLIC_URL;
+  process.env.NEXT_PUBLIC_URL = `${ORIGIN}/`;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_URL;
+    else process.env.NEXT_PUBLIC_URL = previous;
+  });
+
+  await withContext(setup(), memoryKV(), async () => {
+    const response = await queueGET(new Request('https://lixblogs.pages.dev/api/moderation/queue?blogId=p-new', {
+      headers: { 'x-moderation-secret': SECRET },
+    }));
+    assert.equal(response.status, 200);
+    const { posts } = await response.json();
+    assert.equal(posts[0].url, `${ORIGIN}/ana/new`);
+  });
+});
+
 test('backfill adds never-moderated posts; blogId narrows to one post', async () => {
   await withContext(setup(), memoryKV(), async () => {
     const backfill = await (await queue('?limit=10&backfill=1')).json();
@@ -197,6 +215,26 @@ test('config clamps budgets and reads assignees from CODEOWNERS', () => {
   assert.equal(cfg.dailyBudget, 200);
   assert.deepEqual(cfg.assignees, ['a', 'b']);
   assert.deepEqual(codeownersAssignees('# comment\n* @one @org/team @two\n/docs @three'), ['one', 'two']);
+});
+
+test('queue failures report the HTTP status and a bounded, redacted response excerpt', async () => {
+  const cfg = readConfig({ APP_URL: 'https://lixblogs.pages.dev', MODERATION_SECRET: SECRET });
+  const fetchImpl = async (url, init) => {
+    assert.equal(new URL(url).origin, 'https://lixblogs.pages.dev');
+    assert.equal(init.headers['x-moderation-secret'], SECRET);
+    assert.equal(init.redirect, 'manual');
+    return new Response(`<title>Just a moment...</title>\n${SECRET} ${'x'.repeat(200)}tail`, {
+      status: 403, headers: { 'cf-mitigated': 'challenge' },
+    });
+  };
+
+  await assert.rejects(run(cfg, { fetchImpl }), (error) => {
+    const prefix = 'Moderation queue returned HTTP 403 (Cloudflare challenge): ';
+    assert.ok(error.message.startsWith(`${prefix}<title>Just a moment...</title> [redacted] `));
+    assert.equal(error.message.length, prefix.length + 200);
+    assert.ok(!error.message.includes(SECRET));
+    return true;
+  });
 });
 
 function fakeServices({ posts, verdicts, openIssues = [] }) {
