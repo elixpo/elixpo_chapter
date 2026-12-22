@@ -1,0 +1,9 @@
+{
+  "name": "Level",
+  "slug": "level",
+  "type": "app",
+  "version": "0.1.0",
+  "description": "Spirit level using the MPU-6050 IMU with 180-deg calibration.",
+  "icon": "level_icon.png",
+  "author": "Muhammad-Rebaal"
+}
