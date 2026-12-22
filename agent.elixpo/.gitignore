@@ -42,3 +42,6 @@ docker-compose.override.yml
 *.pem
 *.key
 credentials.json
+
+# News pipeline trial outputs (python -m agents.news.trial)
+news-trials/

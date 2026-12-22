@@ -1,91 +1,37 @@
 /**
  * Lumi: Elixpo's Discord bot, as an HTTP interactions endpoint on Cloudflare Workers.
  *
- * Discord POSTs each slash command here. Lumi verifies the Ed25519 signature,
- * answers read-only commands from public data (status.elixpo.com, GitHub, the
- * GSoC site) and never changes anything. Feeds (#status, #pr-updates) are
- * posted separately through channel webhooks.
+ * Discord POSTs every slash command, message command, button press and form here; Lumi verifies
+ * the Ed25519 signature and answers. Nothing stays running, so it costs nothing while idle.
+ *
+ * - Reads: /status, /warmups, /changelog, /ideas, /links, /help (public data only).
+ * - /ask is the one place to ask for anything: Lumi answers from a fixed Elixpo context and, in the
+ *   same model call, plans the GitHub actions the person asked for. Which actions are allowed depends
+ *   on their Discord role: anyone can open an issue; mentors and admins can also edit issues and pull
+ *   requests. Nothing changes until they press Confirm, and every action goes to #mod-log.
+ * - "Ask Lumi" on a message explains it, privately.
+ * Feeds (#status, #pr-updates, #announcements) are posted separately through channel webhooks.
  */
 
-interface Env {
-  DISCORD_PUBLIC_KEY: string;
-  GITHUB_TOKEN?: string; // optional: raises the GitHub rate limit; needs no scopes
-  GITHUB_ORG: string;
-  STATUS_FEED: string;
-  GSOC_SITE: string;
-}
+import { aboutReply, plan } from "./ai.ts";
+import { THREAD_FOR, THREAD_TYPES, answerCard, bot, confirmMessage, threadHistory } from "./discord.ts";
+import { IDEAS, IDEA_FACTS, LOOK, PROJECTS } from "./data.ts";
+import type { Env, Json } from "./env.ts";
+import { type Action, type Tier, actionsFrom, asker, audit, canEdit, check, run, tier } from "./github.ts";
+import { COLOR, ELIXPO_ICON, EPHEMERAL, NO_PINGS, UA, ago, buttons, card, clip, errorReply, hideLinkPreviews, notice } from "./ui.ts";
 
-type Json = Record<string, any>;
+export { IDEAS, IDEA_FACTS, LOOK, PROJECTS } from "./data.ts";
+export { ago, buttons, card } from "./ui.ts";
+export { answerCard, confirmMessage, threadHistory } from "./discord.ts";
+export { LumiGateway } from "./gateway.ts";
+export type { Env } from "./env.ts";
 
-const UA = "elixpo-lumi (+https://github.com/elixpo/agent.elixpo)";
-const GREEN = 0x0b623c;
-const NO_PINGS = { parse: [] as string[] };
-
-// Repos the /changelog and /warmups commands accept (public repos only).
-export const PROJECTS: Record<string, string> = {
-  crumb: "crumb.elixpo",
-  lixblogs: "blogs.elixpo",
-  lixsketch: "sketch.elixpo",
-  falera: "falera",
-  accounts: "accounts.elixpo",
-  mails: "mails.elixpo",
-  elixpo: "elixpo",
-  agent: "agent.elixpo",
-  status: "status.elixpo",
-  gsoc: "gsoc",
-};
-
-// From elixpo/gsoc content/ideas/*.md (slug, title, project).
-export const IDEAS: [string, string, string][] = [
-  ["oreo-badge-simulator", "Falera Simulator: FaleraOS and its CLI without a badge", "Falera"],
-  ["falera-update-trust", "FaleraOS update trust: signed OTA and App Store", "Falera"],
-  ["crumb-sandbox", "Crumb Sandbox: one policy for everything an agent runs", "Crumb"],
-  ["crumb-connector-contract", "Crumb connector contract and offline conformance kit", "Crumb"],
-  ["lixblogs-read-access-policy", "LixBlogs Access Policy: one read rule for every route", "LixBlogs"],
-  ["lixsketch-agent-editing", "LixSketch collaborative agent editing", "LixSketch"],
-  ["accessible-lixsketch-canvas", "Accessible LixSketch canvas", "LixSketch"],
-  ["lixblogs-markdown-converter", "LixBlogs Markdown converter: one round trip for every path", "LixBlogs"],
-];
-
-// Mentors per idea, from each idea's frontmatter on gsoc.elixpo.com (hours, difficulty, primary / backup).
-export const IDEA_FACTS: Record<string, [number, string, string]> = {
-  "oreo-badge-simulator": [175, "Intermediate", "Ayushman / Vivek"],
-  "falera-update-trust": [175, "Hard", "Ayushman / Divyanshu"],
-  "crumb-sandbox": [350, "Hard", "Ayushman / Vivek"],
-  "crumb-connector-contract": [175, "Hard", "Vivek / Ayushman"],
-  "lixblogs-read-access-policy": [350, "Hard", "Vivek / Divyanshu"],
-  "lixsketch-agent-editing": [175, "Intermediate", "Ayushman / Divyanshu"],
-  "accessible-lixsketch-canvas": [175, "Intermediate", "Divyanshu / Vivek"],
-  "lixblogs-markdown-converter": [90, "Intermediate", "Divyanshu / Souvik"],
-};
-
-const BRAND = "https://elixpo.com/brand/icons";
-const ELIXPO_ICON = `${BRAND}/elixpo.com.webp`;
-
-// Look of each project: logo, colour and emoji. Keys match PROJECTS.
-export const LOOK: Record<string, { icon: string; color: number; emoji: string; name: string }> = {
-  crumb: { icon: "https://crumb.elixpo.com/icon-512.png", color: 0xb7410e, emoji: "🦀", name: "Crumb" },
-  lixblogs: { icon: `${BRAND}/blogs.elixpo.webp`, color: 0x6b5bd2, emoji: "✍️", name: "LixBlogs" },
-  lixsketch: { icon: `${BRAND}/sketch.elixpo.webp`, color: 0xe91e8c, emoji: "🎨", name: "LixSketch" },
-  falera: { icon: `${BRAND}/oreo.elixpo.webp`, color: 0x2d9cdb, emoji: "🐼", name: "Falera" },
-  accounts: { icon: `${BRAND}/accounts.elixpo.webp`, color: 0x0b623c, emoji: "🔐", name: "Accounts" },
-  mails: { icon: `${BRAND}/mail.elixpo.webp`, color: 0x0b623c, emoji: "✉️", name: "Mails" },
-  elixpo: { icon: ELIXPO_ICON, color: 0x0b623c, emoji: "🏠", name: "Elixpo" },
-  agent: { icon: `${BRAND}/agent.elixpo.webp`, color: 0x0b623c, emoji: "🤖", name: "Elixpoo" },
-  status: { icon: `${BRAND}/admin.elixpo.webp`, color: 0x0b623c, emoji: "📡", name: "Status" },
-  gsoc: { icon: "https://gsoc.elixpo.com/icon-512.png", color: 0x0b623c, emoji: "🌱", name: "GSoC site" },
-};
-
-const COLOR = { brand: 0x0b623c, ok: 0x2ea043, warn: 0xd9a21b, down: 0xda3633, info: 0x4f7bd9 };
 const HEALTH: Record<string, [string, string]> = {
   operational: ["🟢", "Operational"],
   degraded: ["🟡", "Degraded"],
   outage: ["🔴", "Down"],
   idle: ["⚪", "No traffic"],
 };
-
-/** Discord renders <t:…:R> as "2 days ago" in each reader's own time zone. */
-export const ago = (iso: string) => `<t:${Math.floor(Date.parse(iso) / 1000)}:R>`;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -120,50 +66,14 @@ async function getJson(url: string, env: Env, github = false): Promise<any> {
   return res.json();
 }
 
-function option(data: Json, name: string): string | undefined {
-  return (data.options || []).find((o: Json) => o.name === name)?.value;
+/** An option of a slash command, or of its subcommand. */
+function option(data: Json, name: string): any {
+  const opts: Json[] = data.options || [];
+  const sub = opts.find((o) => o.type === 1);
+  return (sub ? sub.options || [] : opts).find((o: Json) => o.name === name)?.value;
 }
 
-interface Card {
-  title: string;
-  description?: string;
-  url?: string;
-  color?: number;
-  thumbnail?: string;
-  fields?: Json[];
-  footer?: string;
-}
-
-/** One consistent card: Elixpo as the author, a coloured edge, optional logo, fields and a timestamp. */
-export function card(c: Card): Json {
-  return {
-    author: { name: "Elixpo", icon_url: ELIXPO_ICON },
-    title: c.title.slice(0, 256),
-    url: c.url,
-    description: c.description?.slice(0, 4096),
-    color: c.color ?? COLOR.brand,
-    thumbnail: c.thumbnail ? { url: c.thumbnail } : undefined,
-    fields: (c.fields || []).slice(0, 25),
-    footer: { text: c.footer || "Elixpo", icon_url: ELIXPO_ICON },
-    timestamp: new Date().toISOString(),
-  };
-}
-
-/** A row of link buttons (up to five per row). */
-export function buttons(...links: [string, string, string?][]): Json[] {
-  const rows: Json[] = [];
-  for (let i = 0; i < links.length; i += 5) {
-    rows.push({
-      type: 1,
-      components: links.slice(i, i + 5).map(([label, url, emoji]) => ({
-        type: 2, style: 5, label, url, ...(emoji ? { emoji: { name: emoji } } : {}),
-      })),
-    });
-  }
-  return rows;
-}
-
-const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+// ── Read-only replies ─────────────────────────────────────────────────────────
 
 export async function statusReply(env: Env): Promise<Json> {
   const data = await getJson(env.STATUS_FEED, env);
@@ -210,7 +120,7 @@ export async function warmupsReply(env: Env, project?: string): Promise<Json> {
       thumbnail: look?.icon,
       description: items.length
         ? `**${data.total_count}** open and unassigned${data.total_count > items.length ? `; the ${items.length} newest are below` : ""}.\nComment on the issue before you start, so two people don't take the same one.`
-        : "No open, unassigned warm-ups right now. Ask in the warm-up channel and a mentor will point you to one.",
+        : "No open, unassigned warm-ups right now. Ask in #warm-up-help and a mentor will point you to one.",
       fields, footer: "From GitHub · label: warm-up, no assignee",
     })],
     components: buttons(["See them all on GitHub", search, "🔎"], ["Contributor guide", `${env.GSOC_SITE}/contributor-guide/`, "🧭"]),
@@ -287,27 +197,147 @@ export function linksReply(env: Env): Json {
   };
 }
 
-export function helpReply(): Json {
-  const cmds: [string, string][] = [
-    ["/status", "Health and 24-hour uptime of every Elixpo service."],
-    ["/warmups [project]", "Open, unassigned warm-up issues, newest first."],
-    ["/changelog <project>", "The latest merged pull requests in a project."],
-    ["/ideas", "Elixpo's GSoC 2027 project ideas, with hours, level and mentors."],
-    ["/links", "Buttons for every Elixpo link you need."],
+export function helpReply(staff = false): Json {
+  const groups: [string, string[]][] = [
+    ["💬 Ask me anything, or ask me to do it", [
+      "`/ask` with everything in one go. For example:",
+      "• *how do I start contributing to Crumb?*",
+      "• *the LixSketch export button crashes on Firefox when the canvas is empty, please open an issue*",
+      staff
+        ? "• *rename crumb.elixpo#12 to \"Sandbox: deny network by default\", label it security and assign octocat*"
+        : "• Changing existing issues and pull requests is for mentors and admins.",
+      "I show you exactly what I'll change and wait for **Confirm**. Add `private: True` to keep the answer to yourself.",
+      "Or just **@Lumi** in any channel, or reply to one of my messages: I answer in a thread and follow the conversation.",
+      "Right-click a message → **Apps → Ask Lumi** to get it explained.",
+    ]],
+    ["🔎 Look things up", [
+      "`/status` health of every Elixpo service · `/changelog <project>` latest merges",
+      "`/warmups [project]` open, unassigned warm-up issues · `/ideas` GSoC 2027 ideas · `/links`",
+    ]],
   ];
+  if (staff) groups.push(["🛡️ Mentors and admins", ["Every change I make for you is logged in #mod-log."]]);
   return {
     embeds: [card({
-      title: "👋 Hi from Elixpo",
-      description: "Elixpo's server assistant. It only reads public data and never changes anything.",
+      title: "👋 Hi, I'm Lumi",
+      description: "Elixpo's panda on Discord. I answer questions and take care of GitHub chores for you.",
+      color: COLOR.lumi,
       thumbnail: ELIXPO_ICON,
-      fields: cmds.map(([name, value]) => ({ name, value })),
+      fields: groups.map(([name, lines]) => ({ name, value: lines.join("\n") })),
+      footer: "Only you can see this",
     })],
-    flags: 64,
+    flags: EPHEMERAL,
   };
 }
 
-function errorReply(message: string): Json {
-  return { embeds: [card({ title: "Something went wrong", color: COLOR.down, description: `I couldn't fetch that just now (${message}). Try again in a minute.` })] };
+// ── /ask ─────────────────────────────────────────────────────────────────────
+
+async function deleteOriginal(appId: string, token: string): Promise<void> {
+  try {
+    await fetch(`${hook(appId, token)}/messages/@original`, { method: "DELETE", headers: { "user-agent": UA } });
+  } catch {
+    // the "thinking" placeholder stays; harmless
+  }
+}
+
+/**
+ * Plans, then answers.
+ * - A public /ask in a text channel opens a thread named after the question and answers there; the
+ *   "thinking" placeholder is removed, so the channel shows only the new thread.
+ * - Inside a thread, Lumi reads the recent conversation first and answers in place.
+ * - Private asks, or a Worker without DISCORD_BOT_TOKEN, answer in place.
+ */
+async function ask(env: Env, interaction: Json, question: string, t: Tier, privately: boolean): Promise<void> {
+  const appId = interaction.application_id, token = interaction.token;
+  const channel = interaction.channel || {};
+  const who = asker(interaction);
+  let planned: Action[] = [];
+  let thread = "";
+  try {
+    const inThread = THREAD_TYPES.includes(channel.type);
+    const history = inThread ? await threadHistory(env, String(channel.id || interaction.channel_id || ""), appId) : "";
+    const p = await plan(env, question, t, history);
+    const refused: string[] = [];
+    for (const raw of p.actions) {
+      const checked = check(raw, t);
+      if (typeof checked === "string") refused.push(checked);
+      else planned.push(checked);
+    }
+    const answer = answerCard(p.reply, refused);
+    const threadType = THREAD_FOR[channel.type];
+    if (!privately && env.DISCORD_BOT_TOKEN && interaction.guild_id && threadType) {
+      try {
+        const made = await bot(env, "POST", `/channels/${channel.id}/threads`, {
+          name: clip(`💬 ${question.replace(/\s+/g, " ")}`, 100), type: threadType, auto_archive_duration: 1440,
+        });
+        thread = String(made.id);
+        await bot(env, "PUT", `/channels/${thread}/thread-members/${who.id}`).catch(() => undefined); // so it shows up for them
+        await bot(env, "POST", `/channels/${thread}/messages`, { ...answer, allowed_mentions: NO_PINGS });
+        await deleteOriginal(appId, token);
+      } catch {
+        thread = "";
+        await patchOriginal(appId, token, answer); // no thread after all: answer in place
+      }
+    } else {
+      await patchOriginal(appId, token, answer);
+    }
+  } catch (err) {
+    await patchOriginal(appId, token, errorReply((err as Error).message));
+    return;
+  }
+  if (planned.length) await postFollowUp(appId, token, confirmMessage(planned, thread || (THREAD_TYPES.includes(channel.type) ? String(channel.id) : "")));
+}
+
+/** Runs confirmed actions one by one, re-checking each against the presser's role. */
+async function confirm(env: Env, appId: string, token: string, raws: Json[], t: Tier, who: { id: string; name: string }, thread = ""): Promise<void> {
+  const lines: string[] = [];
+  const done: { text: string; url: string }[] = [];
+  for (const raw of raws) {
+    const a = check(raw, t);
+    if (typeof a === "string") {
+      lines.push(`⛔ ${a}`);
+      continue;
+    }
+    try {
+      const r = await run(env, a, who.name, t);
+      lines.push(`✅ [${r.done}](${r.url})`);
+      done.push({ text: r.done, url: r.url });
+      await audit(env, who, t, r.done, r.url);
+    } catch (err) {
+      lines.push(`⚠️ ${(err as Error).message}`);
+    }
+  }
+  const ok = done.length === raws.length;
+  await patchOriginal(appId, token, {
+    content: "",
+    embeds: [card({ title: ok ? "Done" : done.length ? "Partly done" : "Nothing changed", description: hideLinkPreviews(lines.join("\n")), color: ok ? COLOR.ok : COLOR.warn })],
+    components: [],
+  });
+  if (done.length) {
+    const result = { content: `🐼 For <@${who.id}>: ${done.map((d) => `[${clip(d.text, 120)}](<${d.url}>)`).join(" · ")}`, allowed_mentions: NO_PINGS };
+    if (thread && env.DISCORD_BOT_TOKEN) {
+      try {
+        await bot(env, "POST", `/channels/${thread}/messages`, result);
+        return;
+      } catch {
+        // the thread is gone: fall back to the channel
+      }
+    }
+    await postFollowUp(appId, token, result);
+  }
+}
+
+// ── Discord plumbing ───────────────────────────────────────────────────────────
+
+const hook = (appId: string, token: string) => `https://discord.com/api/v10/webhooks/${appId}/${token}`;
+
+async function patchOriginal(appId: string, token: string, body: Json): Promise<Json> {
+  const res = await fetch(`${hook(appId, token)}/messages/@original`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", "user-agent": UA },
+    body: JSON.stringify({ allowed_mentions: NO_PINGS, ...body }),
+  });
+  if (!res.ok) throw new Error(`Discord answered ${res.status}`);
+  return res.status === 204 ? {} : res.json();
 }
 
 async function followUp(appId: string, token: string, make: () => Promise<Json>): Promise<void> {
@@ -317,34 +347,98 @@ async function followUp(appId: string, token: string, make: () => Promise<Json>)
   } catch (err) {
     body = errorReply((err as Error).message);
   }
-  await fetch(`https://discord.com/api/v10/webhooks/${appId}/${token}/messages/@original`, {
-    method: "PATCH",
+  await patchOriginal(appId, token, body);
+}
+
+async function postFollowUp(appId: string, token: string, body: Json): Promise<void> {
+  await fetch(hook(appId, token), {
+    method: "POST",
     headers: { "content-type": "application/json", "user-agent": UA },
     body: JSON.stringify({ allowed_mentions: NO_PINGS, ...body }),
   });
 }
 
+/** Per-person limit on the commands that call the text model or GitHub. No binding, no limit. */
+async function tooFast(env: Env, userId: string): Promise<boolean> {
+  if (!env.LIMITER) return false;
+  try {
+    return !(await env.LIMITER.limit({ key: userId })).success;
+  } catch {
+    return false;
+  }
+}
+
+const SLOW_DOWN = notice("One moment", "You're going a little fast. Try again in a minute.", COLOR.warn);
+
 export default {
+  /** Every minute: make sure the Gateway connection (for @mentions and replies) is up. */
+  async scheduled(_event: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (!env.GATEWAY || !env.DISCORD_BOT_TOKEN) return;
+    const stub = env.GATEWAY.get(env.GATEWAY.idFromName("lumi"));
+    ctx.waitUntil(stub.fetch("https://lumi.internal/ensure").then(() => undefined, () => undefined));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    if (request.method === "GET") return new Response("Lumi is running.", { status: 200 });
+    if (request.method === "GET") {
+      // /gateway connects Lumi's chat connection if needed and says whether it's up (no secrets in the answer).
+      if (new URL(request.url).pathname === "/gateway" && env.GATEWAY) {
+        return env.GATEWAY.get(env.GATEWAY.idFromName("lumi")).fetch("https://lumi.internal/status");
+      }
+      return new Response("Lumi is running.", { status: 200 });
+    }
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
     const body = await request.text();
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("Bad signature", { status: 401 });
 
     const interaction = JSON.parse(body) as Json;
     if (interaction.type === 1) return json({ type: 1 }); // PING
-    if (interaction.type !== 2) return json({ type: 4, data: { content: "Unsupported interaction.", flags: 64 } });
 
     const data = interaction.data || {};
+    const appId = interaction.application_id, token = interaction.token;
+    const who = asker(interaction);
     const reply = (content: Json) => json({ type: 4, data: { allowed_mentions: NO_PINGS, ...content } });
-    const deferred = (make: () => Promise<Json>) => {
-      ctx.waitUntil(followUp(interaction.application_id, interaction.token, make));
-      return json({ type: 5 }); // "Lumi is thinking…"
+    const deferred = (make: () => Promise<Json>, privately = false) => {
+      ctx.waitUntil(followUp(appId, token, make));
+      return json(privately ? { type: 5, data: { flags: EPHEMERAL } } : { type: 5 }); // "Lumi is thinking…"
     };
+
+    // Confirm / Cancel on a planned change (the message is private to the asker).
+    if (interaction.type === 3) {
+      const id = String(data.custom_id || "");
+      const [kind, ...rest] = id.split(":");
+      const owner = kind === "ask-ok" ? rest[1] : kind === "ask-no" ? rest[0] : undefined;
+      if (owner && owner !== who.id) return reply(notice("Not yours", "Only the person who asked can confirm or cancel this.", COLOR.warn));
+      if (kind === "ask-no") {
+        return json({ type: 7, data: { content: "", embeds: [card({ title: "Cancelled", description: "Nothing was changed.", color: COLOR.warn })], components: [] } });
+      }
+      if (kind === "ask-ok") {
+        const raws = actionsFrom(interaction.message);
+        if (!raws.length) return reply(notice("That has expired", "Ask again with `/ask`.", COLOR.warn));
+        const thread = String(rest[0] || "").replace(/\D/g, "");
+        ctx.waitUntil(confirm(env, appId, token, raws, tier(interaction.member, env), who, thread));
+        // Remove the buttons at once, so a second press can't run the changes twice.
+        return json({ type: 7, data: { content: "Working on it…", embeds: interaction.message.embeds, components: [] } });
+      }
+      return reply(notice("That button has expired", "Ask again with `/ask`.", COLOR.warn));
+    }
+
+    if (interaction.type !== 2) return reply(notice("Unsupported", "I don't know how to handle that yet.", COLOR.warn));
+
+    // Message command: right-click → Apps → Ask Lumi.
+    if (data.type === 3) {
+      if (await tooFast(env, who.id)) return reply(SLOW_DOWN);
+      const message = data.resolved?.messages?.[data.target_id];
+      const channel = interaction.channel || {};
+      if (THREAD_TYPES.includes(channel.type) && env.DISCORD_BOT_TOKEN) {
+        // In a thread, a reply to the conversation: public, and aware of what was said before.
+        return deferred(async () => aboutReply(env, message, await threadHistory(env, String(channel.id), appId)));
+      }
+      return deferred(() => aboutReply(env, message), true);
+    }
 
     switch (data.name) {
       case "help":
-        return reply(helpReply());
+        return reply(helpReply(canEdit(tier(interaction.member, env))));
       case "ideas":
         return reply(ideasReply(env));
       case "links":
@@ -355,6 +449,14 @@ export default {
         return deferred(() => warmupsReply(env, option(data, "project")));
       case "changelog":
         return deferred(() => changelogReply(env, option(data, "project") || "crumb"));
+      case "ask": {
+        const question = String(option(data, "question") || "").trim();
+        if (!question) return reply(notice("Ask me something", "Try `/ask how do I start contributing?`"));
+        if (await tooFast(env, who.id)) return reply(SLOW_DOWN);
+        const privately = Boolean(option(data, "private"));
+        ctx.waitUntil(ask(env, interaction, question, tier(interaction.member, env), privately));
+        return json(privately ? { type: 5, data: { flags: EPHEMERAL } } : { type: 5 });
+      }
       default:
         return reply({ ...helpReply(), content: "I don't know that command yet. Here's what I can do:" });
     }

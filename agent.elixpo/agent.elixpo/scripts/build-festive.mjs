@@ -30,10 +30,17 @@ if (calendar?.exclude_paths != null) {
 }
 if (calendar?.override != null && calendar.override !== "none" && !THEMES.includes(calendar.override)) fail(`override must be null, "none", or one of: ${THEMES.join(", ")}`);
 
+// Entries with `web: false` are for the news pipeline only (social posts) and have no
+// site theme yet: they are validated here but left out of theme.js.
+const onWeb = (entry) => entry?.web !== false;
+if (calendar?.festivals?.some((f) => f?.web != null && typeof f.web !== "boolean")) fail("festival web must be true or false");
+if (calendar?.seasons?.some((s) => s?.web != null && typeof s.web !== "boolean")) fail("season web must be true or false");
+
 const ids = new Set();
 const festivals = (calendar?.festivals ?? []).map((festival) => {
   const where = `festival ${festival?.id ?? "?"}`;
-  if (!THEMES.includes(festival?.id)) fail(`${where}: id has no theme (${THEMES.join(", ")})`);
+  if (onWeb(festival) && !THEMES.includes(festival?.id)) fail(`${where}: id has no theme (${THEMES.join(", ")}); set web: false for a social-only event`);
+  if (!/^[a-z0-9-]+$/.test(String(festival?.id ?? ""))) fail(`${where}: id must be lowercase letters, digits and dashes`);
   if (ids.has(festival.id)) fail(`${where}: duplicate id`);
   ids.add(festival.id);
   if (!festival.name || !festival.greeting) fail(`${where}: name and greeting are required`);
@@ -46,8 +53,8 @@ const festivals = (calendar?.festivals ?? []).map((festival) => {
     return { start, end };
   });
   for (const key of ["before", "after"]) if (festival[key] != null && !Number.isInteger(festival[key])) fail(`${where}: ${key} must be an integer`);
-  return { id: festival.id, name: festival.name, greeting: festival.greeting, every_year: festival.every_year, dates: festival.dates ? dates : undefined, before: festival.before, after: festival.after };
-});
+  return { id: festival.id, name: festival.name, greeting: festival.greeting, every_year: festival.every_year, dates: festival.dates ? dates : undefined, before: festival.before, after: festival.after, web: onWeb(festival) };
+}).filter((festival) => festival.web).map(({ web, ...festival }) => festival);
 const birthdays = (calendar?.birthdays ?? []).map((person) => {
   const where = `birthday ${person?.name ?? "?"}`;
   if (!person?.name || typeof person.name !== "string") fail(`${where}: name is required`);
@@ -58,11 +65,16 @@ const birthdays = (calendar?.birthdays ?? []).map((person) => {
   if (person?.url != null && !/^https:\/\//.test(person.url)) fail(`${where}: url must be https`);
   return { name: person.name, date, url: person.url ?? null };
 });
+const seasonMonths = new Map();
 const seasons = (calendar?.seasons ?? []).map((season) => {
-  if (!THEMES.includes(season?.id)) fail(`season ${season?.id}: id has no theme`);
+  if (onWeb(season) && !THEMES.includes(season?.id)) fail(`season ${season?.id}: id has no theme; set web: false for a social-only season`);
   if (!Array.isArray(season.months) || season.months.some((m) => !Number.isInteger(m) || m < 1 || m > 12)) fail(`season ${season.id}: months must be 1–12`);
-  return { id: season.id, name: season.name, months: season.months };
-});
+  for (const month of season.months ?? []) {
+    if (seasonMonths.has(month)) fail(`season ${season.id}: month ${month} is already in ${seasonMonths.get(month)}`);
+    seasonMonths.set(month, season.id);
+  }
+  return { id: season.id, name: season.name, months: season.months, web: onWeb(season) };
+}).filter((season) => season.web).map(({ web, ...season }) => season);
 
 if (problems.length) {
   console.error(`festivals.yaml is invalid:\n- ${problems.join("\n- ")}`);

@@ -15,6 +15,15 @@ const choices = projects.map((p) => ({ name: p, value: p }));
 
 const commands = [
   { name: "help", description: "What Lumi can do" },
+  {
+    name: "ask",
+    description: "Ask Lumi anything, or ask her to open or update GitHub issues and PRs",
+    options: [
+      { type: 3, name: "question", description: "Say it all in one go: the question, or what to change and where", required: true, max_length: 3000 },
+      { type: 5, name: "private", description: "Only you see the answer", required: false },
+    ],
+  },
+  { type: 3, name: "Ask Lumi" }, // message command: right-click a message → Apps → Ask Lumi
   { name: "status", description: "Health of Elixpo services, from status.elixpo.com" },
   {
     name: "warmups",
@@ -40,4 +49,4 @@ if (!res.ok) {
   console.error(`Discord answered ${res.status}: ${text.slice(0, 400)}`);
   process.exit(1);
 }
-console.log(`Registered ${JSON.parse(text).length} commands: ${commands.map((c) => "/" + c.name).join(" ")}`);
+console.log(`Registered ${JSON.parse(text).length} commands: ${commands.map((c) => (c.type === 3 ? `"${c.name}"` : "/" + c.name)).join(" ")}`);

@@ -46,6 +46,11 @@ exclude_paths:
     - /edit/*
     - /new-blog
 
+# The news pipeline (social posts on Instagram, LinkedIn and Discord) reads this same file,
+# so an event looks the same on the sites and in posts. Its art direction per id lives in
+# config/art_style.yaml. `web: false` marks an entry that has no site theme yet: the site
+# build validates it but leaves it out of theme.js, and only the news pipeline uses it.
+
 # Elixpo members' birthdays (MM-DD, in `timezone`). On the day itself the birthday theme
 # replaces any festival or season: confetti, balloons, and Lumi in a party hat linking to
 # the person's page. Keep in step with `birthday` in me.elixpo content/<person>/profile.json.
@@ -57,6 +62,9 @@ birthdays:
   - name: Anwesha
     date: "11-29"
     url: https://me.elixpo.com/anwesha
+  - name: Vivek
+    date: "01-05"
+    url: https://me.elixpo.com/vivek
 
 festivals:
   - id: new-year
@@ -102,11 +110,62 @@ festivals:
     greeting: Merry Christmas
     every_year: "12-25"
 
+  # Elixpo's own events: social posts only (web: false). GSoC posts must never claim
+  # that Elixpo has been accepted; say "applying to be a mentoring organisation" until
+  # Google's list of accepted organisations is published and includes Elixpo.
+  - id: gsoc-org-applications
+    name: GSoC mentoring-org applications
+    greeting: Elixpo is applying to Google Summer of Code 2027
+    web: false
+    kind: elixpo
+    dates:
+      - start: 2027-01-18
+        end: 2027-02-02
+    before: 0
+    after: 0
+
+  - id: gsoc-orgs-announced
+    name: GSoC accepted organisations announced
+    greeting: GSoC 2027 organisations are announced today
+    web: false
+    kind: elixpo
+    dates:
+      - start: 2027-02-18
+    before: 0
+    after: 1
+
+  - id: gsoc-contributor-applications
+    name: GSoC contributor applications
+    greeting: GSoC 2027 contributor applications are open
+    web: false
+    kind: elixpo
+    dates:
+      - start: 2027-03-15
+        end: 2027-03-30
+    before: 2
+    after: 0
+
+# Indian seasons, covering every month. Spring, monsoon and autumn have no site theme yet.
 seasons:
   - id: winter
     name: Winter
     months: [12, 1, 2]
 
+  - id: spring
+    name: Spring
+    months: [3]
+    web: false
+
   - id: summer
     name: Summer
     months: [4, 5, 6]
+
+  - id: monsoon
+    name: Monsoon
+    months: [7, 8, 9]
+    web: false
+
+  - id: autumn
+    name: Autumn
+    months: [10, 11]
+    web: false
