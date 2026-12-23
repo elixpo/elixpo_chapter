@@ -1,0 +1,29 @@
+{
+  "description": "Articles on learning AI/ML, student life, ScamShield, and agentic AI.",
+  "posts": [
+    {
+      "title": "Why Most Beginners Fail in AI/ML -And How to Actually Become Good at It",
+      "url": "https://medium.com/@dasouvik122005/why-most-beginners-fail-in-ai-ml-and-how-to-actually-become-good-at-it-ccc4c5343bdc",
+      "source": "Medium",
+      "tags": ["AI/ML", "Learning"]
+    },
+    {
+      "title": "Being an Outsider Engineering Student: Far from Home, But Slowly Building One",
+      "url": "https://medium.com/@dasouvik122005/being-an-outsider-engineering-student-far-from-home-but-slowly-building-one-51a99f0bc96d",
+      "source": "Medium",
+      "tags": ["Student Life", "Engineering"]
+    },
+    {
+      "title": "How I Built ScamShield: An AI-Powered System That Detects Fake Job Recruiters Before You Click",
+      "url": "https://medium.com/@dasouvik122005/how-i-built-scamshield-an-ai-powered-system-that-detects-fake-job-recruiters-before-you-click-48342746d760",
+      "source": "Medium",
+      "tags": ["AI/ML", "ScamShield"]
+    },
+    {
+      "title": "The Age of Agentic AI: Why 2025 Is the Year Machines Started Doing, Not Just Saying",
+      "url": "https://medium.com/@dasouvik122005/the-age-of-agentic-ai-why-2025-is-the-year-machines-started-doing-not-just-saying-c30ba4ba2cc8",
+      "source": "Medium",
+      "tags": ["Agentic AI"]
+    }
+  ]
+}
