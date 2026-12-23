@@ -1,0 +1,56 @@
+name: Contest lifecycle cron
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contest-lifecycle-cron
+  cancel-in-progress: false
+
+jobs:
+  advance-contests:
+    if: github.repository == 'elixpo/blogs.elixpo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Advance contest lifecycle and send notifications
+        env:
+          APP_URL: ${{ vars.AUTOMATION_APP_URL || 'https://lixblogs.pages.dev' }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          node --input-type=module <<'NODE'
+          const secret = process.env.CRON_SECRET;
+          if (!secret) throw new Error('CRON_SECRET is not configured');
+
+          const endpoint = new URL('/api/cron/contests', process.env.APP_URL);
+          let lastError;
+
+          for (let attempt = 1; attempt <= 4; attempt += 1) {
+            try {
+              const response = await fetch(endpoint, {
+                headers: { Authorization: `Bearer ${secret}` },
+                redirect: 'manual',
+                signal: AbortSignal.timeout(30_000),
+              });
+              const body = await response.text();
+
+              if (!response.ok) {
+                const preview = body.replaceAll(secret, '[redacted]').replace(/\s+/g, ' ').slice(0, 200);
+                throw new Error(`Contest cron returned HTTP ${response.status}: ${preview}`);
+              }
+
+              console.log(body);
+              process.exit(0);
+            } catch (error) {
+              lastError = error;
+              if (attempt < 4) {
+                await new Promise((resolve) => setTimeout(resolve, 1_000 * 2 ** (attempt - 1)));
+              }
+            }
+          }
+
+          throw lastError;
+          NODE
