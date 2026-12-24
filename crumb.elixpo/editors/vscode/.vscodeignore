@@ -1,0 +1,13 @@
+# Ship only package.json, README.md, CHANGELOG.md, LICENSE, out/*.js and
+# the media files the extension loads at run time.
+.gitignore
+.vscodeignore
+.vscode/**
+src/**
+tsconfig.json
+package-lock.json
+**/*.map
+**/*.ts
+node_modules/**
+*.vsix
+media/icon.svg
