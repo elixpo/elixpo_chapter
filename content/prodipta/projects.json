@@ -1,0 +1,15 @@
+{
+  "heading": "PROJECTS",
+  "description": "Selected web development projects, with source repositories available.",
+  "heroImage": "/assets/prodipta/about/Er.webp",
+  "allProjectsUrl": "https://github.com/Alone-Prodipta?tab=repositories",
+  "projects": [
+    {
+      "name": "Er-model",
+      "description": "A software to design the schema of the database for a project",
+      "url": "https://github.com/Alone-Prodipta/ER",
+      "topics": ["html", "css", "javascript"],
+      "language": "JavaScript"
+    }
+  ]
+}
