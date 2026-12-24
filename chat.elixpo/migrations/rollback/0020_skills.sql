@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS skill_switches;
+DROP TABLE IF EXISTS skill_files;
+DROP TABLE IF EXISTS skills;
