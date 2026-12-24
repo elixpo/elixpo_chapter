@@ -1,0 +1,111 @@
+.approval {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-focusBorder));
+  background: var(--vscode-editor-background);
+}
+
+.approval:focus,
+.approval:focus-within {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.approval[data-state] {
+  border-color: var(--vscode-panel-border);
+}
+
+.approval-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.approval-title {
+  font-weight: 600;
+}
+
+.approval-kind {
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.approval-command {
+  margin: 6px 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+.approval-files {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+.approval-files li {
+  overflow-wrap: anywhere;
+}
+
+.approval-path {
+  margin-right: 8px;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.approval-hint {
+  margin-top: 6px;
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.approval-outcome {
+  margin-top: 6px;
+  font-size: 0.95em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.approval[data-state="denied"] .approval-outcome {
+  color: var(--vscode-errorForeground);
+}
+
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button.secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.link {
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  text-decoration: underline;
+}
+
+button.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  background: none;
+}
+
+.diff-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: -2px 0 6px 12px;
+  font-size: 0.95em;
+}

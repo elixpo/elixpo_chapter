@@ -1,0 +1,385 @@
+{
+  "name": "crumb",
+  "displayName": "Crumb",
+  "description": "Chat with Crumb's coding agent in the VS Code sidebar. Runs the crumb CLI you already have installed, with Crumb's own permissions, tools and sessions.",
+  "version": "0.1.0",
+  "publisher": "elixpo",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#2b2b29",
+    "theme": "dark"
+  },
+  "pricing": "Free",
+  "homepage": "https://crumb.elixpo.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elixpo/crumb.elixpo",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/elixpo/crumb.elixpo/issues"
+  },
+  "qna": "https://github.com/elixpo/crumb.elixpo/issues",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "keywords": [
+    "crumb",
+    "ai",
+    "agent",
+    "coding agent",
+    "chat",
+    "acp",
+    "agent client protocol",
+    "pollinations",
+    "terminal"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onUri",
+    "workspaceContains:.crumb/sessions/crumb"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Crumb's agent reads, edits and runs code in the workspace, so it needs a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "crumb",
+          "title": "Crumb",
+          "icon": "media/crumb.svg"
+        }
+      ]
+    },
+    "views": {
+      "crumb": [
+        {
+          "type": "webview",
+          "id": "crumb.chat",
+          "name": "Chat"
+        },
+        {
+          "id": "crumb.checkpoints",
+          "name": "Checkpoints",
+          "when": "crumb.rewindAvailable"
+        },
+        {
+          "id": "crumb.running",
+          "name": "Running",
+          "when": "crumb.running"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "crumb.newSession",
+        "title": "New Session",
+        "category": "Crumb",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crumb.resumeSession",
+        "title": "Resume Session",
+        "category": "Crumb",
+        "icon": "$(history)"
+      },
+      {
+        "command": "crumb.cancel",
+        "title": "Stop the Current Turn",
+        "category": "Crumb",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crumb.cycleMode",
+        "title": "Cycle Mode",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.signIn",
+        "title": "Sign In",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.showLog",
+        "title": "Show Log",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.acceptEdit",
+        "title": "Accept Edit",
+        "category": "Crumb",
+        "icon": "$(check)"
+      },
+      {
+        "command": "crumb.rejectEdit",
+        "title": "Reject Edit",
+        "category": "Crumb",
+        "icon": "$(close)"
+      },
+      {
+        "command": "crumb.addSelection",
+        "title": "Add Selection to Crumb",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.addFile",
+        "title": "Add File to Crumb",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.showTasks",
+        "title": "Show Tasks",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.refreshCheckpoints",
+        "title": "Refresh Checkpoints",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.rewindToCheckpoint",
+        "title": "Rewind to Here",
+        "category": "Crumb",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "crumb.running.refresh",
+        "title": "Refresh Running",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.running.stop",
+        "title": "Stop",
+        "category": "Crumb",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crumb.running.openOutput",
+        "title": "Open Output",
+        "category": "Crumb",
+        "icon": "$(output)"
+      },
+      {
+        "command": "crumb.running.revealApproval",
+        "title": "Show Pending Approval",
+        "category": "Crumb",
+        "icon": "$(bell-dot)"
+      },
+      {
+        "command": "crumb.askSelection",
+        "title": "Ask about Selection",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.continueInTerminal",
+        "title": "Continue in Terminal",
+        "category": "Crumb",
+        "icon": "$(terminal)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "crumb.addSelection",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "crumb.askSelection",
+        "key": "ctrl+shift+alt+k",
+        "mac": "cmd+shift+alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "crumb.acceptEdit",
+          "when": "resourceScheme == crumb-review",
+          "group": "navigation@1"
+        },
+        {
+          "command": "crumb.rejectEdit",
+          "when": "resourceScheme == crumb-review",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "crumb.acceptEdit",
+          "when": "resourceScheme == crumb-review"
+        },
+        {
+          "command": "crumb.rejectEdit",
+          "when": "resourceScheme == crumb-review"
+        },
+        {
+          "command": "crumb.addSelection",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "false"
+        },
+        {
+          "command": "crumb.refreshCheckpoints",
+          "when": "crumb.rewindAvailable"
+        },
+        {
+          "command": "crumb.running.refresh",
+          "when": "crumb.running"
+        },
+        {
+          "command": "crumb.running.stop",
+          "when": "false"
+        },
+        {
+          "command": "crumb.running.openOutput",
+          "when": "false"
+        },
+        {
+          "command": "crumb.running.revealApproval",
+          "when": "false"
+        },
+        {
+          "command": "crumb.askSelection",
+          "when": "editorHasSelection"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "crumb.newSession",
+          "when": "view == crumb.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "crumb.resumeSession",
+          "when": "view == crumb.chat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "crumb.refreshCheckpoints",
+          "when": "view == crumb.checkpoints",
+          "group": "navigation"
+        },
+        {
+          "command": "crumb.running.refresh",
+          "when": "view == crumb.running",
+          "group": "navigation"
+        },
+        {
+          "command": "crumb.continueInTerminal",
+          "when": "view == crumb.chat",
+          "group": "navigation@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "crumb.addSelection",
+          "when": "editorHasSelection",
+          "group": "crumb@1"
+        },
+        {
+          "command": "crumb.addFile",
+          "when": "resourceScheme == file",
+          "group": "crumb@2"
+        },
+        {
+          "submenu": "crumb.editor",
+          "when": "editorHasSelection && resourceScheme == file",
+          "group": "crumb@0"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "crumb.addFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "crumb@1"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "crumb.addFile",
+          "when": "resourceScheme == file",
+          "group": "crumb@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "view == crumb.checkpoints && viewItem == checkpoint",
+          "group": "inline"
+        },
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "view == crumb.checkpoints && viewItem == checkpoint",
+          "group": "rewind"
+        },
+        {
+          "command": "crumb.running.revealApproval",
+          "when": "view == crumb.running && viewItem == runningItem.approval",
+          "group": "inline@1"
+        },
+        {
+          "command": "crumb.running.openOutput",
+          "when": "view == crumb.running",
+          "group": "inline@2"
+        },
+        {
+          "command": "crumb.running.stop",
+          "when": "view == crumb.running && viewItem =~ /^runningItem\\.(active|approval)$/",
+          "group": "inline@3"
+        }
+      ],
+      "crumb.editor": [
+        {
+          "command": "crumb.askSelection",
+          "group": "crumb@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Crumb",
+      "properties": {
+        "crumb.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path to the `crumb` executable. Leave empty to use `crumb` from your `PATH`."
+        }
+      }
+    },
+    "submenus": [
+      {
+        "id": "crumb.editor",
+        "label": "Crumb"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "check": "tsc -p . --noEmit",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "ovsx": "^1.5.0",
+    "typescript": "^5.6.0"
+  }
+}
