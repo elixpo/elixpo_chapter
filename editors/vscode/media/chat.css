@@ -1,0 +1,255 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background);
+}
+
+#log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+.welcome {
+  color: var(--vscode-descriptionForeground);
+}
+
+.welcome .hint {
+  font-size: 0.9em;
+}
+
+.message {
+  margin: 8px 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.message.user {
+  white-space: pre-wrap;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+}
+
+.markdown p {
+  margin: 0.4em 0;
+}
+
+.markdown pre,
+.tool .output {
+  overflow-x: auto;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+.markdown code {
+  font-family: var(--vscode-editor-font-family);
+}
+
+.markdown a {
+  color: var(--vscode-textLink-foreground);
+}
+
+details.thought,
+details.tool {
+  margin: 6px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+details summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+details.thought .markdown {
+  padding-left: 12px;
+  border-left: 2px solid var(--vscode-panel-border);
+  font-style: italic;
+}
+
+.tool .status {
+  display: inline-block;
+  min-width: 5em;
+  font-weight: 600;
+}
+
+.tool[data-status="failed"] .status {
+  color: var(--vscode-errorForeground);
+}
+
+.tool[data-status="completed"] .status {
+  color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+}
+
+.tool .files {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.tool .output:empty,
+.tool .files:empty {
+  display: none;
+}
+
+.tool .output {
+  max-height: 300px;
+  white-space: pre-wrap;
+}
+
+.notice {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  font-size: 0.95em;
+}
+
+.notice.info {
+  color: var(--vscode-descriptionForeground);
+}
+
+.notice.error {
+  color: var(--vscode-errorForeground);
+}
+
+#composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--vscode-panel-border);
+}
+
+#input {
+  resize: vertical;
+  min-height: 3em;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  padding: 4px 6px;
+}
+
+#input:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+#pickers[hidden] {
+  display: none;
+}
+
+select.picker {
+  max-width: 12em;
+  font-family: inherit;
+  font-size: 0.9em;
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  border-radius: 2px;
+  padding: 2px 4px;
+}
+
+select.picker:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+button {
+  font-family: inherit;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#stop {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+/* Attached context and file links */
+
+.chips,
+.message.user .attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.message.user .attached {
+  margin-top: 4px;
+  white-space: normal;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}
+
+.chip-remove {
+  padding: 0 2px;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+}
+
+.chip-remove:hover {
+  background: transparent;
+  opacity: 0.7;
+}
+
+a.file-link {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.file-link:hover {
+  text-decoration: underline;
+}
