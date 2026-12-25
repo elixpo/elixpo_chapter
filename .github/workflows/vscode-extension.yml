@@ -1,0 +1,141 @@
+name: VS Code Extension
+
+# Builds and packages editors/vscode on a vscode-v* tag or by hand. Each
+# registry publish runs only when its token secret exists, so this workflow
+# is safe before the secrets are created. See docs/development/vscode-release.md.
+
+on:
+  push:
+    tags:
+      - "vscode-v*"
+  workflow_dispatch:
+
+concurrency:
+  group: vscode-extension-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: editors/vscode
+
+jobs:
+  package:
+    name: Build and package
+    runs-on: ubuntu-latest
+    outputs:
+      vsix: ${{ steps.pack.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/vscode-v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "${TAG#vscode-v}" != "$version" ]; then
+            echo "::error::Tag $TAG does not match package.json version $version"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run compile
+
+      - name: Package
+        id: pack
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          vsix="crumb-vscode-${version}.vsix"
+          npx --no-install vsce package --out "$vsix"
+          echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vsix
+          path: editors/vscode/${{ steps.pack.outputs.vsix }}
+          if-no-files-found: error
+
+  release:
+    name: Attach to GitHub release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/vscode-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: vsix
+          path: dist
+
+      - name: Create or update the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VSIX: ${{ needs.package.outputs.vsix }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$VSIX" --clobber
+          else
+            gh release create "$TAG" "$VSIX" \
+              --title "Crumb for VS Code ${TAG#vscode-v}" \
+              --notes "See editors/vscode/CHANGELOG.md." \
+              --latest=false
+          fi
+
+  publish:
+    name: Publish to registries
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/vscode-v')
+    runs-on: ubuntu-latest
+    env:
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      VSIX: ${{ needs.package.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: vsix
+          path: editors/vscode
+
+      # The tokens are passed through env and read by the tools; they are
+      # never echoed, and GitHub masks secrets in the log.
+      - name: Publish to the VS Code Marketplace
+        if: env.VSCE_PAT != ''
+        run: npx --no-install vsce publish --packagePath "$VSIX" -p "$VSCE_PAT"
+
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --no-install ovsx publish "$VSIX" -p "$OVSX_PAT"
+
+      - name: Note skipped registries
+        if: env.VSCE_PAT == '' || env.OVSX_PAT == ''
+        run: |
+          [ -n "$VSCE_PAT" ] || echo "::notice::VSCE_PAT is not set; skipped the VS Code Marketplace."
+          [ -n "$OVSX_PAT" ] || echo "::notice::OVSX_PAT is not set; skipped Open VSX."
