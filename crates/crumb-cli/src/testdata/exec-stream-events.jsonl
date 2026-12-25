@@ -1,0 +1,31 @@
+{"type":"started","session_id":"session-1","model":"exec/model-a","protocol":1}
+{"type":"progress","label":"Connecting MCP servers"}
+{"type":"status","state":"running"}
+{"type":"reasoning","text":"look first"}
+{"type":"text","text":"Checking."}
+{"type":"tool_started","id":"call_1","name":"web_search","detail":"rust editions"}
+{"type":"progress","id":"call_1","label":"Searching the web"}
+{"type":"sources","id":"call_1","sources":[{"title":"Rust","url":"https://www.rust-lang.org/"}]}
+{"type":"tool_finished","id":"call_1","name":"web_search","success":true,"detail":"2 sources"}
+{"type":"tool_output","id":"call_1","name":"web_search","bytes":18}
+{"type":"approval_required","name":"run_shell"}
+{"type":"tool_started","id":"call_2","name":"run_shell","detail":"cargo test"}
+{"type":"tool_finished","id":"call_2","name":"run_shell","success":false,"detail":"exit 101"}
+{"type":"tool_output","id":"call_2","name":"run_shell","bytes":9}
+{"type":"tool_started","id":"call_3","name":"write_file","detail":"site/index.html"}
+{"type":"tool_finished","id":"call_3","name":"write_file","success":true,"detail":"+10 -0"}
+{"type":"tool_output","id":"call_3","name":"write_file","bytes":34}
+{"type":"file_changed","path":"site/index.html","additions":10,"deletions":0}
+{"type":"artifact","path":"site/index.html","title":"index.html","kind":"html","version":1}
+{"type":"file_changed","path":"site/index.html","additions":2,"deletions":1}
+{"type":"artifact","path":"site/index.html","title":"index.html","kind":"html","version":2}
+{"type":"file_changed","path":"art/logo.png","additions":0,"deletions":0}
+{"type":"asset","path":"art/logo.png","mime":"image/png","kind":"image"}
+{"type":"file_changed","path":"src/lib.rs","additions":1,"deletions":1}
+{"type":"text_revised"}
+{"type":"text_corrected","text":"Fixed."}
+{"type":"usage","input_tokens":10,"output_tokens":5}
+{"type":"completed","reason":"stop"}
+{"type":"failed","reason":"provider rate limit reached"}
+{"type":"cancelled"}
+{"type":"result","session_id":"session-1","response":"Fixed.","finish_reason":"stop","outcome":"completed","usage":{"input_tokens":10,"cached_input_tokens":2,"output_tokens":5,"context_tokens":12}}
