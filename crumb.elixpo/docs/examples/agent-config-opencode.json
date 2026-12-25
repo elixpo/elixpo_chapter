@@ -1,0 +1,27 @@
+{
+  "mode": "plan",
+  "routing": {
+    "unknown_input": "agent",
+    "typo_distance": 1
+  },
+  "harness": {
+    "kind": "coding_cli",
+    "backend": "opencode",
+    "command": "opencode",
+    "capabilities": [
+      {
+        "provider": "opencode",
+        "model": "big-pickle",
+        "reasoning_efforts": []
+      }
+    ]
+  },
+  "models": {
+    "text": [
+      {
+        "provider": "opencode",
+        "model": "big-pickle"
+      }
+    ]
+  }
+}
