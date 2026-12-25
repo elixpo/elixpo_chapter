@@ -1,0 +1,14 @@
+name = "elixpoblogs-cron"
+main = "index.js"
+compatibility_date = "2025-09-23"
+workers_dev = false
+preview_urls = false
+
+[vars]
+AUTOMATION_APP_URL = "https://lixblogs.pages.dev"
+
+[triggers]
+crons = ["7 * * * *", "0 9 * * SUN"]
+
+[observability]
+enabled = true
