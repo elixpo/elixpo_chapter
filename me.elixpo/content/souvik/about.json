@@ -1,0 +1,28 @@
+{
+  "intro": {
+    "heading": "SOUVIK",
+    "subheading": "ABOUT!",
+    "description": "I am a B.Tech Computer Science Engineering student at JIS University, currently in the 5th semester. I focus on frontend development and AI/ML, building scalable web applications and intuitive user experiences.",
+    "portraitImage": "/assets/souvik/about/souvik.webp"
+  },
+  "fancySection": {
+    "banner": "PROFILE",
+    "subtitle": "Education & Interests",
+    "content": "I build projects including ScamShield and Notes Nexus, explore AI/ML, and continue learning through coursework, practical projects, and technical writing.",
+    "highlights": [
+      "Frontend Developer (React)",
+      "AI/ML Enthusiast (Python, NLP)",
+      "Web Application Development",
+      "UI/UX and Data Analytics"
+    ],
+    "contactNote": "Interested in collaboration, internships, or freelance work? Feel free to reach out.",
+    "shoutouts": ["JIS University"],
+    "shoutoutText": "for shaping my technical journey and growth."
+  },
+  "images": {
+    "gallery": [
+      "/assets/souvik/about/souvik.webp",
+      "/assets/souvik/about/souvik.webp"
+    ]
+  }
+}
