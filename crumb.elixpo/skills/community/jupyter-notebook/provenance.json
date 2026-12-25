@@ -1,0 +1,31 @@
+{
+  "id": "jupyter-notebook",
+  "upstream": {
+    "repository": "https://github.com/openai/skills",
+    "path": "skills/.curated/jupyter-notebook",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "name": "jupyter-notebook",
+    "license": "Apache-2.0",
+    "license_file": "skills/.curated/jupyter-notebook/LICENSE.txt",
+    "copyright": "Original work by OpenAI (the upstream LICENSE.txt carries no separate copyright line)"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/.curated/jupyter-notebook/SKILL.md",
+      "skills/.curated/jupyter-notebook/references/experiment-patterns.md",
+      "skills/.curated/jupyter-notebook/references/tutorial-patterns.md",
+      "skills/.curated/jupyter-notebook/references/notebook-structure.md",
+      "skills/.curated/jupyter-notebook/references/quality-checklist.md"
+    ],
+    "LICENSE": [
+      "skills/.curated/jupyter-notebook/LICENSE.txt"
+    ]
+  },
+  "not_imported": [
+    "skills/.curated/jupyter-notebook/scripts/new_notebook.py (Python helper)",
+    "skills/.curated/jupyter-notebook/assets/ (notebook templates and icons)",
+    "skills/.curated/jupyter-notebook/agents/openai.yaml (Codex metadata)"
+  ]
+}

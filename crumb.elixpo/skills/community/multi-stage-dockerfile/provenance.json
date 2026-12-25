@@ -1,0 +1,23 @@
+{
+  "id": "multi-stage-dockerfile",
+  "upstream": {
+    "repository": "https://github.com/github/awesome-copilot",
+    "path": "skills/multi-stage-dockerfile",
+    "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+    "name": "multi-stage-dockerfile",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright GitHub, Inc."
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/multi-stage-dockerfile/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}

@@ -1,0 +1,28 @@
+{
+  "id": "github-actions-hardening",
+  "upstream": {
+    "repository": "https://github.com/github/awesome-copilot",
+    "path": "skills/github-actions-hardening",
+    "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+    "name": "github-actions-hardening",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright GitHub, Inc."
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/github-actions-hardening/SKILL.md",
+      "skills/github-actions-hardening/references/triggers-and-privilege.md",
+      "skills/github-actions-hardening/references/injection.md",
+      "skills/github-actions-hardening/references/permissions-and-tokens.md",
+      "skills/github-actions-hardening/references/supply-chain.md",
+      "skills/github-actions-hardening/references/report-format.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}
