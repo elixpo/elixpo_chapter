@@ -1,0 +1,143 @@
+/* The Discord draft card. It follows the chat's approval cards. */
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+.draft {
+  max-width: 720px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-focusBorder));
+}
+
+.draft[data-state] {
+  border-color: var(--vscode-panel-border);
+}
+
+.draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.draft-title {
+  font-weight: 600;
+}
+
+.draft-where,
+.draft-meta,
+.draft-hint,
+.draft-outcome,
+.draft-count {
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.draft-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.draft-text,
+.draft-editor {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+.draft-text {
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.draft-editor {
+  min-height: 8em;
+  resize: vertical;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+}
+
+.draft-editor:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.draft-count {
+  text-align: right;
+}
+
+.draft-count.over {
+  color: var(--vscode-errorForeground);
+}
+
+.draft-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.draft-hint,
+.draft-outcome {
+  margin-top: 6px;
+}
+
+.draft-outcome.failed {
+  color: var(--vscode-errorForeground);
+}
+
+button {
+  font-family: inherit;
+  padding: 4px 12px;
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button.secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.link {
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  text-decoration: underline;
+}
+
+button.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  background: none;
+}
