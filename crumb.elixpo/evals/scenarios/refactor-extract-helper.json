@@ -1,0 +1,16 @@
+{
+  "category": "coding",
+  "prompt": "The same slug function is written out twice in report.py. Extract it into one helper called slugify, use it in both places, and keep what the program prints identical.",
+  "files": {
+    "report.py": "def title_line(name):\n    slug = name.strip().lower().replace(' ', '-')\n    return '== ' + slug + ' =='\n\n\ndef footer_line(name):\n    slug = name.strip().lower().replace(' ', '-')\n    return '-- ' + slug + ' --'\n\n\nif __name__ == '__main__':\n    print(title_line('Quarterly Report'))\n    print(footer_line('Quarterly Report'))\n",
+    "expected.txt": "== quarterly-report ==\n-- quarterly-report --\n"
+  },
+  "commands_succeed": [
+    "python3 report.py > out.txt",
+    "diff -u expected.txt out.txt"
+  ],
+  "file_contains": {
+    "report.py": "def slugify"
+  },
+  "max_tokens": 120000
+}

@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to the Crumb extension for VS Code. Its major and minor
+version match the Crumb release it is built for; each entry states the minimum
+Crumb version it needs.
+
+## 2.6.2 - 2026-12-26
+
+- The extension now uses the same panda icon as the Crumb website.
+
+## 2.6.1 - 2026-12-26
+
+- Published as `elixpo.crumb-agent` ("Crumb Agent"), because the name
+  `crumb` is taken on the Marketplace. `vscode://` session links use the new
+  ID, so `crumb session open --vscode` needs a Crumb release newer than
+  2.6.0.
+
+## 2.6.0 - 2026-12-26
+
+First release. Needs Crumb 2.6.0 or later.
+
+- Chat with Crumb's agent from a view in the activity bar. The extension
+  starts `crumb acp` and talks to it over the Agent Client Protocol.
+- Replies stream in as Markdown, with reasoning and tool calls as
+  collapsible blocks.
+- Crumb's permission requests appear as approval cards in the chat; edits
+  can be reviewed in VS Code's diff editor and accepted or rejected there.
+- Attach a selection or a file to a message, or pick one with `@`.
+- Pickers for the permission mode, model and reasoning effort.
+- The agent's task list and Crumb's slash commands in the chat.
+- Resume earlier sessions, continue a session in the terminal, and open a
+  session from a `vscode://elixpo.crumb/session` link.
+- Checkpoints view to rewind files Crumb edited, and a Running view for
+  helper agents, background commands and jobs.
+- Ask about Selection: an inline ask that proposes an edit to the selected
+  lines.
+- Commands: New Session, Resume Session, Stop the Current Turn, Cycle Mode,
+  Sign In, Show Log, Add Selection, Add File, Show Tasks, Ask about
+  Selection and Continue in Terminal.
+- `crumb.path` setting for a `crumb` executable outside `PATH`.
+- Needs a trusted workspace; stays off in Restricted Mode.
