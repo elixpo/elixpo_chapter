@@ -1,0 +1,5 @@
+# `npm run dev` in one terminal, `npm run dev:voice` in another, then open http://localhost:8787.
+# Keys come from .env.local in the project folder.
+name = "elixpo-chat-dev"
+main = "dev.ts"
+compatibility_date = "2025-04-01"
