@@ -1,0 +1,51 @@
+# Copy this file to .github/workflows/crumb.yml in your repository and add a
+# repository secret named POLLINATIONS_API_KEY. A comment containing @crumb from
+# an owner, member or collaborator then gets an answer from Crumb on the thread.
+# See docs/guides/github-action.md for the security model and every input.
+name: Crumb
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [labeled]
+
+# Nothing by default; the job below asks only for what it needs.
+permissions: {}
+
+concurrency:
+  group: crumb-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  crumb:
+    # A cheap pre-filter so other comments don't start a runner. The action
+    # checks the trigger and the commenter again on its own.
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'crumb') ||
+      (github.event_name != 'issues' &&
+      contains(github.event.comment.body, '@crumb') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read        # read the code
+      issues: write         # reply on issues and pull request conversations
+      pull-requests: write  # reply to review comments
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Keep the token out of .git/config, where the agent could read it.
+          persist-credentials: false
+      # Pin this to a commit SHA of elixpo/crumb.elixpo, or a release tag that
+      # contains integrations/github-action.
+      - uses: elixpo/crumb.elixpo/integrations/github-action@main
+        with:
+          pollinations-api-key: ${{ secrets.POLLINATIONS_API_KEY }}
+          trigger-label: crumb
+          crumb-version: v1.9.0     # pin for reproducible runs; latest by default
+          # approvals: always-ask   # default: Crumb reads and answers only
+          # max-steps: 30           # needs a Crumb release newer than v1.9.0
+          # allow-edits: true       # also set contents: write above

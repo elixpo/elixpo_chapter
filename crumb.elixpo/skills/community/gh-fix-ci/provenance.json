@@ -1,0 +1,27 @@
+{
+  "id": "gh-fix-ci",
+  "upstream": {
+    "repository": "https://github.com/openai/skills",
+    "path": "skills/.curated/gh-fix-ci",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "name": "gh-fix-ci",
+    "license": "Apache-2.0",
+    "license_file": "skills/.curated/gh-fix-ci/LICENSE.txt",
+    "copyright": "Original work by OpenAI (the upstream LICENSE.txt carries no separate copyright line)"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/.curated/gh-fix-ci/SKILL.md"
+    ],
+    "LICENSE": [
+      "skills/.curated/gh-fix-ci/LICENSE.txt"
+    ]
+  },
+  "not_imported": [
+    "skills/.curated/gh-fix-ci/scripts/inspect_pr_checks.py (Python helper; replaced by plain gh commands)",
+    "skills/.curated/gh-fix-ci/agents/openai.yaml (Codex metadata)",
+    "skills/.curated/gh-fix-ci/assets/ (icons)"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "id": "security-threat-model",
+  "upstream": {
+    "repository": "https://github.com/openai/skills",
+    "path": "skills/.curated/security-threat-model",
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "name": "security-threat-model",
+    "license": "Apache-2.0",
+    "license_file": "skills/.curated/security-threat-model/LICENSE.txt",
+    "copyright": "Original work by OpenAI (the upstream LICENSE.txt carries no separate copyright line)"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/.curated/security-threat-model/SKILL.md",
+      "skills/.curated/security-threat-model/references/prompt-template.md",
+      "skills/.curated/security-threat-model/references/security-controls-and-assets.md"
+    ],
+    "LICENSE": [
+      "skills/.curated/security-threat-model/LICENSE.txt"
+    ]
+  },
+  "not_imported": [
+    "skills/.curated/security-threat-model/agents/openai.yaml (Codex metadata)"
+  ]
+}
