@@ -1,0 +1,222 @@
+{
+  "$comment": "Shared by `crumb connectors detect` (crates/crumb-cli/src/connectors_command.rs) and the /connect page. Only real commands and config keys; each snippet is checked against the linked docs.",
+  "version": 1,
+  "agents": [
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "docs": "https://code.claude.com/docs/en/mcp",
+      "detect": {
+        "executables": [
+          "claude"
+        ],
+        "folders": [
+          "~/.claude"
+        ]
+      },
+      "recommendations": [
+        {
+          "kind": "memory",
+          "availability": "coming in v2.5",
+          "title": "Give Claude Code Crumb's memory",
+          "summary": "Add Crumb's memory as an MCP server, so Claude Code reads and adds to the same project memory as Crumb. The crumb memory serve command ships with Crumb v2.5. The --scope user flag makes it available in every project.",
+          "snippet": {
+            "language": "sh",
+            "text": "claude mcp add --scope user crumb-memory -- crumb memory serve"
+          },
+          "docs": "https://code.claude.com/docs/en/mcp"
+        },
+        {
+          "kind": "plugin",
+          "title": "Hand Crumb a task from Claude Code",
+          "summary": "Install the Crumb plugin inside Claude Code, then ask Claude Code to pass a whole task to Crumb.",
+          "snippet": {
+            "language": "claude",
+            "text": "/plugin marketplace add elixpo/crumb.elixpo\n/plugin install crumb@elixpo"
+          },
+          "docs": "https://github.com/elixpo/crumb.elixpo/tree/main/integrations/claude-code"
+        },
+        {
+          "kind": "harness",
+          "title": "Run Crumb's turns through Claude Code",
+          "summary": "Crumb sends the agent's work to Claude Code instead of its own harness, and still owns permissions, the sandbox and approvals. Add this to the project's .crumb/agent.json, use a model your Claude Code account offers, then check it with /doctor.",
+          "snippet": {
+            "language": "json",
+            "file": ".crumb/agent.json",
+            "text": "{\n  \"harness\": {\n    \"kind\": \"coding_cli\",\n    \"backend\": \"claude\",\n    \"command\": \"claude\",\n    \"capabilities\": [\n      {\n        \"provider\": \"anthropic\",\n        \"model\": \"claude-sonnet-5\",\n        \"reasoning_efforts\": [\"medium\"]\n      }\n    ]\n  },\n  \"models\": {\n    \"text\": [\n      {\n        \"provider\": \"anthropic\",\n        \"model\": \"claude-sonnet-5\",\n        \"effort\": \"medium\"\n      }\n    ]\n  }\n}"
+          },
+          "docs": "https://github.com/elixpo/crumb.elixpo/blob/main/docs/development/coding-backends.md"
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "docs": "https://developers.openai.com/codex/mcp",
+      "detect": {
+        "executables": [
+          "codex"
+        ],
+        "folders": [
+          "~/.codex"
+        ]
+      },
+      "recommendations": [
+        {
+          "kind": "memory",
+          "availability": "coming in v2.5",
+          "title": "Give Codex Crumb's memory",
+          "summary": "Add Crumb's memory as an MCP server, so Codex reads and adds to the same project memory as Crumb. The crumb memory serve command ships with Crumb v2.5. You can also run: codex mcp add crumb-memory -- crumb memory serve",
+          "snippet": {
+            "language": "toml",
+            "file": "~/.codex/config.toml",
+            "text": "[mcp_servers.crumb-memory]\ncommand = \"crumb\"\nargs = [\"memory\", \"serve\"]"
+          },
+          "docs": "https://developers.openai.com/codex/mcp"
+        },
+        {
+          "kind": "harness",
+          "title": "Run Crumb's turns through Codex",
+          "summary": "Crumb sends the agent's work to Codex instead of its own harness, and still owns permissions, the sandbox and approvals. Add this to the project's .crumb/agent.json, use a model your Codex account offers, then check it with /doctor.",
+          "snippet": {
+            "language": "json",
+            "file": ".crumb/agent.json",
+            "text": "{\n  \"harness\": {\n    \"kind\": \"coding_cli\",\n    \"backend\": \"codex\",\n    \"command\": \"codex\",\n    \"capabilities\": [\n      {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-5.6-sol\",\n        \"reasoning_efforts\": [\"none\", \"low\", \"medium\", \"high\", \"xhigh\", \"max\"]\n      }\n    ]\n  },\n  \"models\": {\n    \"text\": [\n      {\n        \"provider\": \"openai\",\n        \"model\": \"gpt-5.6-sol\",\n        \"effort\": \"medium\"\n      }\n    ]\n  }\n}"
+          },
+          "docs": "https://github.com/elixpo/crumb.elixpo/blob/main/docs/development/coding-backends.md"
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "docs": "https://geminicli.com/docs/tools/mcp-server/",
+      "detect": {
+        "executables": [
+          "gemini"
+        ],
+        "folders": [
+          "~/.gemini"
+        ]
+      },
+      "recommendations": [
+        {
+          "kind": "memory",
+          "availability": "coming in v2.5",
+          "title": "Give Gemini CLI Crumb's memory",
+          "summary": "Add Crumb's memory as an MCP server, so Gemini CLI reads and adds to the same project memory as Crumb. The crumb memory serve command ships with Crumb v2.5. The --scope user flag writes it to ~/.gemini/settings.json.",
+          "snippet": {
+            "language": "sh",
+            "text": "gemini mcp add --scope user crumb-memory crumb memory serve"
+          },
+          "docs": "https://geminicli.com/docs/tools/mcp-server/"
+        }
+      ]
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "docs": "https://opencode.ai/docs/mcp-servers/",
+      "detect": {
+        "executables": [
+          "opencode"
+        ],
+        "folders": [
+          "~/.config/opencode"
+        ]
+      },
+      "recommendations": [
+        {
+          "kind": "memory",
+          "availability": "coming in v2.5",
+          "title": "Give OpenCode Crumb's memory",
+          "summary": "Add Crumb's memory as an MCP server, so OpenCode reads and adds to the same project memory as Crumb. The crumb memory serve command ships with Crumb v2.5. Merge this into your global OpenCode config.",
+          "snippet": {
+            "language": "json",
+            "file": "~/.config/opencode/opencode.json",
+            "text": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"mcp\": {\n    \"servers\": {\n      \"crumb-memory\": {\n        \"type\": \"local\",\n        \"command\": [\"crumb\", \"memory\", \"serve\"]\n      }\n    }\n  }\n}"
+          },
+          "docs": "https://opencode.ai/docs/mcp-servers/"
+        },
+        {
+          "kind": "harness",
+          "title": "Run Crumb's turns through OpenCode",
+          "summary": "Crumb sends the agent's work to OpenCode instead of its own harness, and still owns permissions, the sandbox and approvals. Add this to the project's .crumb/agent.json, use a model your OpenCode account offers, then check it with /doctor.",
+          "snippet": {
+            "language": "json",
+            "file": ".crumb/agent.json",
+            "text": "{\n  \"harness\": {\n    \"kind\": \"coding_cli\",\n    \"backend\": \"opencode\",\n    \"command\": \"opencode\",\n    \"capabilities\": [\n      {\n        \"provider\": \"opencode\",\n        \"model\": \"big-pickle\",\n        \"reasoning_efforts\": []\n      }\n    ]\n  },\n  \"models\": {\n    \"text\": [\n      {\n        \"provider\": \"opencode\",\n        \"model\": \"big-pickle\"\n      }\n    ]\n  }\n}"
+          },
+          "docs": "https://github.com/elixpo/crumb.elixpo/blob/main/docs/development/coding-backends.md"
+        }
+      ]
+    },
+    {
+      "id": "cursor-agent",
+      "name": "Cursor CLI",
+      "docs": "https://cursor.com/docs/cli/overview",
+      "detect": {
+        "executables": [
+          "cursor-agent"
+        ],
+        "folders": [
+          "~/.cursor"
+        ]
+      },
+      "note": "No Crumb setup for the Cursor CLI is confirmed yet. You can still use Crumb in another terminal alongside it.",
+      "recommendations": []
+    },
+    {
+      "id": "aider",
+      "name": "Aider",
+      "docs": "https://aider.chat/docs/",
+      "detect": {
+        "executables": [
+          "aider"
+        ],
+        "folders": []
+      },
+      "note": "Aider has no MCP support and no Crumb harness adapter, so there is nothing to connect yet. You can still use Crumb in another terminal alongside it.",
+      "recommendations": []
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "docs": "https://zed.dev/docs/ai/mcp",
+      "detect": {
+        "executables": [
+          "zed",
+          "zeditor"
+        ],
+        "folders": [
+          "~/.config/zed"
+        ]
+      },
+      "recommendations": [
+        {
+          "kind": "acp",
+          "title": "Use Crumb as Zed's agent",
+          "summary": "crumb acp runs Crumb as an Agent Client Protocol agent. Add it to Zed's settings, then choose Crumb in the agent panel. Other ACP editors use the same command.",
+          "snippet": {
+            "language": "json",
+            "file": "~/.config/zed/settings.json",
+            "text": "{\n  \"agent_servers\": {\n    \"Crumb\": {\n      \"type\": \"custom\",\n      \"command\": \"crumb\",\n      \"args\": [\"acp\"],\n      \"env\": {}\n    }\n  }\n}"
+          },
+          "docs": "https://crumb.elixpo.com/docs/editors"
+        },
+        {
+          "kind": "memory",
+          "availability": "coming in v2.5",
+          "title": "Give Zed's agent Crumb's memory",
+          "summary": "Add Crumb's memory as an MCP server, so Zed's agent reads and adds to the same project memory as Crumb. The crumb memory serve command ships with Crumb v2.5.",
+          "snippet": {
+            "language": "json",
+            "file": "~/.config/zed/settings.json",
+            "text": "{\n  \"context_servers\": {\n    \"crumb-memory\": {\n      \"command\": \"crumb\",\n      \"args\": [\"memory\", \"serve\"],\n      \"env\": {}\n    }\n  }\n}"
+          },
+          "docs": "https://zed.dev/docs/ai/mcp"
+        }
+      ]
+    }
+  ]
+}
