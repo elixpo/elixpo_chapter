@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "crumb-discord",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-29",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // A pure relay, served at https://crumb-discord.<account>.workers.dev:
+  //   GET /relay (WebSocket for Crumb devices and owners' bots) and GET / (health).
+  // There is no Discord application here: each owner's bot runs on their machine (`crumb discord serve`).
+  //
+  // Secret (set once with `wrangler secret put`): ACCOUNTS_CLI_CLIENT_ID.
+  "vars": {
+    "ACCOUNTS_ORIGIN": "https://accounts.elixpo.com",
+    "ACCOUNTS_CLI_AUDIENCE": "crumb.elixpo.com",
+    "CRUMB_SITE": "https://crumb.elixpo.com"
+  },
+  // The site's database. The site (crumb.elixpo/migrations) owns the schema: discord_links (0005)
+  // and discord_bots (0006).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "crumb-elixpo", "database_id": "5aa328e7-1577-4a71-9281-5c25549258b4" }
+  ],
+  // Each linked account can receive 20 routed events a minute, from all bots together.
+  // The namespace id is per Cloudflare account: 1001 is Lumi's, so this one is separate.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1201", "simple": { "limit": 20, "period": 60 } }],
+  // One CrumbRelay per crumb.elixpo account, SQLite-backed (the free plan's Durable Object type).
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "CrumbRelay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CrumbRelay"] }]
+}
