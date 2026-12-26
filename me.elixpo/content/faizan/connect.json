@@ -1,0 +1,26 @@
+{
+  "heading": "CONNECT",
+  "description": "Available for freelance and remote engineering work, open-source collaboration, and conversations about full-stack products.",
+  "emails": ["faizannaeem7799@gmail.com"],
+  "contactImage": "/assets/faizan/about/portrait-wide.webp",
+  "socialLinks": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/FaiziNerd",
+      "icon": "logo-github",
+      "hoverColor": "#333333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/faizan-naeem-098193349",
+      "icon": "logo-linkedin",
+      "hoverColor": "#0077b5"
+    },
+    {
+      "platform": "X",
+      "url": "https://x.com/MFaizanNae69643",
+      "icon": "logo-twitter",
+      "hoverColor": "#000000"
+    }
+  ]
+}
