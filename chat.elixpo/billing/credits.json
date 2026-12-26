@@ -1,0 +1,68 @@
+{
+  "app": {
+    "homepage_url": "https://chat.elixpo.com",
+    "pricing_url": "https://chat.elixpo.com/pricing#extra"
+  },
+  "products": [
+    {
+      "tier": "credits_1000",
+      "name": "1,000 Elixpo Chat credits",
+      "description": "Extra credits, bought once. They do not expire.",
+      "prices": [
+        {
+          "nickname": "India",
+          "currency": "INR",
+          "unit_amount": 24900,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global",
+          "currency": "USD",
+          "unit_amount": 300,
+          "interval": "year"
+        }
+      ]
+    },
+    {
+      "tier": "credits_5000",
+      "name": "5,000 Elixpo Chat credits",
+      "description": "Extra credits, bought once. They do not expire.",
+      "prices": [
+        {
+          "nickname": "India",
+          "currency": "INR",
+          "unit_amount": 99900,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global",
+          "currency": "USD",
+          "unit_amount": 1200,
+          "interval": "year"
+        }
+      ]
+    },
+    {
+      "tier": "credits_15000",
+      "name": "15,000 Elixpo Chat credits",
+      "description": "Extra credits, bought once. They do not expire.",
+      "prices": [
+        {
+          "nickname": "India",
+          "currency": "INR",
+          "unit_amount": 249900,
+          "interval": "year",
+          "region": "IN"
+        },
+        {
+          "nickname": "Global",
+          "currency": "USD",
+          "unit_amount": 3000,
+          "interval": "year"
+        }
+      ]
+    }
+  ]
+}
