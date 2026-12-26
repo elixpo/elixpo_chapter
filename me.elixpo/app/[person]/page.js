@@ -1,4 +1,4 @@
-import { getPersonContent } from "@/lib/content";
+import { getMemberImagePath, getPersonContent } from "@/lib/content";
 import { buildMemberProfileJsonLd } from "@/lib/seo";
 import SocialIcon from "@/components/SocialIcon";
 
@@ -24,7 +24,7 @@ export default async function HomePage({ params }) {
   const work = safeGet(person, "work", []) || [];
   const profileJsonLd = buildMemberProfileJsonLd(person);
   const hero = home.hero || {};
-  const portrait = hero.portrait || `/assets/${person}/about/landing-card.webp`;
+  const portrait = getMemberImagePath(person, hero.portrait);
   const chapterLabels = {
     About: ["Origin", "Background, experience, and the direction behind the work."],
     Projects: ["Build", "Systems, repositories, and projects that can be inspected."],
@@ -90,7 +90,7 @@ export default async function HomePage({ params }) {
 
         <figure className="member-home-portrait">
             <div className="member-home-portrait-field" />
-            <img src={portrait} alt={`Portrait of ${profile.name || profile.siteName}`} fetchPriority="high" />
+            <img src={portrait} alt={portrait === "/assets/shared/landing-card.webp" ? "" : `Portrait of ${profile.name || profile.siteName}`} fetchPriority="high" />
             <figcaption><span>Current direction</span><strong>{profile.siteDescription}</strong></figcaption>
         </figure>
       </section>

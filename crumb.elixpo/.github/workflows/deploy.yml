@@ -209,6 +209,8 @@ jobs:
           while IFS= read -r -d '' artifact; do
             cosign sign-blob --yes --bundle "${artifact}.sigstore.json" "$artifact"
           done < <(find crumb.elixpo/public/marketplace/packages -type f ! -name '*.sigstore.json' -print0)
+      - name: Build the skill and plugin index
+        run: node .github/scripts/build-catalog-index.mjs
       - name: Build website
         run: ./deploy.sh --worker build
       - name: Upload signed build

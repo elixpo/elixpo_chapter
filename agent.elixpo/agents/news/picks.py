@@ -169,6 +169,18 @@ def hot_picks(count: int, days: int, org: str = "elixpo", today: date | None = N
     return rank(items, count, maintainers()), stats(items, days)
 
 
+def repo_description(repo: str) -> str:
+    """Best-effort repository description from GitHub; empty string on failure."""
+    try:
+        response = httpx.get(f"{GITHUB}/repos/{repo}", headers=_headers(), timeout=30)
+        if response.status_code >= 300:
+            return ""
+        data = response.json()
+        return (data.get("description") or "").strip() if isinstance(data, dict) else ""
+    except (httpx.HTTPError, ValueError):
+        return ""
+
+
 def describe(prs: list[dict], totals: dict | None = None) -> str:
     """The news text for the director and the caption writer. PR text is fenced as data."""
     blocks = []
@@ -182,10 +194,16 @@ def describe(prs: list[dict], totals: dict | None = None) -> str:
         authors = sorted({pr["author"] for pr in prs})
         blocks.append(f"Roundup of {len(prs)} merged PRs from {len({pr['repo'] for pr in prs})} repositories, "
                       f"by {', '.join('@' + a for a in authors)}.")
+    descriptions: dict[str, str] = {}
     for pr in prs:
+        repo = pr["repo"]
+        if repo not in descriptions:
+            descriptions[repo] = repo_description(repo)
+        about = [f"What the project is (its own description): {d}"] if (d := descriptions[repo]) else []
         body = pr["body"] if len(prs) == 1 else pr["body"][:900]
         blocks.append("\n".join([
-            f"Repository: {pr['repo']}",
+            f"Repository: {repo}",
+            *about,
             f"PR #{pr['number']}: {pr['title']} by @{pr['author']} ({'merged' if pr['merged'] else 'not merged yet'})",
             f"Link: {pr['url'].removeprefix('https://')}",
             f"Files changed: {', '.join(pr['files'][:15])}",

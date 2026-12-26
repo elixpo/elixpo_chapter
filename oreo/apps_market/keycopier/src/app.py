@@ -1,6 +1,6 @@
 """Key Copier — 1:1 pin-tumbler key gauge and bitting recorder.
 
-Controls: L/R select cut, U/D step depth, C switch format, A save, B cycle mode.
+Controls: L/R select cut, U/D step depth, C switch format, A menu, B back.
 """
 
 import oreoOS
@@ -8,7 +8,8 @@ from oreoOS import api, widgets
 
 from . import formats, geometry, render, saved
 
-MODE_MEASURE, MODE_CALIBRATE, MODE_SAVED, MODE_SAVE_TAG = 0, 1, 2, 3
+MODE_MEASURE, MODE_CALIBRATE, MODE_SAVED, MODE_SAVE_TAG, MODE_MENU = 0, 1, 2, 3, 4
+MENU_ITEMS = ("Save code", "Saved keys", "Calibrate")
 SCALE_STEP = 0.05
 SHOULDER_X = 54
 SPINE_Y = widgets.HEADER_H + 136
@@ -26,6 +27,7 @@ class App(oreoOS.App):
         self._drafts = {self._fmt()["id"]: self._cuts}
         self._sel_cut = 0
         self._mode = MODE_MEASURE
+        self._menu_idx = 0
         self._saved_idx = 0
         self._tag_buf = saved.default_tag_buf(self._fmt(), len(self._data["keys"]))
         self._tag_pos = 0
@@ -67,6 +69,9 @@ class App(oreoOS.App):
             self._btn_saved(btn)
         elif self._mode == MODE_SAVE_TAG:
             self._btn_save_tag(btn)
+        elif self._mode == MODE_MENU:
+            self._btn_menu(btn)
+
         self._dirty = True
 
     def _btn_measure(self, btn):
@@ -87,12 +92,30 @@ class App(oreoOS.App):
             self._cuts = self._drafts.setdefault(nxt["id"], formats.default_cuts(nxt))
             self._sel_cut = min(self._sel_cut, nxt["pins"] - 1)
         elif btn == api.BTN_A:
-            self._tag_buf = saved.default_tag_buf(self._fmt(), len(self._data["keys"]))
-            self._tag_pos = 0
-            self._confirm_clear = False
-            self._mode = MODE_SAVE_TAG
+            self._menu_idx = 0
+            self._mode = MODE_MENU
         elif btn == api.BTN_B:
-            self._mode = MODE_CALIBRATE
+            if self.os is not None:
+                self.os.quit()
+
+    def _btn_menu(self, btn):
+        if btn == api.BTN_B:
+            self._mode = MODE_MEASURE
+        elif btn in (api.BTN_UP, api.BTN_DOWN):
+            step = -1 if btn == api.BTN_UP else 1
+            self._menu_idx = (self._menu_idx + step) % len(MENU_ITEMS)
+        elif btn == api.BTN_A:
+            if self._menu_idx == 0:
+                self._tag_buf = saved.default_tag_buf(
+                    self._fmt(), len(self._data["keys"]))
+                self._tag_pos = 0
+                self._confirm_clear = False
+                self._mode = MODE_SAVE_TAG
+            elif self._menu_idx == 1:
+                self._confirm_del = None
+                self._mode = MODE_SAVED
+            else:
+                self._mode = MODE_CALIBRATE
 
     def _btn_calibrate(self, btn):
         if btn == api.BTN_LEFT:
@@ -121,8 +144,7 @@ class App(oreoOS.App):
             self._persist(1.0)
             self._mode = MODE_MEASURE
         elif btn == api.BTN_B:
-            self._confirm_del = None
-            self._mode = MODE_SAVED
+            self._mode = MODE_MEASURE
 
     def _btn_saved(self, btn):
         keys = self._data["keys"]
@@ -224,3 +246,5 @@ class App(oreoOS.App):
                 d, self._tag_buf, self._tag_pos,
                 formats.bitting_string(self._fmt(), self._cuts),
                 self._confirm_clear)
+        elif self._mode == MODE_MENU:
+            render.draw_menu(d, MENU_ITEMS, self._menu_idx)

@@ -1,7 +1,7 @@
 name: Skill request
 description: Propose a focused, reviewable skill for Crumb.
 title: "skill: "
-labels: [enhancement]
+labels: [enhancement, skill-request]
 body:
   - type: markdown
     attributes:

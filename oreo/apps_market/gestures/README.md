@@ -8,9 +8,9 @@ Settings screen for the Falera Badge's MPU-6050 IMU gesture shortcuts, opened fr
 |---|---|---|
 | Gestures | `UP` / `DOWN` | Select row (`Gestures`, `Tap`, `Double Tap`, `Flip Up`, `Action`, `Hard Shake`) |
 | Gestures | `A` | Toggle `ON` / `OFF`, or cycle `Flip Up` action (`Apps` / `Notifs` / `WiFi` / `BT` / `Camera`) |
-| Gestures | `HOME` | Return to Settings |
+| Gestures | `B` | Return to Settings |
 
-`B` is intentionally unbound here; `HOME` returns to Settings, matching the on-screen hint. Each change immediately updates the `oreoOS.gestures` engine (`apply_settings()`) so IMU power settings take effect right away.
+`B` returns to Settings, matching the on-screen hint. Each change immediately updates the `oreoOS.gestures` engine (`apply_settings()`) so IMU power settings take effect right away.
 
 ## Saved data
 

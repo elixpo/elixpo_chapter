@@ -1,53 +1,25 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getStructuredWeather, generateAISummary, generateAIImage } from "@/lib/weather";
 import { getCached, setCache } from "@/lib/kv";
-import type { WeatherResponse } from "@/lib/types";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { errorResponse, HttpError, json } from "@/lib/server/http";
+import type { StructuredWeather } from "@/lib/types";
+import { getStructuredWeather } from "@/lib/weather";
 
-export async function GET(request: NextRequest) {
+export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const location = searchParams.get("location");
-
-    if (!location) {
-      return NextResponse.json({ error: "Missing location parameter" }, { status: 400 });
+    const query = new URL(request.url).searchParams;
+    const lat = Number(query.get("lat"));
+    const lon = Number(query.get("lon"));
+    const place = (query.get("place") ?? "Your area").slice(0, 80);
+    if (!query.get("lat") || !query.get("lon") || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+      throw new HttpError(400, "A latitude and longitude are required.", "bad_request");
     }
-
-    const parts = location.split(",").map((s) => s.trim());
-    const cityName = parts[0];
-    const lat = parseFloat(parts[1]);
-    const lon = parseFloat(parts[2]);
-
-    if (!lat || !lon) {
-      return NextResponse.json({ error: "Unable to resolve location" }, { status: 400 });
-    }
-
-    const cacheKey = `weather:${cityName.toLowerCase()}`;
-    const cached = await getCached<WeatherResponse>(cacheKey);
-    if (cached) return NextResponse.json(cached);
-
-    const structuredWeather = await getStructuredWeather(lat, lon, cityName);
-    if (!structuredWeather) {
-      return NextResponse.json({ error: "Failed to fetch weather data" }, { status: 500 });
-    }
-
-    const { env } = await getCloudflareContext();
-    const token = (env as any).POLLINATIONS_TOKEN || "fEWo70t94146ZYgk";
-
-    const aiSummary = await generateAISummary(structuredWeather, token);
-    const aiImageLink = generateAIImage(structuredWeather.current.condition, token);
-
-    const responseData: WeatherResponse = {
-      structuredWeather,
-      aiSummary,
-      aiImageLink,
-      bannerLink: aiImageLink,
-    };
-
-    await setCache(cacheKey, responseData);
-    return NextResponse.json(responseData);
+    const key = `weather:v2:${lat.toFixed(1)}:${lon.toFixed(1)}`;
+    const cached = await getCached<StructuredWeather>(key);
+    if (cached) return json({ ...cached, location: place });
+    const weather = await getStructuredWeather(lat, lon, place);
+    if (!weather) throw new HttpError(502, "The forecast is not available right now.", "provider");
+    await setCache(key, weather);
+    return json(weather);
   } catch (error) {
-    console.error("Error fetching weather:", error);
-    return NextResponse.json({ error: "Failed to fetch weather" }, { status: 500 });
+    return errorResponse(error);
   }
 }

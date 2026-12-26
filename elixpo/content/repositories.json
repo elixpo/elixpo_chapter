@@ -18,6 +18,7 @@
         "accounts.elixpo",
         "admin.elixpo",
         "blogs.elixpo",
+        "chat.elixpo",
         "cypher",
         "elixpo",
         "elixpo_chapter",
@@ -44,7 +45,6 @@
       "outOfScopeRepositories": [".github", "brand-production", "diwali.elixpo", "plumlang", "search.elixpo"],
       "centrallyRecordedArchives": [
         "art.elixpo",
-        "chat.elixpo",
         "claudeOps.elixpo",
         "clock.elixpo",
         "emoji_transnetv1",
@@ -161,11 +161,11 @@
       "disposition": "public-entry",
       "publicClass": "project",
       "relationship": "core",
-      "lifecycle": "archived",
+      "lifecycle": "incubating",
       "custody": "elixpo-owned",
-      "githubArchived": true,
+      "githubArchived": false,
       "verificationState": "verified",
-      "statusVerifiedAt": "2026-10-17",
+      "statusVerifiedAt": "2026-12-22",
       "statusOwner": "elixpo"
     },
     {

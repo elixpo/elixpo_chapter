@@ -180,8 +180,8 @@ async function runUpload(id) {
         lastError = new Error(data.error || detail || `Upload failed (${response.status})`);
         if (![502, 503, 504].includes(response.status)) {
           lastError.nonRetryable = true;
-          throw lastError;
         }
+        throw lastError;
       } catch (error) {
         lastError = error;
         // Fetch aborts and connection resets are ambiguous: the Worker may still

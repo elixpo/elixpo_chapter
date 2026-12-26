@@ -2,7 +2,11 @@
 
 Crumb reaches third-party services through their own remote MCP servers and
 signs in to them with OAuth (`crumb mcp add|login|logout|enable|disable|list|remove`, or `/mcp` inside the terminal; see
-[mcp-boundary.md](mcp-boundary.md#signing-in-to-remote-mcp-servers)). Crumb
+[mcp-boundary.md](mcp-boundary.md#signing-in-to-remote-mcp-servers)). The `/mcp`
+panel can also search the public MCP registry on demand (press `s` or select
+"Search MCP registry…"), asking for confirmation with the full URL before
+adding a remote server and flagging local-only packages without installing them
+automatically. Crumb
 runs no proxy and holds no shared client secret: each user signs in to the
 provider directly, and tokens stay in their OS keyring.
 
@@ -96,6 +100,52 @@ code; do not generate a client secret.
 
 A personal access token as the server's `credential` still works instead of
 signing in.
+
+## Connectors in unattended turns
+
+Some turns start without the user at the terminal, such as a Discord mention,
+DM or slash command (#572). Nobody can answer an approval prompt there, so
+these turns get a narrowed, read-only tool set
+(`crumb_agent::UnattendedToolPolicy`):
+
+- **Built-ins:** only `current_time`, `web_search` and `web_fetch`, plus the
+  four Discord read tools (`discord_read_channel`, `discord_thread`,
+  `discord_search`, `discord_list_channels`). No `discord_post`, file, shell,
+  write, subagent or peer tools.
+- **Connectors:** none unless the user lists them in `.crumb/discord.json`:
+
+  ```json
+  {"connectors": ["github", "linear"]}
+  ```
+
+  crumb-cli's single loader (`discord::config`) reads the file with the
+  rest of the Discord settings and refuses unknown keys; crumb-agent only
+  receives the list. A listed connector is used only while it is configured,
+  enabled and signed in. See the
+  [config reference](../guides/discord-config.md#connectors). `github` also
+  covers the native `github` and `github_issue` readers.
+- **MCP tools:** only those the server marks `readOnlyHint: true` and not
+  `destructiveHint: true`. A tool without annotations is left out. These
+  hints come from the server, so they can only remove tools: they never skip
+  an approval, and the model cannot add a tool back.
+- **Approvals still apply.** A call that would ask is refused with a tool
+  error that says nobody can approve it in this turn. To let a connector's
+  read tool run unattended, use "always allow" for it once in the terminal
+  (saved as an exact grant in `permissions.allow_mcp_tools`). Full access is
+  treated as `sensitive-only` in these turns, so remote MCP tools always need
+  that grant.
+- **Output is fenced.** Results from web and connector tools are wrapped in
+  `<untrusted-tool-output source="…">` with a note to treat them as data, not
+  instructions. The Discord read tools use the same fence themselves.
+- **Approvals come as they are.** The turn uses `UnattendedApprovals`
+  directly, not behind the session's permission mode, so its denial message
+  reaches the model.
+
+Only GitHub has been signed in live so far. Its server is expected to mark
+read tools with `readOnlyHint`; confirm that with a live `tools/list` before
+recommending it for Discord. Every other connector needs the live check in
+"Adding a connector" above, plus a look at which of its tools declare
+`readOnlyHint`, before it is suggested for unattended use.
 
 ## Open work
 

@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use crate::{OutputMode, Renderer};
+use crate::{OutputMode, Renderer, Role};
 
 /// Unchanged lines kept around each change.
 const CONTEXT_LINES: usize = 3;
@@ -214,10 +214,10 @@ impl Renderer {
         let mut block = String::new();
         for row in rows.iter().take(max_rows) {
             let (marker, text, colour) = match row {
-                DiffRow::Hunk(text) => ("", text.as_str(), "36"),
-                DiffRow::Context(text) => (" ", text.as_str(), "2"),
-                DiffRow::Added(text) => ("+", text.as_str(), "32"),
-                DiffRow::Removed(text) => ("-", text.as_str(), "31"),
+                DiffRow::Hunk(text) => ("", text.as_str(), Role::DiffHunk),
+                DiffRow::Context(text) => (" ", text.as_str(), Role::Muted),
+                DiffRow::Added(text) => ("+", text.as_str(), Role::DiffAdd),
+                DiffRow::Removed(text) => ("-", text.as_str(), Role::DiffRemove),
             };
             let line = crate::fit_terminal_text(&format!("{marker}{text}"), width);
             let line = if self.settings.output == OutputMode::ScreenReader {
@@ -234,7 +234,7 @@ impl Renderer {
                 "     {}",
                 self.paint(
                     &format!("… {hidden} more line{}", if hidden == 1 { "" } else { "s" }),
-                    "2"
+                    Role::Muted
                 )
             );
         }
@@ -260,7 +260,7 @@ impl Renderer {
                 if self.settings.output == OutputMode::ScreenReader {
                     line.to_owned()
                 } else {
-                    format!("  {}    {line}", self.paint("│", "35"))
+                    format!("  {}    {line}", self.paint("│", Role::Accent))
                 }
             })
             .collect()

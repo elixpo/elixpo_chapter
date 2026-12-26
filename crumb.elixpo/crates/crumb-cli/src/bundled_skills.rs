@@ -97,6 +97,10 @@ pub(crate) static ALL: &[BundledSkill] = &[
         "apply Karpathy-inspired simplicity, surgical changes, explicit assumptions, and verification"
     ),
     skill!(
+        "research-loop",
+        "make one small reviewable change per experiment inside a research loop"
+    ),
+    skill!(
         "skill-authoring",
         "create or update focused reusable Crumb Agent Skills"
     ),
@@ -111,6 +115,90 @@ pub(crate) static ALL: &[BundledSkill] = &[
     community_skill!(
         "polli",
         "generate images, audio, video, and text with the Pollinations polli CLI"
+    ),
+    // Imported from open-source skill collections; see
+    // skills/community/THIRD_PARTY.md. Off by default: turn on with
+    // `crumb skill enable <id>` and use with `@skill:<id>`.
+    community_skill!(
+        "verification-before-completion",
+        "run the checks and read their output before claiming work is done"
+    ),
+    community_skill!(
+        "test-driven-development",
+        "write a failing test first, then the minimal code that passes it"
+    ),
+    community_skill!(
+        "receiving-code-review",
+        "weigh review feedback against the codebase before implementing it"
+    ),
+    community_skill!(
+        "git-worktrees",
+        "set up an isolated git worktree for a branch with the user's consent"
+    ),
+    community_skill!(
+        "finish-branch",
+        "verify a finished branch and let the user choose merge, pull request, or keep"
+    ),
+    community_skill!(
+        "gh-fix-ci",
+        "read failing GitHub Actions checks with gh and fix them after approval"
+    ),
+    community_skill!(
+        "gh-address-comments",
+        "work through pull request review comments the user selects"
+    ),
+    community_skill!(
+        "security-threat-model",
+        "write a repository-grounded threat model when explicitly asked"
+    ),
+    community_skill!(
+        "jupyter-notebook",
+        "create and edit clean, reproducible Jupyter notebooks"
+    ),
+    community_skill!(
+        "mcp-builder",
+        "build MCP servers in TypeScript or Python with well-designed tools"
+    ),
+    community_skill!(
+        "webapp-testing",
+        "drive a local web app with Playwright to verify and debug it"
+    ),
+    community_skill!(
+        "accessibility-engineering",
+        "audit and fix WCAG 2.2 AA accessibility issues in existing interfaces"
+    ),
+    community_skill!(
+        "api-and-interface-design",
+        "design stable APIs, module boundaries, and public interfaces"
+    ),
+    community_skill!(
+        "deprecation-and-migration",
+        "deprecate old code and migrate users or schemas without downtime"
+    ),
+    community_skill!(
+        "observability-and-instrumentation",
+        "add logging, metrics, tracing, and alerts without leaking secrets"
+    ),
+    community_skill!("adr-writing", "record architecture decisions as ADRs"),
+    community_skill!(
+        "gha-security-review",
+        "audit GitHub Actions workflows for exploitable vulnerabilities"
+    ),
+    community_skill!(
+        "pr-writer",
+        "write reviewer-facing pull request titles and descriptions"
+    ),
+    community_skill!(
+        "github-actions-hardening",
+        "write and harden GitHub Actions workflows: pinning, permissions, injection"
+    ),
+    community_skill!(
+        "multi-stage-dockerfile",
+        "write small, secure multi-stage Dockerfiles"
+    ),
+    community_skill!(
+        "domain-modeling",
+        "sharpen domain terminology with a glossary and ADRs"
     ),
 ];
 
@@ -154,6 +242,26 @@ mod tests {
         for skill in ALL {
             assert_eq!(id_from_path(&path(skill.id)), Some(skill.id));
             assert!(get(skill.id).is_some_and(|found| !found.instructions.is_empty()));
+        }
+    }
+
+    #[test]
+    fn imported_skills_are_opt_in_and_carry_a_licence() {
+        let imported = ALL
+            .iter()
+            .filter(|skill| skill.instructions.contains("> Imported into Crumb from "))
+            .collect::<Vec<_>>();
+        assert!(!imported.is_empty());
+        for skill in imported {
+            assert!(!DEFAULT_IDS.contains(&skill.id), "{}", skill.id);
+            assert!(
+                skill
+                    .instructions
+                    .starts_with(&format!("---\nname: {}\n", skill.id)),
+                "{}",
+                skill.id
+            );
+            assert!(skill.instructions.contains("\nlicense: "), "{}", skill.id);
         }
     }
 

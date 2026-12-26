@@ -4,14 +4,14 @@
 -->
 
 <p align="center">
-  <img src="public/og-image.webp" alt="Elixpo Portfolios - personalized portfolio platform for Elixpo members" width="100%" />
+  <img src="public/og-image.webp" alt="Elixpo Portfolios - free portfolio pages for anyone in the Elixpo community" width="100%" />
 </p>
 
 <h1 align="center">Elixpo Portfolios</h1>
 
 <p align="center">
-  <strong>The personalized portfolio platform for Elixpo members.</strong><br/>
-  Free and open source, part of an ecosystem built by a global community of 45+ contributors.
+  <strong>A free portfolio page for anyone, at <code>me.elixpo.com/yourname</code>.</strong><br/>
+  Add yours with one pull request. No sign-up, no keys, no cost. Free and open source.
 </p>
 
 <p align="center">
@@ -38,10 +38,24 @@
 
 ---
 
+## Get your free portfolio
+
+Anyone can have a portfolio page here, not only Elixpo members. Hosting is free, and your page lives at
+`https://me.elixpo.com/yourname`.
+
+1. **Fork** this repository (or press <kbd>.</kbd> on your fork to edit in the browser; nothing to install).
+2. **Copy the example:** `content/souvik` to `content/yourname`, and `public/assets/souvik` to `public/assets/yourname`.
+3. **Fill in your details** in the JSON files and add your photos as **WebP** files in `public/assets/yourname/`.
+4. **Open a pull request.** A maintainer reviews it, and your page goes live when it is merged.
+
+The full walk-through for Windows, macOS, Linux or the browser is in **[SETUP.md](SETUP.md)**.
+Stuck? Ask in [#help on the Elixpo Discord](https://discord.gg/j22vEqEy4b) or in
+[Discussions](https://github.com/orgs/elixpo/discussions).
+
 ## About
 
-**Elixpo Portfolios** is the official personal-publication surface for the
-[Elixpo organization](https://elixpo.com). Each member route connects a person's
+**Elixpo Portfolios** is a free personal-publication surface run by the
+[Elixpo organization](https://elixpo.com) for its whole community. Each route connects a person's
 projects, research, talks, writing, experience, and verified profiles. It keeps
 individual work attributable while linking it back to Elixpo's wider public
 record.

@@ -11,6 +11,7 @@
 !.env.example
 !**/.env.local.example
 .crumb/
+.claude/worktrees/
 /graphify-out/
 
 node_modules/
@@ -19,3 +20,4 @@ node_modules/
 .vercel/
 .open-next/
 *.tsbuildinfo
+__pycache__/

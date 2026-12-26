@@ -85,7 +85,7 @@ impl ChatMessage {
     }
 }
 
-/// One trusted, bounded image supplied to a vision-capable chat model.
+/// One trusted, bounded image (or audio file) supplied to a model that takes it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImageInput {
     pub media_type: String,
@@ -358,7 +358,7 @@ mod tests {
 
     fn resolve<T>(future: impl Future<Output = T>) -> T {
         let mut context = Context::from_waker(Waker::noop());
-        let mut future = Box::pin(future);
+        let mut future = std::pin::pin!(future);
         match future.as_mut().poll(&mut context) {
             Poll::Ready(value) => value,
             Poll::Pending => panic!("mock futures must resolve immediately"),

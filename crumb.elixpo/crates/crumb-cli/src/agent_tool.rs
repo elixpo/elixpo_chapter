@@ -68,6 +68,8 @@ impl ToolHandler for CrumbAgent {
     fn call(&self, arguments: &Value, cancellation: &CancellationToken) -> Result<ToolOutput> {
         let task = task_argument(arguments)?;
         let mut runtime = super::exec_runtime(&self.workspace)?;
+        // The task comes from another agent, which may carry outside content.
+        runtime.taint_memory();
         let result = runtime.run_local_job(task, &self.config, &self.workspace, cancellation)?;
         Ok(ToolOutput {
             text: crumb_ui::visible_agent_text(&result.final_response),

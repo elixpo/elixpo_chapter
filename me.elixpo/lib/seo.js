@@ -1,4 +1,4 @@
-import { getMemberSeo, getPersonContent, publicAssetExists } from "@/lib/content";
+import { getMemberImagePath, getMemberSectionImagePath, getMemberSeo, getPersonContent } from "@/lib/content";
 
 export const SITE_URL = "https://me.elixpo.com";
 export const LANDING_TITLE = "Elixpo Portfolios — Projects, Research and Public Work";
@@ -86,26 +86,6 @@ function getMemberDetails(person) {
   return { profile, seo, name, role };
 }
 
-export function getMemberImagePath(person) {
-  return `/assets/${person}/about/landing-card.webp`;
-}
-
-export function getMemberSectionImagePath(person, section) {
-  const sectionImages = {
-    about: person === "bhumika"
-      ? "/assets/bhumika/bhumika-avatar.jpg"
-      : `/assets/${person}/about/sq-11.webp`,
-    projects: `/assets/${person}/projects/stamp-2.webp`,
-    publications: `/assets/${person}/publication/sq-2.webp`,
-    blogs: `/assets/${person}/websiteSection/human-think1.webp`,
-    talks: `/assets/${person}/punchlineSection/hz-pic1.webp`,
-    connect: `/assets/${person}/websiteSection/sq-seal1.webp`,
-  };
-
-  const image = sectionImages[section];
-  return image && publicAssetExists(image) ? image : getMemberImagePath(person);
-}
-
 export function getAbsoluteUrl(pathname = "/") {
   return new URL(pathname, SITE_URL).toString();
 }
@@ -139,7 +119,9 @@ export function buildMemberMetadata({ person, section }) {
     : seo.description || `Meet ${name}, ${role} and an Elixpo member. Explore their portfolio, projects and verified profiles.`;
   const imageAlt = sectionCopy
     ? `${sectionCopy.label} portfolio artwork for ${name}`
-    : `Portrait of ${name}, ${role}`;
+    : image === "/assets/shared/landing-card.webp"
+      ? `Portfolio artwork for ${name}`
+      : `Portrait of ${name}, ${role}`;
 
   return {
     title: { absolute: title },

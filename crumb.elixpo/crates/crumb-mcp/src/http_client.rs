@@ -181,6 +181,7 @@ fn register_tool(
             risk: RiskClass::NetworkAccess,
             transport: ToolTransport::Mcp {
                 server_id: server.id.clone(),
+                hints: tool.hints,
             },
         },
         Arc::new(HttpToolHandler {
@@ -1449,6 +1450,26 @@ mod tests {
         assert_eq!(
             parse_sse(body, 7).expect("valid SSE response")["id"],
             json!(7)
+        );
+    }
+
+    #[test]
+    fn duplicate_server_ids_report_a_tool_namespace_collision_diagnostic() {
+        let fixture = Fixture::start(false);
+        let mut host = ToolHost::default();
+        let diagnostics = register_streamable_http_servers(
+            &mut host,
+            &[fixture.server(), fixture.server()],
+            StreamableHttpLimits::default(),
+            &no_sign_ins(),
+            |_| unreachable!("fixture has no credential"),
+        );
+        assert_eq!(
+            diagnostics,
+            vec![McpDiagnostic {
+                server_id: "remote".to_owned(),
+                message: "external MCP tool namespace collision".to_owned(),
+            }]
         );
     }
 }

@@ -32,6 +32,9 @@ third-party annotations never change Crumb's risk class or approval decision.
   reject the server instead of replacing an existing capability.
 - STDIO tools are classified as process execution. Streamable HTTP tools are
   classified as network access. Publisher annotations cannot lower either risk.
+  Crumb keeps a tool's `readOnlyHint` and `destructiveHint` only to leave
+  tools out of unattended turns (see
+  [mcp-connectors.md](mcp-connectors.md#connectors-in-unattended-turns)).
 - Remote discovery follows `nextCursor` pages (at most 64, no repeated
   cursor); the tool limit counts every page.
 - A remote `404` to a request carrying `Mcp-Session-Id` means the session is
@@ -116,6 +119,35 @@ diffs, accepts per-file or all-pending decisions, and exports stable JSON.
 Review comments stay only in process memory and are consumed by the next agent
 turn. `crumb review export <id|all>` provides prompt-free JSON for automation.
 
+## Notebooks
+
+`read_file` shows a Jupyter notebook (`.ipynb`, nbformat 4) as numbered cells
+instead of raw JSON. Each cell lists its index, type (code, markdown or raw),
+id when it has one, execution count and source. Outputs are summarised: text
+is cut to 40 lines or 2,000 bytes, images and other rich outputs become a
+placeholder such as `[image/png output, 12 KB]`, and errors show their name
+and value without the traceback. The usual output limit still applies. Pass
+`raw: true`, or an `offset_bytes`, to read the JSON itself.
+
+`notebook_edit` changes one cell, named by `cell_index` (0-based) or
+`cell_id`:
+
+- `replace` (the default) sets the cell's source, and may change its
+  `cell_type`. Editing a code cell clears its outputs and execution count, as
+  Jupyter does.
+- `insert` adds a cell at `cell_index` (0 to the cell count; leaving it out
+  appends) or after `cell_id`. It needs `cell_type`. New cells get an id in
+  nbformat 4.5 notebooks.
+- `delete` removes the cell.
+
+Everything outside the edited cell is kept byte for byte: metadata, other
+cells and their outputs, indentation, key order and the final newline. Only
+the changed values are rewritten, in the notebook's own indent with sorted
+keys, as nbformat writes them. `notebook_edit` is a `write_workspace` tool like
+`edit_file`: it asks for approval, stays inside the workspace, records a
+checkpoint, and can be undone with `/rewind`. The terminal shows its diff as
+cell text; editors connected over ACP get the file's JSON.
+
 ## Isolated shell
 
 `run_shell` starts a fresh non-interactive process for each approved call. It
@@ -170,3 +202,8 @@ A delegated task can run for many minutes, and clients drop a server that stays
 silent too long. When a `tools/call` request carries `_meta.progressToken`, the
 server runs the call on a worker thread and sends `notifications/progress`
 every 15 seconds until the response is ready.
+
+The server reads stdin while a call runs, so `notifications/cancelled` stops
+that call, which returns `tool call cancelled`. Requests still run one at a time
+and are answered in the order they arrived. Up to 64 are read ahead; beyond
+that, reading pauses until one finishes.

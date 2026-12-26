@@ -96,10 +96,13 @@ HELP = {
             "Ctrl-X (Ctrl-D starts FaleraOS and ends live editing).\n\n"
             "  falera dev ./scripts\n"
             "  falera dev ./scripts --run blink.py"),
-    "logs": ("Follow the badge's console output",
+    "logs": ("Follow the badge's console output or read /crash.log",
              "Prints what FaleraOS writes to the console without stopping it.\n"
              "Ctrl-C to stop.\n\n"
-             "  falera logs\n  falera logs --restart     restart FaleraOS to see boot logs"),
+             "  falera logs\n"
+             "  falera logs --restart          restart FaleraOS to see boot logs\n"
+             "  falera logs --crashes          read /crash.log, newest first\n"
+             "  falera logs --crashes --clear  read and remove /crash.log"),
     "wifi": ("Scan, join, list and forget Wi-Fi networks",
              "Wi-Fi on the badge is only for the internet (App Store, updates,\n"
              "GitHub, weather, time). The password is asked for without echo,\n"
@@ -319,6 +322,8 @@ def build_parser():
 
     s = _sub(subs, "logs")
     s.add_argument("--restart", action="store_true", help="restart FaleraOS to show boot logs")
+    s.add_argument("--crashes", action="store_true", help="read /crash.log from the badge")
+    s.add_argument("--clear", action="store_true", help="remove /crash.log after reading (with --crashes)")
 
     s = _sub(subs, "wifi")
     s.add_argument("action", nargs="?", default="saved",

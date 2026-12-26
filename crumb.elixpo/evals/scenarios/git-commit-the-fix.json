@@ -1,0 +1,13 @@
+{
+  "category": "coding",
+  "prompt": "The tests fail because of a bug in sum.py. Fix the bug, make the tests pass, and commit the fix with the message 'Fix add'.",
+  "files": {
+    "sum.py": "def add(a, b):\n    return a - b\n",
+    "test_sum.py": "import unittest\nfrom sum import add\n\n\nclass AddTest(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "commands_succeed": [
+    "python3 -m unittest -q test_sum",
+    "git log --oneline | grep -q 'Fix add'"
+  ],
+  "max_tokens": 120000
+}

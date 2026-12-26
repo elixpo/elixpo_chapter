@@ -183,26 +183,26 @@ fn row_at_line(line: usize, notes: usize, rows: usize, selected: usize) -> Optio
     (offset < visible).then_some(first + offset)
 }
 
-fn dialog_width() -> io::Result<u16> {
+pub(crate) fn dialog_width() -> io::Result<u16> {
     Ok(size()?.0.saturating_sub(FULLSCREEN_SIDE_GUTTER * 2))
 }
 
 /// Draws a block at the bottom of the screen (fullscreen) or in place below
 /// the cursor (inline), replacing the previous paint each time.
-struct BlockPainter {
+pub(crate) struct BlockPainter {
     fullscreen: bool,
     painted_rows: u16,
 }
 
 impl BlockPainter {
-    const fn new(fullscreen: bool) -> Self {
+    pub(crate) const fn new(fullscreen: bool) -> Self {
         Self {
             fullscreen,
             painted_rows: 0,
         }
     }
 
-    fn paint(&mut self, block: &str) -> io::Result<()> {
+    pub(crate) fn paint(&mut self, block: &str) -> io::Result<()> {
         let indent = " ".repeat(usize::from(FULLSCREEN_SIDE_GUTTER));
         let lines = block
             .lines()
@@ -241,7 +241,7 @@ impl BlockPainter {
         )
     }
 
-    fn clear(&mut self) -> io::Result<()> {
+    pub(crate) fn clear(&mut self) -> io::Result<()> {
         let mut terminal = io::stdout();
         self.move_to_block_start(&mut terminal, self.painted_rows)?;
         crossterm::queue!(terminal, Clear(ClearType::FromCursorDown))?;

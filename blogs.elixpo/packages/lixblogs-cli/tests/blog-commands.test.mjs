@@ -6,7 +6,7 @@ import path from 'node:path';
 import { BlogApiError } from '../src/api/BlogClient.js';
 import { blogCreate, blogDelete, blogEdit, blogHistory, blogPublish, enrichBlogMutationResult } from '../src/commands/blog/index.js';
 import { blocksToMarkdown, markdownToBlocks } from '../src/content/markdown.js';
-import { validateBlogInput } from '../src/content/validate.js';
+import { countWords, validateBlogInput } from '../src/content/validate.js';
 import { metadataFromOptions } from '../src/commands/blog/input.js';
 
 test('Markdown conversion retains supported structural blocks', () => {
@@ -187,6 +187,90 @@ test('publish validates before requiring explicit confirmation', async () => {
     options: { yes: true },
   });
   assert.equal(result.status, 'published');
+});
+
+test('publish --dry-run succeeds on posts containing tables, links, and styled runs', async () => {
+  let publishCalled = false;
+  const tableRows = [
+    ['ColA', 'ColB', 'ColC', 'ColD', 'ColE'],
+    ['one', 'two', 'three', 'four', 'five'],
+    ['six', 'seven', 'eight', 'nine', 'ten'],
+    ['eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen'],
+  ];
+  const blog = {
+    id: 'blog-table',
+    title: 'Post with table',
+    etag: '"table-etag"',
+    status: 'draft',
+    content: [
+      {
+        type: 'table',
+        content: {
+          type: 'tableContent',
+          rows: tableRows.map((row) => ({
+            cells: row.map((text) => ({
+              type: 'tableCell',
+              content: [{ type: 'text', text }],
+            })),
+          })),
+        },
+      },
+    ],
+  };
+
+  const result = await blogPublish({
+    client: {
+      get: async () => blog,
+      publish: async () => {
+        publishCalled = true;
+        return { id: 'blog-table', status: 'published' };
+      },
+    },
+    id: 'blog-table',
+    options: { 'dry-run': true },
+  });
+
+  assert.equal(publishCalled, false);
+  assert.deepEqual(result, {
+    dryRun: true,
+    id: 'blog-table',
+    from: 'draft',
+    to: 'published',
+  });
+});
+
+test('CLI countWords joins styled runs, counts link labels, handles table shapes, and walks children', () => {
+  assert.equal(countWords([
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Hel' },
+        { type: 'text', text: 'lo', styles: { bold: true } },
+        { type: 'text', text: ' ' },
+        { type: 'link', href: 'https://blogs.elixpo.com', content: [{ type: 'text', text: 'LixBlogs readers' }] },
+      ],
+      children: [
+        {
+          type: 'bulletListItem',
+          content: [{ type: 'text', text: 'nested bullet' }],
+        },
+      ],
+    },
+    {
+      type: 'table',
+      content: {
+        type: 'tableContent',
+        rows: [
+          {
+            cells: [
+              { type: 'tableCell', content: [{ type: 'text', text: 'cell one' }] },
+              [{ type: 'text', text: 'legacy cell' }],
+            ],
+          },
+        ],
+      },
+    },
+  ]), 9);
 });
 
 test('edit conflict preserves local and server versions on disk', async () => {

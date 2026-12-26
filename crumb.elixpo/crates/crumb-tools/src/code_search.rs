@@ -60,6 +60,23 @@ pub fn register_code_search_tool(
     workspace: &Path,
     limits: CodeSearchLimits,
 ) -> Result<()> {
+    register_code_search_tool_with_dirs(host, workspace, &[], limits)
+}
+
+/// Registers `search_code` for the workspace and the directories the user
+/// added with `/add-dir`. Searches start in the workspace unless `path`
+/// names an added directory by its absolute path; matches there are shown
+/// with absolute paths.
+///
+/// # Errors
+///
+/// Returns the same errors as [`register_code_search_tool`].
+pub fn register_code_search_tool_with_dirs(
+    host: &mut ToolHost,
+    workspace: &Path,
+    additional: &[PathBuf],
+    limits: CodeSearchLimits,
+) -> Result<()> {
     if limits.max_output_bytes == 0 {
         bail!("code search output limit must be positive");
     }
@@ -68,11 +85,25 @@ pub fn register_code_search_tool(
     if !root.is_dir() {
         bail!("workspace root must be a directory");
     }
-    host.register(descriptor(), Arc::new(SearchCode { root, limits }))
+    let additional = additional
+        .iter()
+        .filter_map(|directory| fs::canonicalize(directory).ok())
+        .filter(|directory| directory.is_dir())
+        .collect();
+    host.register(
+        descriptor(),
+        Arc::new(SearchCode {
+            root,
+            additional,
+            limits,
+        }),
+    )
 }
 
 struct SearchCode {
     root: PathBuf,
+    /// Canonical directories added with `/add-dir`.
+    additional: Vec<PathBuf>,
     limits: CodeSearchLimits,
 }
 
@@ -89,6 +120,8 @@ struct Query {
     pattern: Option<Regex>,
     glob: Option<Regex>,
     start: PathBuf,
+    /// The root the search runs in: the workspace or an added directory.
+    base: PathBuf,
     context: usize,
     max_results: usize,
 }
@@ -98,8 +131,9 @@ fn search(
     arguments: &Value,
     cancellation: &CancellationToken,
 ) -> Result<String> {
-    let query = parse_query(&tool.root, arguments)?;
-    let ignored = gitignored_directories(&tool.root);
+    let query = parse_query(&tool.root, &tool.additional, arguments)?;
+    let ignored = gitignored_directories(&query.base);
+    let in_workspace = query.base == tool.root;
     let mut report = String::new();
     let mut results = 0;
     let mut files_with_matches = 0;
@@ -119,12 +153,7 @@ fn search(
         if !entry.file_type().is_file() {
             continue;
         }
-        let relative = entry
-            .path()
-            .strip_prefix(&tool.root)
-            .unwrap_or(entry.path())
-            .to_string_lossy()
-            .replace('\\', "/");
+        let (relative, shown) = entry_names(entry.path(), &query.base, in_workspace);
         if query
             .glob
             .as_ref()
@@ -142,7 +171,7 @@ fn search(
                 truncated = true;
                 break;
             }
-            let _ = writeln!(report, "{relative}");
+            let _ = writeln!(report, "{shown}");
             results += 1;
             continue;
         };
@@ -163,7 +192,7 @@ fn search(
                 results += 1;
             }
             let separator = if is_match { ':' } else { '-' };
-            let _ = writeln!(report, "{relative}{separator}{number}{separator} {line}");
+            let _ = writeln!(report, "{shown}{separator}{number}{separator} {line}");
         }
         if truncated {
             break;
@@ -183,7 +212,23 @@ fn search(
     Ok(format!("{summary}{more}\n{report}"))
 }
 
-fn parse_query(root: &Path, arguments: &Value) -> Result<Query> {
+/// A file's path relative to the search root (what globs match), and how it
+/// is shown: relative in the workspace, absolute in an added directory.
+fn entry_names(path: &Path, base: &Path, in_workspace: bool) -> (String, String) {
+    let relative = path
+        .strip_prefix(base)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let shown = if in_workspace {
+        relative.clone()
+    } else {
+        path.to_string_lossy().into_owned()
+    };
+    (relative, shown)
+}
+
+fn parse_query(root: &Path, additional: &[PathBuf], arguments: &Value) -> Result<Query> {
     let pattern = optional_string(arguments, "pattern")?.filter(|pattern| !pattern.is_empty());
     let glob = optional_string(arguments, "glob")?.filter(|glob| !glob.is_empty());
     if pattern.is_none() && glob.is_none() {
@@ -210,15 +255,22 @@ fn parse_query(root: &Path, arguments: &Value) -> Result<Query> {
                 })
         })
         .transpose()?;
-    let start = match optional_string(arguments, "path")?.filter(|path| !path.is_empty()) {
-        None => root.to_path_buf(),
+    let (base, start) = match optional_string(arguments, "path")?.filter(|path| !path.is_empty()) {
+        None => (root.to_path_buf(), root.to_path_buf()),
         Some(path) => {
             let resolved = fs::canonicalize(root.join(path))
                 .with_context(|| format!("path `{path}` does not exist"))?;
-            if !resolved.starts_with(root) {
-                bail!("path escapes the workspace");
-            }
-            resolved
+            let base = if resolved.starts_with(root) {
+                root
+            } else {
+                additional
+                    .iter()
+                    .filter(|directory| resolved.starts_with(directory))
+                    .max_by_key(|directory| directory.components().count())
+                    .map(PathBuf::as_path)
+                    .context("path escapes the workspace")?
+            };
+            (base.to_path_buf(), resolved)
         }
     };
     let context = usize::try_from(
@@ -241,6 +293,7 @@ fn parse_query(root: &Path, arguments: &Value) -> Result<Query> {
         pattern,
         glob: glob.map(glob_regex).transpose()?,
         start,
+        base,
         context,
         max_results,
     })
@@ -259,7 +312,13 @@ fn optional_string<'a>(arguments: &'a Value, name: &str) -> Result<Option<&'a st
 /// `*.rs`, `src/**/*.ts`, `Cargo.?oml`. A glob without `/` matches the
 /// file name anywhere in the tree.
 fn glob_regex(glob: &str) -> Result<Regex> {
-    let mut source = String::from(if glob.contains('/') { "^" } else { "(^|/)" });
+    glob_to_regex(glob, !glob.contains('/'))
+}
+
+/// Translates a `/`-separated glob (`*`, `**/`, `?`) to an anchored regex.
+/// With `anywhere`, the pattern may also match below any folder.
+pub(crate) fn glob_to_regex(glob: &str, anywhere: bool) -> Result<Regex> {
+    let mut source = String::from(if anywhere { "(^|/)" } else { "^" });
     let mut characters = glob.chars().peekable();
     while let Some(character) = characters.next() {
         match character {
@@ -498,5 +557,44 @@ mod tests {
                 .expect("glob")
                 .is_match("src/a/b.rs")
         );
+    }
+
+    #[test]
+    fn added_directories_are_searched_by_absolute_path_and_siblings_are_not() {
+        let workspace = fixture();
+        let others = tempfile::tempdir().expect("others");
+        let others = others.path().canonicalize().expect("canonical");
+        fs::create_dir_all(others.join("library/src")).expect("library");
+        fs::create_dir_all(others.join("sibling")).expect("sibling");
+        fs::write(others.join("library/src/lib.rs"), "fn connect_db() {}\n").expect("lib");
+        fs::write(others.join("sibling/x.rs"), "fn connect_db() {}\n").expect("sibling");
+        let library = others.join("library");
+        let mut host = ToolHost::default();
+        super::register_code_search_tool_with_dirs(
+            &mut host,
+            workspace.path(),
+            std::slice::from_ref(&library),
+            CodeSearchLimits {
+                max_output_bytes: 8192,
+            },
+        )
+        .expect("registered");
+        let run = |arguments: Value| {
+            host.call(
+                "search_code",
+                &arguments,
+                AgentMode::Auto,
+                &DenyAllApprovals,
+                &CancellationToken::default(),
+            )
+            .expect("tool output")
+        };
+        let found = run(json!({"pattern": "connect_db", "path": library, "glob": "src/*.rs"}));
+        assert!(!found.is_error, "{}", found.text);
+        let full = library.join("src/lib.rs").display().to_string();
+        assert!(found.text.contains(&format!("{full}:1:")), "{}", found.text);
+        let sibling = run(json!({"pattern": "connect_db", "path": others.join("sibling")}));
+        assert!(sibling.is_error);
+        assert!(sibling.text.contains("escapes the workspace"));
     }
 }

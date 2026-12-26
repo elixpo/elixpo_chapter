@@ -219,7 +219,9 @@ These are aliases for the integration disconnect commands.
 
 Pollinations generation uses the creator's BYOP connection in Settings. The
 CLI never stores its key or retries a billable generation automatically. Keep
-the local output for a manual `media upload` retry.
+the local output for a manual `media upload` retry. `media generate` accepts
+`--width` and `--height` as whole numbers from 256 to 2048, and `--seed` as a
+non-negative integer.
 
 ### Agent skills
 

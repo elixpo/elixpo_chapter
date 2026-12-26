@@ -1,26 +1,32 @@
 # Agent Guidelines for chat.elixpo
 
-Chat + news + podcasts platform
-
-<!-- TODO: Fill in the sections below with repo-specific details. The stub
-     below is a template; keep what applies, remove what doesn't. -->
+Chat, search, media, artifacts, news and podcasts in one workspace.
 
 ## Architecture
 
-<!-- TODO: Describe the runtime, language, framework, key services, hosting. -->
-- **Runtime**: <TODO>
-- **Language**: <TODO>
-- **Hosting**: <TODO>
+- **Runtime**: Next.js 16 App Router on Cloudflare Workers through OpenNext. D1 for data, KV for cached feeds, Cloudinary for media.
+- **Language**: TypeScript, React 19, plain CSS in `src/app/global.css`. The news pipeline is JavaScript run by Node.
+- **Models**: Pollinations only, through `src/lib/agent/pollinations.ts`.
+- **More**: `docs/ARCHITECTURE.md`, `docs/STORAGE.md`.
 
 ## Repository Structure
 
-<!-- TODO: One-line per top-level dir describing its purpose. -->
+- `src/app/(site)`: public pages. `src/app/(app)`: signed-in pages. `src/app/api`: routes.
+- `src/lib/agent`: the agent loop, tools, events. `src/lib/chat`: conversations and turns.
+- `src/lib/models`: catalogue, packs. `src/lib/billing`: plans and credits. `src/lib/server`: session-side helpers, storage, webhooks.
+- `src/components/{site,app,chat}`: interface.
+- `migrations`: D1 schema. `migrations/rollback`: the reverse of each file.
+- `tests`: vitest. `tests/mock-pollinations.mjs` stands in for Pollinations and Cloudinary.
+- `worker/index.ts`: Worker entry, adds the cron handler.
 
 ## Hard Constraints
 
-<!-- TODO: List constraints that would break the build / tests / deploy if
-     violated. Example from accounts.elixpo: "every API route must export
-     `export const runtime = 'edge'`". -->
+- Wrap signed-in routes in `withUser`. Filter every query by `user.id`.
+- Never send a Cloudinary link to the browser. Use `/api/assets/<id>`.
+- Never edit an applied migration. Add the next number and its rollback; `tests/migrations.test.ts` checks both.
+- Model calls go through `withFallback` and `recordUsage`, so they are retried and charged.
+- `src/lib/models/{catalog,packs}.ts` are imported by plain Node scripts: no `@/` imports there.
+- Before a commit: `./biome.sh ci`, `npm run typecheck`, `npm test`.
 
 ## Git & PR Workflow
 
@@ -44,12 +50,15 @@ Chat + news + podcasts platform
 
 ## Workflow Orchestration (for agents)
 
-- Read `.elixpo-context/context.md` ONCE at the start if injected into the prompt; otherwise use `Glob`/`Grep` to locate files directly. Don't `ls -R`.
+- Use `Glob`/`Grep` to locate files directly. Don't `ls -R`.
+- Triage, `@elixpoo` replies, requested reviews and merge notes run from `elixpo/agent.elixpo`. `.github/workflows/elixpoo-*.yml` are copies of its `distribution/workflows`: change them there, not here.
 - For issue work, follow `.claude/commands/respond-to-issue.md` — question vs implement vs decline.
 - For commit / push / PR, follow `.claude/commands/commit-push-pr.md`.
 - For mechanical bulk refactors (>3 files, renames, string migrations), use `python .github/scripts/apply_refactor.py` with a JSON plan on stdin — one deterministic call beats N Read+Edit roundtrips.
 
-## Common Mistakes (fill in as you discover them)
+## Common Mistakes
 
-<!-- TODO: Track mistakes contributors / agents have actually made in this
-     repo so future passes avoid them. Keep concrete and specific. -->
+- Trusting the Cloudinary mock for signatures. The real account refuses the long SHA-256 form. Test signing changes against a real account.
+- Nested migration folders. Wrangler reads only `migrations/*.sql`.
+- Passing request headers straight into a storage call to get ranges. Use `parseRange`.
+- Hiding failures by saving to Elixpo storage when a person's own Cloudinary fails. It must be an error.

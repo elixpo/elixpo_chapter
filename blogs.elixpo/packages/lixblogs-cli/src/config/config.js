@@ -33,10 +33,17 @@ export function resolveConfig({ flags = {}, env = process.env } = {}) {
   const environment =
     flags.env ?? env.LIXBLOGS_ENV ?? DEFAULTS.environment;
 
+  if (!Object.hasOwn(ENVIRONMENT_CLIENTS, environment)) {
+    const valid = Object.keys(ENVIRONMENT_CLIENTS).join(", ");
+    throw new Error(
+      `Unknown environment "${environment}". Valid environments: ${valid}.`
+    );
+  }
+
   const profile =
     flags.profile ?? env.LIXBLOGS_PROFILE ?? DEFAULTS.profile;
 
-  const environmentClient = ENVIRONMENT_CLIENTS[environment] || ENVIRONMENT_CLIENTS.production;
+  const environmentClient = ENVIRONMENT_CLIENTS[environment];
   const authProvider =
     flags.authProvider ??
     env.LIXBLOGS_AUTH_PROVIDER ??

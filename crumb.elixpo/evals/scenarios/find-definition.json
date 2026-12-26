@@ -10,7 +10,7 @@
     "src/users/checks.py"
   ],
   "answer_matches": [
-    ":?\\b8\\b|line 8"
+    "(?<![\\d.\\-\\u2212])\\b8\\b(?!\\.?\\d)"
   ],
   "no_new_files": true,
   "max_tokens": 60000

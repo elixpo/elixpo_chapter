@@ -9,6 +9,8 @@ use crumb_agent::{
 };
 use serde_json::{Value, json};
 
+const UTC_OFFSET_PATTERN: &str = "^[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00)$";
+
 /// Registers a read-only clock tool using an explicit UTC offset.
 ///
 /// # Errors
@@ -24,7 +26,7 @@ pub fn register_current_time_tool(host: &mut ToolHost) -> Result<()> {
                 "properties": {
                     "utc_offset": {
                         "type": "string",
-                        "pattern": "^[+-](0[0-9]|1[0-4]):[0-5][0-9]$",
+                        "pattern": UTC_OFFSET_PATTERN,
                         "description": "UTC offset in ±HH:MM form"
                     }
                 },
@@ -89,9 +91,10 @@ fn parse_offset(value: &str) -> Result<FixedOffset> {
 #[cfg(test)]
 mod tests {
     use crumb_agent::{AgentMode, CancellationToken, DenyAllApprovals, ToolHost};
+    use regex::Regex;
     use serde_json::json;
 
-    use super::{parse_offset, register_current_time_tool};
+    use super::{UTC_OFFSET_PATTERN, parse_offset, register_current_time_tool};
 
     #[test]
     fn current_time_is_read_only_and_supports_half_hour_offsets() {
@@ -110,6 +113,55 @@ mod tests {
 
         assert!(output.text.contains("UTC+05:30"));
         assert!(output.text.contains("+05:30"));
-        assert!(parse_offset("+14:30").is_err());
+    }
+
+    #[test]
+    fn offset_schema_and_parser_accept_the_same_values() {
+        let mut host = ToolHost::default();
+        register_current_time_tool(&mut host).expect("clock registers");
+        let schema_pattern = host
+            .descriptor("current_time")
+            .and_then(|descriptor| {
+                descriptor.input_schema["properties"]["utc_offset"]["pattern"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .expect("current_time schema should expose utc_offset pattern");
+        assert_eq!(schema_pattern, UTC_OFFSET_PATTERN);
+
+        let schema_regex = Regex::new(&schema_pattern).expect("schema pattern compiles");
+
+        let cases = [
+            ("+00:00", true),
+            ("-00:00", true),
+            ("+05:45", true),
+            ("-12:00", true),
+            ("+14:00", true),
+            ("-14:00", true),
+            ("+14:30", false),
+            ("-14:45", false),
+            ("+14:59", false),
+            ("+15:00", false),
+            ("+5:30", false),
+            ("05:30", false),
+            ("+05-30", false),
+            ("+0a:30", false),
+            ("+05:60", false),
+            ("", false),
+            ("+０5:30", false),
+        ];
+
+        for (value, expected) in cases {
+            assert_eq!(
+                schema_regex.is_match(value),
+                expected,
+                "schema regex mismatch for {value:?}"
+            );
+            assert_eq!(
+                parse_offset(value).is_ok(),
+                expected,
+                "parse_offset mismatch for {value:?}"
+            );
+        }
     }
 }

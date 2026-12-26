@@ -23,6 +23,10 @@ const JSON_RPC_VERSION: &str = "2.0";
 const MODERN_PROTOCOL: &str = "2026-07-28";
 const LEGACY_PROTOCOL: &str = "2025-11-25";
 const MAX_LINE_BYTES: usize = 1024 * 1024;
+/// Requests read ahead of the running one; a full queue pauses reading stdin.
+const MAX_QUEUED_FRAMES: usize = 64;
+
+type InFlight = Mutex<HashMap<RequestKey, CancellationToken>>;
 
 /// JSON-RPC dispatcher supporting the modern stateless protocol and the
 /// immediately preceding initialize-based protocol.
@@ -31,7 +35,7 @@ pub struct McpDispatcher {
     approvals: Arc<dyn ApprovalBroker>,
     mode: AgentMode,
     server_version: String,
-    in_flight: Mutex<HashMap<RequestKey, CancellationToken>>,
+    in_flight: Arc<InFlight>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -60,7 +64,7 @@ impl RequestKey {
 }
 
 struct InFlightRequestGuard<'a> {
-    in_flight: &'a Mutex<HashMap<RequestKey, CancellationToken>>,
+    in_flight: &'a InFlight,
     key: Option<RequestKey>,
     token: CancellationToken,
 }
@@ -95,7 +99,7 @@ impl McpDispatcher {
             approvals,
             mode,
             server_version: server_version.into(),
-            in_flight: Mutex::new(HashMap::new()),
+            in_flight: Arc::default(),
         }
     }
 
@@ -125,7 +129,7 @@ impl McpDispatcher {
         let params = object.get("params").unwrap_or(&Value::Null);
         let Some(id) = id else {
             if method == "notifications/cancelled" {
-                self.cancel_request(params);
+                cancel(&self.in_flight, params);
             }
             return None;
         };
@@ -180,6 +184,7 @@ impl McpDispatcher {
     }
 
     fn call_tool(&self, id: &Value, params: &Value, cancellation: &CancellationToken) -> Vec<u8> {
+        let guard = self.register_request(id, cancellation);
         let Some(name) = params.get("name").and_then(Value::as_str) else {
             return response_error(id, -32602, "tool name is required");
         };
@@ -190,7 +195,6 @@ impl McpDispatcher {
         if !arguments.is_object() {
             return response_error(id, -32602, "tool arguments must be an object");
         }
-        let guard = self.register_request(id, cancellation);
         match self.host.call(
             name,
             &arguments,
@@ -217,47 +221,54 @@ impl McpDispatcher {
         id: &Value,
         cancellation: &CancellationToken,
     ) -> InFlightRequestGuard<'_> {
-        let request_token = CancellationToken::default();
-        if cancellation.is_cancelled() {
-            request_token.cancel();
-        }
         let key = RequestKey::from_value(id);
-        if let Some(key) = key.as_ref() {
-            let mut active = self
-                .in_flight
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            active.insert(key.clone(), request_token.clone());
+        let token = key.as_ref().map_or_else(CancellationToken::default, |key| {
+            register(&self.in_flight, key.clone())
+        });
+        if cancellation.is_cancelled() {
+            token.cancel();
         }
         InFlightRequestGuard {
             in_flight: &self.in_flight,
             key,
-            token: request_token,
-        }
-    }
-
-    fn cancel_request(&self, params: &Value) {
-        let Some(key) = params.get("requestId").and_then(RequestKey::from_value) else {
-            return;
-        };
-        let active = self
-            .in_flight
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(token) = active.get(&key) {
-            token.cancel();
+            token,
         }
     }
 }
 
+/// Returns the request's token, keeping one registered when its line was read.
+fn register(in_flight: &InFlight, key: RequestKey) -> CancellationToken {
+    in_flight
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .entry(key)
+        .or_default()
+        .clone()
+}
+
+fn cancel(in_flight: &InFlight, params: &Value) {
+    let Some(key) = params.get("requestId").and_then(RequestKey::from_value) else {
+        return;
+    };
+    let active = in_flight
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(token) = active.get(&key) {
+        token.cancel();
+    }
+}
+
 /// Serves newline-delimited MCP until EOF.
+///
+/// Input is read on its own thread so a cancel reaches a running call.
+/// Requests run one at a time and are answered in arrival order.
 ///
 /// # Errors
 ///
 /// Returns an error for I/O failures or oversized protocol frames.
 pub fn serve_stdio(
     dispatcher: &McpDispatcher,
-    reader: &mut dyn BufRead,
+    reader: impl BufRead + Send + 'static,
     writer: &mut dyn Write,
     cancellation: &CancellationToken,
 ) -> Result<()> {
@@ -271,28 +282,76 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 
 fn serve_stdio_with_heartbeat(
     dispatcher: &McpDispatcher,
-    reader: &mut dyn BufRead,
+    reader: impl BufRead + Send + 'static,
     writer: &mut dyn Write,
     cancellation: &CancellationToken,
     heartbeat: Duration,
 ) -> Result<()> {
-    loop {
-        let Some(line) = read_line(reader)? else {
-            return Ok(());
-        };
-        if line.iter().all(u8::is_ascii_whitespace) {
-            continue;
-        }
-        let text = std::str::from_utf8(&line).context("MCP input is not UTF-8")?;
-        let response = match progress_token(text) {
+    let (sender, frames) = mpsc::sync_channel(MAX_QUEUED_FRAMES);
+    let in_flight = Arc::clone(&dispatcher.in_flight);
+    // Not joined: a failed write must not wait for a read blocked on stdin.
+    std::thread::spawn(move || read_frames(reader, &in_flight, &sender));
+    for frame in frames {
+        let text: String = frame?;
+        let response = match progress_token(&text) {
             Some(token) => {
-                handle_with_heartbeat(dispatcher, text, cancellation, &token, heartbeat, writer)?
+                handle_with_heartbeat(dispatcher, &text, cancellation, &token, heartbeat, writer)?
             }
-            None => dispatcher.handle_line(text, cancellation),
+            None => dispatcher.handle_line(&text, cancellation),
         };
         if let Some(response) = response {
             write_message(writer, &response)?;
         }
+    }
+    Ok(())
+}
+
+/// Queues frames until EOF, applying cancellations as soon as they arrive.
+fn read_frames(
+    mut reader: impl BufRead,
+    in_flight: &InFlight,
+    sender: &mpsc::SyncSender<Result<String>>,
+) {
+    loop {
+        let frame = match read_line(&mut reader) {
+            Ok(Some(line)) if line.iter().all(u8::is_ascii_whitespace) => continue,
+            Ok(Some(line)) => String::from_utf8(line).context("MCP input is not UTF-8"),
+            Ok(None) => return,
+            Err(error) => Err(error),
+        };
+        if let Ok(text) = &frame
+            && on_arrival(text, in_flight)
+        {
+            continue;
+        }
+        let failed = frame.is_err();
+        if sender.send(frame).is_err() || failed {
+            return;
+        }
+    }
+}
+
+/// Applies a cancel or registers a tool call; true when the frame is finished.
+fn on_arrival(line: &str, in_flight: &InFlight) -> bool {
+    let Ok(request) = serde_json::from_str::<Value>(line) else {
+        return false;
+    };
+    if request.get("jsonrpc").and_then(Value::as_str) != Some(JSON_RPC_VERSION) {
+        return false;
+    }
+    let method = request.get("method").and_then(Value::as_str);
+    match (method, request.get("id")) {
+        (Some("notifications/cancelled"), None) => {
+            cancel(in_flight, request.get("params").unwrap_or(&Value::Null));
+            true
+        }
+        (Some("tools/call"), Some(id)) => {
+            if let Some(key) = RequestKey::from_value(id) {
+                register(in_flight, key);
+            }
+            false
+        }
+        _ => false,
     }
 }
 
@@ -517,48 +576,105 @@ mod tests {
         assert_eq!(result["result"]["content"][0]["text"], "called");
     }
 
-    #[test]
-    fn cancellation_notification_cancels_only_matching_in_flight_request() {
-        struct CancellableHandler {
-            started: std::sync::mpsc::Sender<()>,
-        }
+    struct CancellableHandler {
+        started: std::sync::mpsc::Sender<()>,
+    }
 
-        impl ToolHandler for CancellableHandler {
-            fn call(
-                &self,
-                _arguments: &serde_json::Value,
-                cancellation: &CancellationToken,
-            ) -> Result<ToolOutput> {
-                let _ = self.started.send(());
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-                while !cancellation.is_cancelled() && std::time::Instant::now() < deadline {
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                if cancellation.is_cancelled() {
-                    Ok(ToolOutput::text("cancelled"))
-                } else {
-                    Ok(ToolOutput::text("completed"))
-                }
+    impl ToolHandler for CancellableHandler {
+        fn call(
+            &self,
+            _arguments: &serde_json::Value,
+            cancellation: &CancellationToken,
+        ) -> Result<ToolOutput> {
+            let _ = self.started.send(());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            while !cancellation.is_cancelled() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            if cancellation.is_cancelled() {
+                Ok(ToolOutput::text("cancelled"))
+            } else {
+                Ok(ToolOutput::text("completed"))
             }
         }
+    }
 
+    /// A dispatcher with the fixture tool and a `waiter` that runs until cancelled.
+    fn waiting_dispatcher() -> (McpDispatcher, std::sync::mpsc::Receiver<()>) {
         let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let mut host = ToolHost::default();
-        host.register(
-            ToolDescriptor {
-                name: "waiter".to_owned(),
-                description: "Waiter tool".to_owned(),
-                input_schema: serde_json::json!({"type":"object"}),
-                risk: RiskClass::ReadOnly,
-                transport: ToolTransport::Native,
-            },
-            Arc::new(CancellableHandler {
-                started: started_tx,
-            }),
+        let mut dispatcher = dispatcher(AgentMode::Auto, RiskClass::ReadOnly);
+        dispatcher
+            .host
+            .register(
+                ToolDescriptor {
+                    name: "waiter".to_owned(),
+                    description: "Waiter tool".to_owned(),
+                    input_schema: serde_json::json!({"type":"object"}),
+                    risk: RiskClass::ReadOnly,
+                    transport: ToolTransport::Native,
+                },
+                Arc::new(CancellableHandler {
+                    started: started_tx,
+                }),
+            )
+            .expect("waiter registration succeeds");
+        (dispatcher, started_rx)
+    }
+
+    /// Holds back the rest of the input until the waiting tool has started.
+    struct Gate(std::sync::mpsc::Receiver<()>);
+
+    impl std::io::Read for Gate {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            let _ = self.0.recv_timeout(std::time::Duration::from_secs(10));
+            Ok(0)
+        }
+    }
+
+    #[test]
+    fn cancellation_read_while_serving_stops_the_running_call() {
+        use std::io::Read as _;
+
+        let (dispatcher, started) = waiting_dispatcher();
+        let first = concat!(
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"waiter","arguments":{}}}"#,
+            "\n",
+        );
+        let rest = concat!(
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fixture","arguments":{}}}"#,
+            "\n",
+        );
+        let input = first.as_bytes().chain(Gate(started)).chain(rest.as_bytes());
+        let mut output = Vec::new();
+        super::serve_stdio_with_heartbeat(
+            &dispatcher,
+            std::io::BufReader::new(input),
+            &mut output,
+            &CancellationToken::default(),
+            std::time::Duration::from_millis(20),
         )
-        .expect("waiter registration succeeds");
-        let dispatcher =
-            McpDispatcher::new(host, Arc::new(DenyAllApprovals), AgentMode::Auto, "test");
+        .expect("serving succeeds");
+        let messages: Vec<serde_json::Value> = output
+            .split(|&byte| byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(response)
+            .collect();
+
+        assert_eq!(messages.len(), 2, "{messages:?}");
+        assert_eq!(messages[0]["id"], 1);
+        assert_eq!(
+            messages[0]["result"]["content"][0]["text"],
+            "tool call cancelled"
+        );
+        assert_eq!(messages[1]["id"], 2);
+        assert_eq!(messages[1]["result"]["isError"], false);
+    }
+
+    #[test]
+    fn cancellation_notification_cancels_only_matching_in_flight_request() {
+        let (dispatcher, started_rx) = waiting_dispatcher();
         let cancellation = CancellationToken::default();
 
         let first = std::thread::scope(|scope| {
@@ -609,7 +725,7 @@ mod tests {
         let mut output = Vec::new();
         super::serve_stdio_with_heartbeat(
             &dispatcher,
-            &mut requests.as_bytes(),
+            std::io::Cursor::new(requests.as_bytes().to_vec()),
             &mut output,
             &CancellationToken::default(),
             std::time::Duration::from_millis(20),

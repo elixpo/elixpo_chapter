@@ -1,7 +1,7 @@
 import { normalizeCommand } from './contract.js';
 
 const GLOBAL_FLAGS = `  --profile <name>            local account alias (defaults to the signed-in username)
-  --env <environment>         override environment (development|staging|production)
+  --env <environment>         override environment (development|staging|production; test is internal)
   --auth-provider <provider>  elixpo, or mock in development/test only
   --accounts-url <url>        override the Accounts discovery origin
   --api-url <url>             LixBlogs API origin (default: https://blogs.elixpo.com)
@@ -429,8 +429,9 @@ const COMMANDS = [
   },
   {
     command: 'lixblogs media generate',
-    args: '--prompt <text> [--model flux] [--reference <image>] [--seed <n>] [--width <n>] [--height <n>] [--blog <id> [--type inline|cover] [--attach] [--caption <text>]] [--output <file>]',
+    args: '--prompt <text> [--model flux] [--reference <image>] [--seed <n>] [--width <256-2048>] [--height <256-2048>] [--blog <id> [--type inline|cover] [--attach] [--caption <text>]] [--output <file>]',
     summary: 'Generate an image and optionally upload or attach it.',
+    notes: ['--width and --height accept whole numbers from 256 to 2048; --seed accepts a non-negative integer.'],
   },
   {
     command: 'lixblogs media upload',

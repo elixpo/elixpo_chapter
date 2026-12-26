@@ -14,8 +14,11 @@ records bitting codes; it does not cut anything.
 | Measure | `LEFT` / `RIGHT` | Select a cut |
 | Measure | `UP` / `DOWN` | Step cut depth up / down |
 | Measure | `C` | Switch format (`KW1` / `SC1`, keeps unsaved cuts) |
-| Measure | `A` | Open Name Key to save the code |
-| Measure | `B` | Open Calibration |
+| Measure | `A` | Open menu (`Save code` / `Saved keys` / `Calibrate`) |
+| Measure | `B` | Back / exit app |
+| Menu | `UP` / `DOWN` | Move selection |
+| Menu | `A` | Open selected screen |
+| Menu | `B` | Back to Measure |
 | Name Key | `LEFT` / `RIGHT` | Move cursor |
 | Name Key | `UP` / `DOWN` | Pick character (`A-Z`, `0-9`, `-`, space) |
 | Name Key | `C` (twice) | Arm and clear label |
@@ -24,7 +27,7 @@ records bitting codes; it does not cut anything.
 | Calibrate | `UP` / `DOWN` | Pick reference length (`20-35 mm` or `53.98 mm` card height) |
 | Calibrate | `C` | Toggle `2.8"` PCB / `2.0"` breadboard preset |
 | Calibrate | `A` | Save scale and return to Measure |
-| Calibrate | `B` | Open Saved Keys |
+| Calibrate | `B` | Back to Measure |
 | Saved Keys | `UP` / `DOWN` | Move selection |
 | Saved Keys | `A` | Load key into Measure |
 | Saved Keys | `C` (twice) | Arm and delete selected key |

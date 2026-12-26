@@ -2,7 +2,7 @@ Respond to an issue triggered by `@elixpoo` mention or the `ELIXPO` label.
 
 ## Step 1 — Load context
 
-- Read `.elixpo-context/context.md` ONCE. Don't `ls`/`find`/`tree` to rediscover what's there.
+- Locate files with `Glob`/`Grep`. Don't `ls`/`find`/`tree` to rediscover what's there.
 - `gh issue view <n> --comments` ONCE. Don't repeat with different `--json` flags.
 - Do NOT re-read README.md or CLAUDE.md unless the context snippet is truncated.
 

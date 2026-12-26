@@ -88,7 +88,7 @@ class ConfigEnvTest(unittest.TestCase):
         config = self.load_config_with_env(
             "WIFI_SSID=home\nWIFI_PASSWORD=one,two\n"
         )
-        self.assertEqual(config.WIFI_PASSWORDS, ["one", "two"])
+        self.assertEqual(config.WIFI_PASSWORDS, ["one"])
         self.assertEqual(len(config.WIFI_NETWORKS), 1)
         self.assertEqual(config.WIFI_NETWORKS[0]["ssid"], "home")
         self.assertEqual(config.WIFI_NETWORKS[0]["password"], "one")
@@ -105,6 +105,37 @@ class ConfigEnvTest(unittest.TestCase):
                 for network in config.WIFI_NETWORKS
             ],
             [("home", "p1"), ("office", "p2")],
+        )
+
+    def test_empty_password_preserves_later_password_positions(self):
+        config = self.load_config_with_env(
+            "WIFI_SSID=home,cafe,office\nWIFI_PASSWORD=p1,,p3\n"
+        )
+        self.assertEqual(config.WIFI_PASSWORDS, ["p1", "", "p3"])
+        self.assertEqual(
+            [
+                (network["ssid"], network["password"])
+                for network in config.WIFI_NETWORKS
+            ],
+            [("home", "p1"), ("cafe", ""), ("office", "p3")],
+        )
+
+    def test_blank_ssid_skips_password_at_same_index(self):
+        config = self.load_config_with_env(
+            "WIFI_SSID=home,,office\nWIFI_PASSWORD=p1,stray,p3\n"
+        )
+        self.assertEqual(config.WIFI_SSIDS, ["home", "office"])
+        self.assertEqual(config.WIFI_PASSWORDS, ["p1", "p3"])
+        self.assertEqual(
+            [
+                (network["ssid"], network["password"])
+                for network in config.WIFI_NETWORKS
+            ],
+            [("home", "p1"), ("office", "p3")],
+        )
+        self.assertEqual(
+            [network["priority"] for network in config.WIFI_NETWORKS],
+            [1, 2],
         )
 
     def test_priority_starts_at_one_and_follows_env_order(self):

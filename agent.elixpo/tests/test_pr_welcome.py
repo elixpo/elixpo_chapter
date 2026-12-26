@@ -85,3 +85,12 @@ def test_a_refused_post_does_not_stop_the_sweep() -> None:
     result = asyncio.run(sweep(api))
     assert result["posted"] == ["sketch.elixpo#6"]
     assert result["failed"][0].startswith("sketch.elixpo#5: 403")
+
+
+def test_matches_the_instant_welcome_in_the_lumi_worker() -> None:
+    # The Worker posts the same comment the moment a PR opens (workers/lumi-discord/src/welcome.ts);
+    # both compare against this fixture so the sweep recognises the Worker's comment and never doubles it.
+    from pathlib import Path
+
+    fixture = Path(__file__).resolve().parents[1] / "workers/lumi-discord/test/fixtures/pr-welcome.md"
+    assert welcome_body("crumb.elixpo", "octocat", 42) == fixture.read_text()

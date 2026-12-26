@@ -8,7 +8,7 @@
     "notes.py": "# TODO outside src\n"
   },
   "answer_matches": [
-    "\\b3\\b"
+    "(?<![\\d.\\-\\u2212])\\b3\\b(?!\\.?\\d)"
   ],
   "answer_excludes": [
     "4 TODO",

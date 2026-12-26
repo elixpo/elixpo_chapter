@@ -826,6 +826,7 @@ export default function WritePage({ slugid }) {
     const [coverUrlInput, setCoverUrlInput] = useState("");
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [pageEmoji, setPageEmoji] = useState(null);
+    const emojiTriggerRef = useRef(null);
     const [editorContent, setEditorContent] = useState(null);
     // The editor owns its document after mount. Keeping the seed separate prevents
     // every keystroke from being fed back through initialContent and re-sanitized.
@@ -1528,6 +1529,18 @@ export default function WritePage({ slugid }) {
         window.addEventListener("keydown", closeEditorPanels);
         return () => window.removeEventListener("keydown", closeEditorPanels);
     }, []);
+
+    // Return focus to the page-icon trigger when the emoji picker closes.
+    useEffect(() => {
+        if (!showEmojiPicker) return;
+        return () => {
+            emojiTriggerRef.current?.focus?.();
+            // Escape also focuses the editor on the next frame; restore after it.
+            requestAnimationFrame(() => {
+                emojiTriggerRef.current?.focus?.();
+            });
+        };
+    }, [showEmojiPicker]);
 
     // Intercept in-app link clicks to show custom unsaved changes modal
     const handleNavigation = useCallback(
@@ -4434,8 +4447,11 @@ export default function WritePage({ slugid }) {
                                                         zIndex: 10,
                                                     }}
                                                 >
-                                                    <div
-                                                        className="w-[72px] h-[72px] rounded-full bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer relative"
+                                                    <button
+                                                        ref={emojiTriggerRef}
+                                                        type="button"
+                                                        aria-label="Change page icon"
+                                                        className="w-[72px] h-[72px] rounded-full bg-[var(--bg-elevated)] flex items-center justify-center cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                                         style={{
                                                             borderRadius: "50%",
                                                         }}
@@ -4445,17 +4461,19 @@ export default function WritePage({ slugid }) {
                                                             )
                                                         }
                                                     >
-                                                        <span className="text-[42px] leading-none select-none">
+                                                        <span className="text-[42px] leading-none select-none" aria-hidden="true">
                                                             {pageEmoji}
                                                         </span>
-                                                    </div>
+                                                    </button>
                                                     <button
+                                                        type="button"
+                                                        aria-label="Remove page icon"
                                                         onClick={() =>
                                                             setPageEmoji(null)
                                                         }
-                                                        className="absolute -top-1 -left-1 opacity-0 group-hover:opacity-100 h-5 w-5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hover)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all text-[10px] z-20"
+                                                        className="absolute -top-1 -left-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] h-5 w-5 rounded-full bg-[var(--bg-elevated)] border border-[var(--border-hover)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all text-[10px] z-20"
                                                     >
-                                                        &times;
+                                                        <span aria-hidden="true">&times;</span>
                                                     </button>
                                                 </div>
                                             )}
@@ -4511,12 +4529,14 @@ export default function WritePage({ slugid }) {
                                                     )}
                                                     {!pageEmoji && (
                                                         <button
+                                                            ref={emojiTriggerRef}
+                                                            type="button"
                                                             onClick={() =>
                                                                 setShowEmojiPicker(
                                                                     true,
                                                                 )
                                                             }
-                                                            className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[#9b7bf7] transition-colors text-xs"
+                                                            className="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[#9b7bf7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors text-xs"
                                                         >
                                                             <svg
                                                                 width="14"
@@ -4558,6 +4578,7 @@ export default function WritePage({ slugid }) {
                                             <>
                                                 <div
                                                     className="fixed inset-0 z-[60]"
+                                                    aria-hidden="true"
                                                     onClick={() =>
                                                         setShowEmojiPicker(
                                                             false,

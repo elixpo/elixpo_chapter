@@ -19,6 +19,13 @@ pollinations/pollinations packages/polli-cli/SKILL.md at commit 0740daa48,
 under the MIT licence. Local modifications: the `allowed-tools` field was
 removed and a Crumb usage preface was added.
 
+The skills listed in skills/community/THIRD_PARTY.md were imported from
+obra/superpowers, addyosmani/agent-skills, github/awesome-copilot and
+mattpocock/skills (MIT), and from openai/skills, anthropics/skills and
+getsentry/skills (Apache License 2.0). Each skill folder keeps the upstream
+LICENSE file and a provenance.json with the exact upstream commit, and each
+SKILL.md lists its local modifications.
+
 Test fixtures
 -------------
 

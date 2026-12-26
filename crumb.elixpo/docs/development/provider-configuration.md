@@ -60,8 +60,21 @@ Provider IDs and exact models are selected explicitly. When a selected route
 names a configured provider, Crumb validates the model and effort locally
 before any Harness process or network request starts.
 
-The native Harness runs any provider whose `protocol` is
-`open_ai_completions`, streaming `/v1/chat/completions` with tool calling.
+The native Harness picks the wire format from the provider's `protocol`, and
+all three stream with tool calling:
+
+| `protocol` | Endpoint |
+| --- | --- |
+| `open_ai_completions` | `/v1/chat/completions` |
+| `open_ai_responses` | `/v1/responses` |
+| `anthropic_messages` | `/v1/messages` |
+
+Pollinations serves all three, so switching it is one command:
+`/config provider set pollinations protocol responses` (or `anthropic`, or
+`completions` to go back). For the last two, redirects are refused, a key is
+never sent over plain HTTP to another machine, and reasoning data that must
+accompany tool results is held in memory for the turn and never saved.
+
 Pollinations remains the default and falls back to the signed-in key. Any
 other provider needs a `credential`, except a server on `localhost`,
 `127.0.0.1`, or `::1`, which may run without one; no `Authorization` header is
@@ -85,9 +98,27 @@ any other local server that implements the OpenAI chat-completions API:
 }
 ```
 
+`crumb provider add <ollama|lmstudio|llamacpp|vllm> [--url <url>] [--model <model>] [--yes]`
+writes this entry for you: it finds the running server with a 500 ms probe,
+lists its models, records each model's `tool_calling` and `context_window`,
+and selects the text route, asking before it replaces the current one. A
+non-loopback `--url` must use HTTPS. See [Local models](../guides/local-models.md).
+
 The agent loop depends on tool calling, so choose a local model that supports
-it. A local model's answers are generated on this machine; connected providers
-such as Pollinations remain remote services.
+it. A local model's answers are generated on this machine and it is labelled
+"runs on this machine" in the footer, `/model` and the picker; connected
+providers such as Pollinations remain remote services and are never labelled
+local. With a local text route, Pollinations web search and Jev decisions are
+not registered, so a turn makes no remote call of its own.
+
+After `crumb chat login`, Crumb adds a `chat` provider for the models of the
+person's chat.elixpo plan. It is built when the config is read, from the
+catalogue cached in `~/.crumb/chat-elixpo/models.json`, and is never written
+to `.crumb/agent.json` or made the default. It names no credential: the
+native runtime fetches the chat.elixpo token itself and sends it only to
+`https://chat.elixpo.com`. A provider the person named `chat` themselves, or
+one with another base URL, is left alone. See
+[the contract](teleport-contract.md).
 
 For process Harnesses, Crumb projects only the selected provider dictionary.
 Credential and secret-header values are resolved at the child boundary, while
@@ -115,6 +146,7 @@ The live terminal mutation surface includes:
 - `/config provider model set|modality|effort|compatibility|compatibility-field`
 - `/model use <provider>/<model>`
 - `/effort use <level|default>`
+- `/model save`
 - `/mode use <auto|negotiate|plan>`
 
 Provider creation accepts only `env:NAME` or `keyring:SERVICE/ACCOUNT`
@@ -156,3 +188,10 @@ commands do not run through the native shell parser.
 /model use openrouter/vendor/model
 /effort use high
 ```
+
+`/model use`, `/pack use`, `/pack set` and `/effort use` change the current
+session only. The choice is saved with the session and restored on resume, so
+two sessions in one workspace can use different models from different
+providers. `/model save` writes the current choice to the project's agent
+config for new sessions. A session naming a provider that has since been
+removed stops with an error instead of using another one.

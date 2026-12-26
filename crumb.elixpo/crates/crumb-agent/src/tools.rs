@@ -84,7 +84,58 @@ pub struct McpOAuth {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ToolTransport {
     Native,
-    Mcp { server_id: String },
+    Mcp {
+        server_id: String,
+        /// What the server says about the tool. Untrusted: policies may use
+        /// these hints only to leave tools out, never to grant anything.
+        #[serde(default, skip_serializing_if = "McpToolHints::is_empty")]
+        hints: McpToolHints,
+    },
+}
+
+/// The behaviour hints an MCP server declares in a tool's `annotations`
+/// (`readOnlyHint`, `destructiveHint`). `None` means the server did not say.
+///
+/// The server wrote them, so they are claims, not facts. Crumb never uses
+/// them to skip an approval or to widen access; they only narrow the tools
+/// offered to unattended turns.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct McpToolHints {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destructive: Option<bool>,
+}
+
+impl McpToolHints {
+    /// Reads the hints from a `tools/list` entry's `annotations` object.
+    /// Values that are not booleans count as missing.
+    #[must_use]
+    pub fn from_annotations(annotations: Option<&serde_json::Value>) -> Self {
+        let flag = |key: &str| {
+            annotations
+                .and_then(|annotations| annotations.get(key))
+                .and_then(serde_json::Value::as_bool)
+        };
+        Self {
+            read_only: flag("readOnlyHint"),
+            destructive: flag("destructiveHint"),
+        }
+    }
+
+    /// The server says the tool only reads, and does not say it is
+    /// destructive. A missing `readOnlyHint` is not read-only.
+    #[must_use]
+    pub const fn claims_read_only(self) -> bool {
+        matches!(self.read_only, Some(true)) && !matches!(self.destructive, Some(true))
+    }
+
+    /// Neither hint was declared.
+    #[must_use]
+    #[allow(clippy::trivially_copy_pass_by_ref)] // `skip_serializing_if` passes a reference
+    pub const fn is_empty(&self) -> bool {
+        self.read_only.is_none() && self.destructive.is_none()
+    }
 }
 
 /// Model-visible tool metadata with Rust-owned execution policy.
@@ -190,6 +241,13 @@ pub trait ApprovalBroker: Send + Sync {
         arguments: &serde_json::Value,
         cancellation: &CancellationToken,
     ) -> ApprovalDecision;
+
+    /// The tool error shown when [`Self::decide`] denies `request`. Brokers
+    /// that cannot ask anyone (unattended turns) say so here; wrappers
+    /// forward it.
+    fn denial_message(&self, _request: &ApprovalRequest) -> String {
+        "tool call denied by policy".to_owned()
+    }
 }
 
 /// Safe default used when no interactive approval channel exists.
@@ -263,6 +321,18 @@ impl ConfiguredApprovals {
     pub fn with_mcp_tools(mut self, mcp_tools: BTreeSet<String>) -> Self {
         self.mcp = mcp_tools;
         self
+    }
+
+    /// The policy the user configured: their mode and every "always allow"
+    /// grant in `permissions`.
+    #[must_use]
+    pub fn from_permissions(permissions: &crate::ToolPermissions) -> Self {
+        Self::new(permissions.allow_network_tools.clone())
+            .with_mode(permissions.mode)
+            .with_workspace_tools(permissions.allow_workspace_tools.clone())
+            .with_process_tools(permissions.allow_execution_tools.clone())
+            .with_peer_tools(permissions.allow_peer_tools.clone())
+            .with_mcp_tools(permissions.allow_mcp_tools.clone())
     }
 }
 
@@ -405,6 +475,8 @@ const CREDENTIAL_MARKERS: &[&str] = &[
     ".pypirc",
     ".cargo/credentials",
     ".crumb/mcp-oauth",
+    ".crumb/chat-elixpo",
+    ".crumb/discord",
     "pollinations.key",
     "gh auth token",
     "glab auth",
@@ -567,6 +639,33 @@ impl ToolHost {
                 host.handlers
                     .insert(descriptor.name.clone(), Arc::clone(handler));
             }
+        }
+        host
+    }
+
+    /// Clones the tools `select` keeps. `select` sees each descriptor and its
+    /// handler and returns the handler to register (the same one, or a
+    /// wrapper around it), or `None` to leave the tool out. Descriptors are
+    /// copied unchanged, so a filter can narrow the tool set and wrap output
+    /// but never change a tool's risk or name.
+    #[must_use]
+    pub fn narrowed(
+        &self,
+        mut select: impl FnMut(&ToolDescriptor, &Arc<dyn ToolHandler>) -> Option<Arc<dyn ToolHandler>>,
+    ) -> Self {
+        let mut host = Self::default();
+        for descriptor in self.registry.iter() {
+            let Some(handler) = self
+                .handlers
+                .get(&descriptor.name)
+                .and_then(|handler| select(descriptor, handler))
+            else {
+                continue;
+            };
+            host.registry
+                .tools
+                .insert(descriptor.name.clone(), descriptor.clone());
+            host.handlers.insert(descriptor.name.clone(), handler);
         }
         host
     }
@@ -734,7 +833,7 @@ fn authorize(
         ApprovalDecision::AllowOnce => Ok(()),
         ApprovalDecision::Deny => Err(ToolCallError::new(
             ToolCallErrorKind::Denied,
-            "tool call denied by policy",
+            approvals.denial_message(&request),
         )),
     }
 }

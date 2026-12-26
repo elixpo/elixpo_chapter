@@ -1,41 +1,28 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from "next/server";
 
 export const config = {
-  matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico|images).*)'],
+  matcher: [
+    "/chat/:path*",
+    "/studio/:path*",
+    "/library/:path*",
+    "/projects/:path*",
+    "/settings/:path*",
+    "/code/:path*",
+    "/skills/:path*",
+    "/tasks/:path*",
+  ],
 };
 
-export async function middleware(request: NextRequest) {
-  // Allow the landing page to be publicly accessible
-  if (request.nextUrl.pathname === '/') {
+/**
+ * Sends signed-out visitors to sign in before an app page loads. This is only a
+ * convenience: every API route checks the session itself.
+ */
+export function middleware(request: NextRequest) {
+  if (process.env.NODE_ENV !== "production" && process.env.DEV_SKIP_AUTH === "true") {
     return NextResponse.next();
   }
-
-  // --- DEV MODE BYPASS ---
-  if (process.env.DEV_SKIP_AUTH === 'true') {
-    const response = NextResponse.next();
-    response.headers.set('x-user-id', 'dev-user-local');
-    return response;
-  }
-
-  const cookieHeader = request.headers.get('cookie') || '';
-  const match = cookieHeader.split(";").find((c) => c.trim().startsWith("elixpo_session="));
-
-  if (!match) {
-    return NextResponse.redirect(new URL('/api/auth/login', request.url));
-  }
-
-  try {
-    const sessionStr = decodeURIComponent(match.split("=").slice(1).join("="));
-    const session = JSON.parse(sessionStr);
-
-    if (!session || !session.accessToken) {
-      return NextResponse.redirect(new URL('/api/auth/login', request.url));
-    }
-
-    return NextResponse.next();
-  } catch {
-    // Session invalid or expired — redirect to login
-    return NextResponse.redirect(new URL('/api/auth/login', request.url));
-  }
+  if (request.cookies.has("elixpo_session")) return NextResponse.next();
+  const login = new URL("/api/auth/login", request.url);
+  login.searchParams.set("next", request.nextUrl.pathname + request.nextUrl.search);
+  return NextResponse.redirect(login);
 }

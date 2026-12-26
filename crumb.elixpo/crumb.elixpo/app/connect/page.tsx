@@ -9,10 +9,12 @@ import { SiteHeader } from '@/app/components/SiteHeader'
 import { NextChapter } from '@/app/components/Story'
 import { MODEL_POLICY } from '@/lib/model-policy'
 import { pageMetadata } from '@/lib/seo'
+import { DetectedAgents } from './DetectedAgents'
 import { setupState } from '@/lib/setup-state'
 
 const REPO = 'https://github.com/elixpo/crumb.elixpo'
 const MANAGE_URL = 'https://enter.pollinations.ai/account#connectors'
+const CHAT_CONNECTORS_URL = 'https://chat.elixpo.com/settings?section=connectors'
 
 /** The coding_cli harness keys from docs/examples/agent-config-codex.json. */
 const CODEX_CONFIG = `{
@@ -38,6 +40,7 @@ const CODEX_CONFIG = `{
 const TOC = [
   { href: '#pollinations', label: 'Pollinations' },
   { href: '#other-agents', label: 'Other agents' },
+  { href: '#your-agents', label: 'Your agents' },
   { href: '#services', label: 'Services' },
   { href: '#switch-on', label: 'Switch on' },
   { href: '#control', label: 'Your control' },
@@ -86,7 +89,7 @@ const AGENTS: Agent[] = [
   { icon: { brand: 'claude' }, name: 'Claude Code', role: 'Uses Crumb · runs Crumb\'s turns', copy: 'Hand Crumb a whole task from Claude Code with the Crumb plugin, or run Crumb\'s turns through Claude Code.', setup: { commands: ['/plugin marketplace add elixpo/crumb.elixpo', '/plugin install crumb@elixpo'], href: `${REPO}/tree/main/integrations/claude-code`, label: 'Plugin guide', external: true } },
   { icon: { brand: 'zedindustries' }, name: 'Zed and ACP editors', role: 'Uses Crumb', copy: 'Use Crumb as the agent inside Zed and other editors that speak the Agent Client Protocol.', setup: { commands: ['crumb acp'], href: '/docs/editors', label: 'Editor guide' } },
   { icon: { brand: 'modelcontextprotocol' }, name: 'Any MCP client', role: 'Uses Crumb', copy: 'Run Crumb as an MCP server so any agent that speaks MCP can read your project or hand Crumb a task.', setup: { commands: ['crumb mcp serve'], href: '/docs/mcp#serve', label: 'MCP guide' } },
-  { icon: { brand: 'opencode' }, name: 'OpenCode', role: 'Coming soon', copy: 'Working with OpenCode is planned. Tell us how you would use it together with Crumb.' },
+  { icon: { brand: 'opencode' }, name: 'OpenCode', role: 'Runs Crumb\'s turns', copy: 'Send the agent\'s work through OpenCode instead of Crumb\'s own harness. Crumb still owns permissions, the sandbox and approvals.', setup: { href: '#agent-opencode', label: 'Setup' } },
   { icon: { brand: 'googlegemini' }, name: 'Gemini CLI', role: 'Coming soon', copy: 'Working with the Gemini CLI is planned. Tell us how you would use it together with Crumb.' },
 ]
 
@@ -231,6 +234,13 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
         </ul>
       </section>
 
+      <section className="story-section connector-section" id="your-agents">
+        <p className="eyebrow">Your agents</p>
+        <h2 className="story-heading">Use Crumb with the agents you already have</h2>
+        <p className="story-intro">Ready-to-paste setup for the coding agents people already use: give them Crumb&apos;s memory, run Crumb&apos;s turns through them, or use Crumb inside your editor. <Link href="/docs/other-agents">How it works</Link>.</p>
+        <DetectedAgents />
+      </section>
+
       <section className="story-section connector-section" id="services">
         <p className="eyebrow">Services</p>
         <h2 className="story-heading">Apps the agent can work in</h2>
@@ -244,6 +254,7 @@ export default async function ConnectPage({ searchParams }: { searchParams: Prom
             <div className="connector-row-body"><h3>Many more apps</h3><p>Hundreds more apps are available. Search for the one you need when you connect.</p></div>
             <div className="connector-row-action">{external(MANAGE_URL, 'Browse apps')}</div>
           </li>
+          <Row icon={{ glyph: 'chat' }} name="Connectors on the web" copy="Manage the tools chat.elixpo can use in its connector settings." action={external(CHAT_CONNECTORS_URL, 'Open chat.elixpo')} />
         </ul>
 
         <div className="connector-switch connector-section" id="switch-on">

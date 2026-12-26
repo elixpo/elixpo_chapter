@@ -42,7 +42,7 @@ export async function snapshotVersion(db, blogId, compressedContent, opts = {}) 
   try {
     const now = Math.floor(Date.now() / 1000);
     const last = await db.prepare(
-      'SELECT content, created_at FROM blog_versions WHERE blog_id = ? ORDER BY created_at DESC, id DESC LIMIT 1'
+      'SELECT content, created_at FROM blog_versions WHERE blog_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1'
     ).bind(blogId).first();
     if (last?.content === compressedContent) return;
     if (opts.throttleSeconds && last && now - last.created_at < opts.throttleSeconds) return;
@@ -56,7 +56,7 @@ export async function snapshotVersion(db, blogId, compressedContent, opts = {}) 
     await db.prepare(`
       DELETE FROM blog_versions
       WHERE blog_id = ? AND id NOT IN (
-        SELECT id FROM blog_versions WHERE blog_id = ? ORDER BY created_at DESC LIMIT ?
+        SELECT id FROM blog_versions WHERE blog_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
       )
     `).bind(blogId, blogId, MAX_VERSIONS_PER_BLOG).run();
   } catch (e) {

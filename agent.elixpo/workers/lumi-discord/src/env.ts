@@ -4,6 +4,7 @@ export interface Env {
   STATUS_FEED: string;
   GSOC_SITE: string;
   GITHUB_TOKEN?: string; // optional, read-only: raises the GitHub rate limit; needs no scopes
+  GITHUB_WEBHOOK_SECRET?: string; // signs the organisation webhook that calls POST /github (PR welcomes)
   GITHUB_WRITE_TOKEN?: string; // issues and pull requests: write, for the actions /ask plans
   DISCORD_BOT_TOKEN?: string; // lets /ask open a thread for its answer; without it Lumi answers in place
   POLLINATIONS_KEY?: string; // text model for /ask and "Ask Lumi"

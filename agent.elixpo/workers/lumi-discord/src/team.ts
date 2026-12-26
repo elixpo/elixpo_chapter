@@ -30,3 +30,12 @@ export function member(who: string): Member | undefined {
 
 /** The facts line for the system prompt. */
 export const TEAM_FACTS = TEAM.map((m) => `${m.name} (Discord ${m.discord}, tag <@${m.id}>; GitHub ${m.github})`).join("; ");
+
+/** Turns team names, usernames or broken <@username> tags into real Discord tags; anyone else stays plain text. */
+export function fixTeamTags(text: string): string {
+  return text.replace(/<@!?([^>\s]+)>/g, (raw, who) => {
+    if (/^\d+$/.test(who)) return raw;
+    const m = member(who);
+    return m ? `<@${m.id}>` : `@${who}`;
+  });
+}

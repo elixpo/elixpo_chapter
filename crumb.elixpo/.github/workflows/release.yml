@@ -32,6 +32,27 @@ permissions:
   attestations: write
 
 jobs:
+  ci-green:
+    name: Require green CI on the release commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Find a successful CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          count=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" \
+            --jq '.total_count')
+          if [ "$count" -eq 0 ]; then
+            echo "::error::CI has no successful run for $GITHUB_SHA. Wait for CI on main to pass (or re-run it), then dispatch again."
+            exit 1
+          fi
+          echo "CI passed for $GITHUB_SHA ($count successful run(s))."
+
   authorize:
     name: Validate release request
     runs-on: ubuntu-latest
@@ -64,7 +85,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.label }}
-    needs: authorize
+    needs: [ci-green, authorize]
     strategy:
       fail-fast: false
       matrix:
@@ -218,7 +239,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [authorize, build]
+    needs: [ci-green, authorize, build]
     if: inputs.publish
     runs-on: ubuntu-latest
     environment: production-release

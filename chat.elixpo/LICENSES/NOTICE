@@ -10,8 +10,9 @@ REPOSITORY
 ----------
 
   Name:        chat.elixpo (chat.elixpo.com)
-  What it is:  Elixpo Chat - a fluid, real-time AI chat experience with
-               integrated news, podcast, and weather features (under dev).
+  What it is:  Elixpo Chat - one workspace for chat, web search, images,
+               video, audio, documents and small apps. It includes the code
+               and history of the archived art.elixpo repository.
 
 EXCLUSIVE ARTIFACTS IN THIS REPOSITORY
 --------------------------------------

@@ -38,14 +38,16 @@ export class LumiGateway {
 
   /** The cron (and anyone curious) calls this; it connects if needed and reports the state. */
   async fetch(_request: Request): Promise<Response> {
+    let error = (await this.state.storage.get("error")) as string | undefined;
     try {
       await this.ensure();
     } catch (err) {
-      await this.state.storage.put("error", `${new Date().toISOString()} ${(err as Error).message}`);
+      error = `${new Date().toISOString()} ${(err as Error).message}`;
+      await this.state.storage.put("error", error);
     }
-    const error = (await this.state.storage.get("error")) as string | undefined;
     const ready = this.me ? `, logged in as ${this.me}` : "";
-    return new Response(this.ws ? `connected${ready}` : `not connected${error ? `; last error: ${error}` : ""}`);
+    const status = this.ws ? `connected${ready}` : "not connected";
+    return new Response(`${status}${error ? `; last error: ${error}` : ""}`);
   }
 
   /** Heartbeats run on alarms, which also bring a dead connection back. */
@@ -153,6 +155,7 @@ export class LumiGateway {
           await this.state.storage.put("me", this.me);
           await this.state.storage.put("session", p.d.session_id);
           await this.state.storage.put("resume", p.d.resume_gateway_url);
+          await this.state.storage.delete("error");
         } else if (p.t === "MESSAGE_CREATE") {
           await this.handle(this.env, p.d, this.me);
         }

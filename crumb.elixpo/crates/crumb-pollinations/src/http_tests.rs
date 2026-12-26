@@ -247,6 +247,62 @@ fn chat_request() -> ChatRequest {
     }
 }
 
+fn impatient_provider(origin: &str) -> PollinationsProvider {
+    let mut config = PollinationsConfig::new("sk_fixture")
+        .expect("config should be valid")
+        .with_base_url(origin)
+        .expect("fixture URL should be valid");
+    config.request_timeout = Duration::from_millis(300);
+    config.stream_idle_timeout = Duration::from_millis(300);
+    config.retry = RetryPolicy {
+        max_attempts: 1,
+        base_delay: Duration::ZERO,
+    };
+    PollinationsProvider::new(config).expect("provider should build")
+}
+
+#[test]
+fn a_server_that_never_answers_times_out() {
+    // The kernel accepts from the backlog; nothing ever reads or replies.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("silent server should bind");
+    let origin = format!("http://{}", listener.local_addr().expect("silent address"));
+    let provider = impatient_provider(&origin);
+    let started = std::time::Instant::now();
+
+    let chat = runtime()
+        .block_on(provider.chat_stream(chat_request()))
+        .err()
+        .expect("chat must give up");
+    let models = runtime()
+        .block_on(provider.list_models())
+        .expect_err("model discovery must give up");
+
+    assert!(started.elapsed() < Duration::from_mins(1));
+    assert_eq!(chat.kind, ProviderErrorKind::Timeout);
+    assert_eq!(models.kind, ProviderErrorKind::Timeout);
+}
+
+#[test]
+fn a_closed_port_is_reported_as_unavailable() {
+    let origin = {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("port should bind");
+        format!("http://{}", listener.local_addr().expect("closed address"))
+    };
+    let mut config = PollinationsConfig::new("sk_fixture")
+        .expect("config should be valid")
+        .with_base_url(&origin)
+        .expect("fixture URL should be valid");
+    config.retry.base_delay = Duration::ZERO;
+    let provider = PollinationsProvider::new(config).expect("provider should build");
+
+    let error = runtime()
+        .block_on(provider.chat_stream(chat_request()))
+        .err()
+        .expect("nothing is listening");
+
+    assert_eq!(error.kind, ProviderErrorKind::Unavailable);
+}
+
 async fn collect_text(provider: &PollinationsProvider) -> String {
     let mut stream = provider
         .chat_stream(chat_request())
@@ -333,4 +389,101 @@ fn slow_streams_outlive_the_request_timeout_while_chunks_keep_arriving() {
         "slow but steady"
     );
     server.join().expect("fixture server should finish");
+}
+
+/// Answers each connection with the next raw HTTP response, and reports how
+/// many requests arrived.
+fn raw_server(responses: Vec<String>) -> (String, JoinHandle<usize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("fixture server should bind");
+    let origin = format!("http://{}", listener.local_addr().expect("fixture address"));
+    let server = thread::spawn(move || {
+        let mut served = 0;
+        for response in responses {
+            let (mut stream, _) = listener.accept().expect("fixture request should connect");
+            read_request(&mut stream);
+            stream
+                .write_all(response.as_bytes())
+                .expect("response should write");
+            stream.flush().expect("response should flush");
+            served += 1;
+        }
+        served
+    });
+    (origin, server)
+}
+
+const STREAM_OK: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\
+     data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+
+#[test]
+fn a_rate_limited_chat_waits_for_retry_after_before_retrying() {
+    let (origin, server) = raw_server(vec![
+        "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            .to_owned(),
+        STREAM_OK.to_owned(),
+    ]);
+    let mut config = PollinationsConfig::new("sk_fixture")
+        .expect("config should be valid")
+        .with_base_url(&origin)
+        .expect("fixture URL should be valid");
+    config.retry.base_delay = Duration::ZERO;
+    let provider = PollinationsProvider::new(config).expect("provider should build");
+
+    let started = std::time::Instant::now();
+    assert_eq!(runtime().block_on(collect_text(&provider)), "ok");
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_eq!(server.join().expect("fixture server should finish"), 2);
+}
+
+#[test]
+fn a_long_retry_after_is_reported_instead_of_waited_for() {
+    let (origin, server) = raw_server(vec![
+        "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            .to_owned(),
+    ]);
+    let config = PollinationsConfig::new("sk_fixture")
+        .expect("config should be valid")
+        .with_base_url(&origin)
+        .expect("fixture URL should be valid");
+    let provider = PollinationsProvider::new(config).expect("provider should build");
+
+    let error = runtime()
+        .block_on(provider.chat_stream(chat_request()))
+        .err()
+        .expect("the rate limit is reported");
+    assert_eq!(error.kind, ProviderErrorKind::RateLimited);
+    assert_eq!(server.join().expect("fixture server should finish"), 1);
+}
+
+#[test]
+fn redirects_are_not_followed_when_turned_off() {
+    // The redirect points at a second server that must never be asked.
+    let elsewhere = TcpListener::bind("127.0.0.1:0").expect("second server should bind");
+    let target = format!(
+        "http://{}/v1/chat/completions",
+        elsewhere.local_addr().expect("second address")
+    );
+    elsewhere
+        .set_nonblocking(true)
+        .expect("second server is non-blocking");
+    let (origin, server) = raw_server(vec![format!(
+        "HTTP/1.1 307 Temporary Redirect\r\nLocation: {target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )]);
+    let mut config = PollinationsConfig::new("sk_fixture")
+        .expect("config should be valid")
+        .with_base_url(&origin)
+        .expect("fixture URL should be valid");
+    config.follow_redirects = false;
+    let provider = PollinationsProvider::new(config).expect("provider should build");
+
+    assert!(
+        runtime()
+            .block_on(provider.chat_stream(chat_request()))
+            .is_err()
+    );
+    assert_eq!(server.join().expect("fixture server should finish"), 1);
+    assert!(
+        elsewhere.accept().is_err(),
+        "the redirect target was contacted"
+    );
 }

@@ -6,7 +6,8 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev --port 8788",
-    "types": "wrangler types"
+    "types": "wrangler types",
+    "test": "node --test test/*.test.ts"
   },
   "devDependencies": {
     "wrangler": "4.120.0"

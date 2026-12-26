@@ -396,8 +396,9 @@ traceback with `oreoOS.crashlog`:
 
 - it prints on the USB console (`falera logs` shows it), and
 - it is appended to `/crash.log` on the badge, capped at 8 KB (the
-  oldest entries go first). Copy it to the computer with
-  `falera pull /crash.log`.
+  oldest entries go first). Read it with `falera logs --crashes` (or
+  `falera logs --crashes --clear` to remove it after), or copy the raw
+  file with `falera pull /crash.log`.
 
 A single bad frame does not crash the app: the OS prints the traceback
 of the first bad frame in a run on the console only (no flash write; later

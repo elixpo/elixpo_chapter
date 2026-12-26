@@ -84,7 +84,7 @@ mod tests {
             command: Some(r#"echo "broken">&2& exit 1"#.to_owned()),
             ..CheckSettings::default()
         };
-        let verifier = verifier_for(root.path(), &settings).expect("configured check");
+        let verifier = verifier_for(root.path(), &settings, None).expect("configured check");
 
         assert_eq!(
             verifier.verify(&CancellationToken::default()).as_deref(),

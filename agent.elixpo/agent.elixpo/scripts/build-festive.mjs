@@ -33,6 +33,12 @@ if (calendar?.override != null && calendar.override !== "none" && !THEMES.includ
 // Entries with `web: false` are for the news pipeline only (social posts) and have no
 // site theme yet: they are validated here but left out of theme.js.
 const onWeb = (entry) => entry?.web !== false;
+const hasEngineLook = (id) => {
+  const escaped = String(id ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = engine.match(new RegExp(`^\\s*"${escaped}":\\s*\\{([\\s\\S]*?)\\},?\\s*$`, "m"));
+  if (!match) return false;
+  return /garland:\s*"\w+"/.test(match[1]) || /particle:\s*"\w+"/.test(match[1]);
+};
 if (calendar?.festivals?.some((f) => f?.web != null && typeof f.web !== "boolean")) fail("festival web must be true or false");
 if (calendar?.seasons?.some((s) => s?.web != null && typeof s.web !== "boolean")) fail("season web must be true or false");
 
@@ -40,6 +46,7 @@ const ids = new Set();
 const festivals = (calendar?.festivals ?? []).map((festival) => {
   const where = `festival ${festival?.id ?? "?"}`;
   if (onWeb(festival) && !THEMES.includes(festival?.id)) fail(`${where}: id has no theme (${THEMES.join(", ")}); set web: false for a social-only event`);
+  if (onWeb(festival) && !hasEngineLook(festival?.id)) fail(`${where}: id has no garland or particle look in festive/engine.js`);
   if (!/^[a-z0-9-]+$/.test(String(festival?.id ?? ""))) fail(`${where}: id must be lowercase letters, digits and dashes`);
   if (ids.has(festival.id)) fail(`${where}: duplicate id`);
   ids.add(festival.id);

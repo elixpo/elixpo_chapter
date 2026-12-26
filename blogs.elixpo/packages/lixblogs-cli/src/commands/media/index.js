@@ -4,9 +4,31 @@ import path from 'node:path';
 import { requireConfirmation } from '../../cli/contract.js';
 import { BlogApiError } from '../../api/BlogClient.js';
 
+function parseMediaType(value) {
+  const type = value || 'inline';
+  if (!['inline', 'cover'].includes(type)) throw new Error('--type must be inline or cover.');
+  return type;
+}
+
+function parseIntegerOption(raw, name, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
+  if (raw === undefined) return undefined;
+  const message = min > 0
+    ? `--${name} must be a whole number from ${min} to ${max}.`
+    : `--${name} must be a non-negative integer.`;
+  if (typeof raw === 'boolean') throw new Error(message);
+  const text = String(raw).trim();
+  if (!/^\d+$/.test(text)) throw new Error(message);
+  const value = Number.parseInt(text, 10);
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(message);
+  return value;
+}
+
 function dimensions(options) {
-  const value = (key) => options[key] === undefined ? undefined : Number.parseInt(options[key], 10);
-  return { width: value('width'), height: value('height'), seed: value('seed') };
+  return {
+    width: parseIntegerOption(options.width, 'width', { min: 256, max: 2048 }),
+    height: parseIntegerOption(options.height, 'height', { min: 256, max: 2048 }),
+    seed: parseIntegerOption(options.seed, 'seed', { min: 0 }),
+  };
 }
 
 const MIME_BY_EXTENSION = Object.freeze({
@@ -43,8 +65,8 @@ export async function attachMediaToBlog({ blogClient, blogId, media, type, capti
 export async function mediaGenerate({ mediaClient, blogClient, options }) {
   const prompt = options.prompt?.trim();
   if (!prompt) throw new Error('--prompt is required.');
-  const type = options.type || 'inline';
-  if (!['inline', 'cover'].includes(type)) throw new Error('--type must be inline or cover.');
+  const type = parseMediaType(options.type);
+  const parsedDimensions = dimensions(options);
   let reference;
   if (options.reference) {
     const referencePath = path.resolve(options.reference);
@@ -53,7 +75,7 @@ export async function mediaGenerate({ mediaClient, blogClient, options }) {
     if (!mimeType) throw new Error('Unsupported reference image type. Use AVIF, BMP, JPEG, PNG, SVG, or WebP.');
     reference = { bytes: await fs.readFile(referencePath), mimeType, name: path.basename(referencePath) };
   }
-  const generated = await mediaClient.generate({ prompt, model: options.model || 'flux', destination: type, reference, ...dimensions(options) });
+  const generated = await mediaClient.generate({ prompt, model: options.model || 'flux', destination: type, reference, ...parsedDimensions });
   const extension = generated.mimeType.includes('png') ? 'png' : generated.mimeType.includes('webp') ? 'webp' : 'jpg';
   const output = path.resolve(options.output || `lixblogs-${generated.generationId}.${extension}`);
   await fs.writeFile(output, generated.bytes, { mode: 0o600 });
@@ -69,12 +91,12 @@ export async function mediaGenerate({ mediaClient, blogClient, options }) {
 export async function mediaUpload({ mediaClient, blogClient, options }) {
   if (!options.file) throw new Error('--file is required.');
   if (!options.blog) throw new Error('--blog is required.');
-  const type = options.type || 'inline';
+  const type = parseMediaType(options.type);
   const filename = path.resolve(options.file);
-  const bytes = await fs.readFile(filename);
   const extension = path.extname(filename).toLowerCase();
   const mimeType = MIME_BY_EXTENSION[extension];
   if (!mimeType) throw new Error('Unsupported image type. Use AVIF, BMP, JPEG, PNG, SVG, or WebP.');
+  const bytes = await fs.readFile(filename);
   const media = await mediaClient.upload({ bytes, mimeType, blogId: options.blog, mediaType: type, uploadId: options['upload-id'] || randomUUID() });
   const blog = options.attach ? await attachMediaToBlog({ blogClient, blogId: options.blog, media, type, caption: options.caption }) : null;
   return { media, blog };

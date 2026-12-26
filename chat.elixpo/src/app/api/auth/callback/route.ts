@@ -1,33 +1,31 @@
-import { NextRequest, NextResponse } from "next/server";
-import { exchangeCode, setSessionCookie, getRedirectUri } from "@/lib/auth";
+import { completeSignIn, safeNext } from "@/lib/auth/accounts";
+import { cookie, createSession, readCookie, upsertUser } from "@/lib/auth/session";
+import { constantTimeEqual } from "@/lib/server/crypto";
+import { sendWelcome } from "@/lib/server/mail";
 
-export async function GET(request: NextRequest) {
-  const url = request.nextUrl;
-  const code = url.searchParams.get("code");
-  const state = url.searchParams.get("state");
-
-  if (!code || !state) {
-    return NextResponse.redirect(new URL("/?error=missing_code", request.url));
-  }
-
-  // Verify state
-  const savedState = request.cookies.get("oauth_state")?.value;
-  if (!savedState || state !== savedState) {
-    return NextResponse.redirect(new URL("/?error=invalid_state", request.url));
-  }
-
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const secure = url.protocol === "https:";
+  const headers = new Headers();
+  headers.append("Set-Cookie", cookie("elixpo_oauth", "", 0, secure));
+  const go = (path: string) => {
+    headers.set("Location", new URL(path, url.origin).href);
+    return new Response(null, { status: 302, headers });
+  };
   try {
-    const redirectUri = getRedirectUri(request);
-    const tokens = await exchangeCode(code, redirectUri);
-
-    const response = NextResponse.redirect(new URL("/", request.url));
-    response.headers.append("Set-Cookie", setSessionCookie(tokens.access_token, tokens.refresh_token, tokens.expires_in));
-    // Clear oauth_state
-    response.headers.append("Set-Cookie", `oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
-
-    return response;
-  } catch (err) {
-    console.error("Callback error:", err);
-    return NextResponse.redirect(new URL("/?error=auth_failed", request.url));
+    const pending = JSON.parse(readCookie(request.headers.get("cookie"), "elixpo_oauth") ?? "null");
+    const code = url.searchParams.get("code");
+    const state = url.searchParams.get("state") ?? "";
+    if (!pending || !code || !constantTimeEqual(state, String(pending.state))) {
+      return go("/?error=sign_in_expired");
+    }
+    const user = await completeSignIn(code, pending.verifier, url.origin);
+    const { isNew } = await upsertUser(user);
+    headers.append("Set-Cookie", await createSession(user.id, secure));
+    if (isNew) await sendWelcome(user);
+    return go(safeNext(pending.next));
+  } catch (error) {
+    console.error("Sign-in failed", error);
+    return go("/?error=sign_in_failed");
   }
 }

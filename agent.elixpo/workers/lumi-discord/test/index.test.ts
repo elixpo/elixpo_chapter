@@ -144,6 +144,8 @@ describe("statusReply with fetch mocked", () => {
     assert.equal(followUp.init?.method, "PATCH");
     const [embed] = JSON.parse(String(followUp.init?.body)).embeds;
     assert.equal(embed.title, "Something went wrong");
-    assert.match(embed.description, /answered 500/);
+    assert.doesNotMatch(embed.description, /answered 500/);
+    assert.doesNotMatch(embed.description, /status\.test/);
+    assert.match(embed.description, /I couldn't do that just now\./);
   });
 });

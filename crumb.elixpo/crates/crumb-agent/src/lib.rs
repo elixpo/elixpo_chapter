@@ -9,13 +9,17 @@ pub mod backend;
 pub mod config;
 pub mod harness;
 pub mod jobs;
+pub mod network;
 pub mod permission_mode;
 pub mod questions;
 pub mod routing;
 pub mod session;
+pub mod session_models;
 pub mod steering;
 pub mod tasks;
 pub mod tools;
+pub mod unattended;
+pub mod usage;
 
 pub use approvals::{ApprovalInbox, InteractiveApprovalBroker, PendingApproval, approval_channel};
 pub use backend::{BackendDiscovery, CodingBackend};
@@ -31,6 +35,7 @@ pub use harness::{HarnessTurnRequest, ModelCapabilities};
 pub use jobs::{
     JobDefinition, JobId, JobSchedule, JobState, JobStore, JobSummary, NewJob, ScheduledRun,
 };
+pub use network::{HostPattern, NetworkMode, NetworkPermissions, NetworkRule};
 pub use permission_mode::{ModeApprovals, PermissionMode, PermissionModeCell};
 pub use questions::{
     PendingQuestion, QuestionAnswer, QuestionAsker, QuestionInbox, QuestionKind, QuestionOption,
@@ -52,7 +57,11 @@ pub use tasks::{
 };
 pub use tools::{
     ApprovalBroker, ApprovalDecision, ApprovalRequest, ConfiguredApprovals, DenyAllApprovals,
-    McpOAuth, McpServer, McpTransport, OutputKind, RiskClass, TokenOptimizer, ToolCallError,
-    ToolCallErrorKind, ToolDescriptor, ToolHandler, ToolHost, ToolOutput, ToolRegistry,
-    ToolTransport, tool_activity_label,
+    McpOAuth, McpServer, McpToolHints, McpTransport, OutputKind, RiskClass, TokenOptimizer,
+    ToolCallError, ToolCallErrorKind, ToolDescriptor, ToolHandler, ToolHost, ToolOutput,
+    ToolRegistry, ToolTransport, tool_activity_label,
+};
+pub use unattended::{
+    UNATTENDED_BUILTIN_TOOLS, UNATTENDED_DISCORD_READ_TOOLS, UnattendedApprovals,
+    UnattendedToolPolicy, fence_untrusted_output, usable_connectors, valid_connector_id,
 };

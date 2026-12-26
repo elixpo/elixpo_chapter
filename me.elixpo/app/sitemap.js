@@ -1,8 +1,11 @@
-import { getContentLastModified, getPortfolioPersons } from "@/lib/content";
 import {
-  getAbsoluteUrl,
+  getContentLastModified,
   getMemberImagePath,
   getMemberSectionImagePath,
+  getPortfolioPersons,
+} from "@/lib/content";
+import {
+  getAbsoluteUrl,
   isMemberSectionIndexable,
   MEMBER_SECTION_SLUGS,
   SITE_URL,

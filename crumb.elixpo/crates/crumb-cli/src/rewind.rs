@@ -4,6 +4,8 @@
 //! checkpoints in `crumb_tools::rewind`; this module adds the picker, the
 //! conversation truncation, and the composer prefill.
 
+pub(crate) mod api;
+
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -60,26 +62,36 @@ fn set_composer_prefill(text: String) {
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(text);
 }
 
-/// Swaps a turn's write and edit tools for ones that also save each file's
-/// previous content into `turns` while a turn is recording.
+/// Swaps a turn's write, edit and notebook edit tools for ones that also
+/// save each file's previous content into `turns` while a turn is recording.
+///
+/// Directories added with `/add-dir` keep their place in the new tools;
+/// rewind itself covers workspace files only.
 pub(crate) fn attach_turn_checkpoints(
     tools: &mut ToolHost,
     workspace: &Path,
+    additional: &[std::path::PathBuf],
     max_file_bytes: u64,
     turns: &TurnCheckpoints,
 ) -> Result<()> {
     if tools.descriptor("write_file").is_none() || tools.descriptor("edit_file").is_none() {
         return Ok(());
     }
-    let mut replaced = tools.without(&["write_file", "edit_file"]);
-    crumb_tools::register_workspace_write_tool_with_rewind(
+    let had_notebook_edit = tools.descriptor("notebook_edit").is_some();
+    let mut replaced = tools.without(&["write_file", "edit_file", "notebook_edit"]);
+    crumb_tools::register_workspace_write_tool_with_dirs(
         &mut replaced,
         workspace,
+        additional,
         WorkspaceWriteLimits {
             max_file_bytes: usize::try_from(max_file_bytes).unwrap_or(usize::MAX),
         },
         turns.clone(),
     )?;
+    // A tool list that left notebook_edit out keeps it out.
+    if !had_notebook_edit {
+        replaced = replaced.without(&["notebook_edit"]);
+    }
     *tools = replaced;
     Ok(())
 }

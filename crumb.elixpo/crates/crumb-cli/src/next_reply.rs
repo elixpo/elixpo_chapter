@@ -26,12 +26,7 @@ enum Prediction {
 static NEXT_REPLY: RwLock<Option<Prediction>> = RwLock::new(None);
 
 fn enabled() -> bool {
-    std::env::var("CRUMB_SUGGESTIONS").map_or(true, |value| {
-        !matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "off" | "0" | "false" | "no"
-        )
-    })
+    crumb_ui::env_flag_enabled(std::env::var("CRUMB_SUGGESTIONS").ok().as_deref(), true)
 }
 
 fn store(prediction: Option<Prediction>) {

@@ -106,7 +106,10 @@ fn frame(renderer: Renderer, framed: bool, index: usize, line: &str) -> String {
     if !framed {
         line.to_owned()
     } else if index == 0 {
-        format!("  {} {line}", renderer.paint("╰──▶", "35;1"))
+        format!(
+            "  {} {line}",
+            renderer.paint("╰──▶", crate::Role::AccentStrong)
+        )
     } else {
         format!("        {line}")
     }

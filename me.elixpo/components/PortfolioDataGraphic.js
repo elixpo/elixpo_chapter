@@ -1,4 +1,4 @@
-export default function PortfolioDataGraphic({ eyebrow, title, description, items = [] }) {
+export default function PortfolioDataGraphic({ eyebrow, title, description, items = [], tags = [] }) {
   const visibleItems = items
     .filter((item) => item.label && Number.isFinite(Number(item.value)))
     .slice(0, 6);
@@ -11,7 +11,12 @@ export default function PortfolioDataGraphic({ eyebrow, title, description, item
       <div className="portfolio-data-copy">
         <p className="portfolio-eyebrow">{eyebrow}</p>
         <h2>{title}</h2>
-        {description && <p>{description}</p>}
+        {description && <p style={tags.length ? { marginTop: "1.4rem", color: "var(--portfolio-muted)", lineHeight: 1.7 } : undefined}>{description}</p>}
+        {tags.length > 0 && (
+          <div className="portfolio-tags" style={{ gap: ".5rem", marginTop: "1.5rem" }}>
+            {tags.map((tag) => <span key={tag} style={{ padding: ".5rem .8rem", fontSize: ".78rem" }}>{tag}</span>)}
+          </div>
+        )}
       </div>
 
       <div className="portfolio-data-graphic">

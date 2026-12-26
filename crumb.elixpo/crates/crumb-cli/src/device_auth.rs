@@ -153,8 +153,7 @@ pub(crate) fn connect(
         .refresh_token
         .filter(|token| !token.trim().is_empty())
     {
-        account_store
-            .set(&SecretString::new(refresh_token))
+        store_refresh_token(account_store, &SecretString::new(refresh_token))
             .context("could not save the crumb.elixpo sign-in in the OS credential store")?;
     }
     exchange(&client, &crumb, &tokens.access_token)
@@ -169,12 +168,68 @@ pub(crate) fn connect(
 /// Returns an error when the network or Accounts fails, or the saved sign-in
 /// has expired or been revoked.
 pub(crate) fn refresh_connector(account_store: &dyn CredentialStore) -> Result<Option<Connector>> {
-    let Some(refresh_token) = account_store.get()? else {
-        return Ok(None);
-    };
     let crumb = crumb_origin()?;
     let client = http_client()?;
-    let config = terminal_config(&client, &crumb)?;
+    let Some(access_token) = refresh_access_token(&client, &crumb, account_store)? else {
+        return Ok(None);
+    };
+    exchange(&client, &crumb, access_token.expose()).map(Some)
+}
+
+/// A fresh accounts.elixpo access token from the saved sign-in, for the
+/// Discord relay, which takes the same token `/api/terminal/exchange` does.
+/// `None` when no account is signed in on this computer. The token is never
+/// stored.
+///
+/// # Errors
+///
+/// Returns an error when the network or Accounts fails, or the saved sign-in
+/// has expired or been revoked.
+pub(crate) fn account_access_token(
+    account_store: &dyn CredentialStore,
+) -> Result<Option<SecretString>> {
+    let crumb = crumb_origin()?;
+    let client = http_client()?;
+    refresh_access_token(&client, &crumb, account_store)
+}
+
+/// Trades the saved refresh token for an access token, keeping the rotated
+/// refresh token. `None` when no account is signed in. Single-flight across
+/// threads and processes, see [`single_flight_refresh`].
+fn refresh_access_token(
+    client: &Client,
+    crumb: &Url,
+    account_store: &dyn CredentialStore,
+) -> Result<Option<SecretString>> {
+    // The configuration is fetched outside the lock: it holds no secret and
+    // the lock should cover only the rotation.
+    let mut config = None;
+    single_flight_refresh(
+        refresh_lock_path().as_deref(),
+        account_store,
+        |refresh_token| {
+            if config.is_none() {
+                config = Some(terminal_config(client, crumb)?);
+            }
+            let config = config.as_ref().context("no terminal configuration")?;
+            redeem_refresh_token(client, config, refresh_token)
+        },
+    )
+}
+
+/// What Accounts answers to a refresh: the access token, and the rotated
+/// refresh token when it sends one.
+struct Refreshed {
+    access_token: SecretString,
+    next_refresh_token: Option<SecretString>,
+}
+
+/// One `refresh_token` grant at Accounts. Does not touch the store.
+fn redeem_refresh_token(
+    client: &Client,
+    config: &TerminalConfig,
+    refresh_token: &SecretString,
+) -> Result<Refreshed> {
     let accounts = trusted_origin(&config.accounts_origin, "Accounts origin")?;
     let response = client
         .post(accounts.join("/api/auth/token")?)
@@ -196,14 +251,105 @@ pub(crate) fn refresh_connector(account_store: &dyn CredentialStore) -> Result<O
         .access_token
         .filter(|token| !token.trim().is_empty())
         .context("Accounts returned an empty access token")?;
-    // Refresh tokens rotate: keep the new one for next time.
-    if let Some(next) = payload
-        .refresh_token
-        .filter(|token| !token.trim().is_empty())
-    {
-        account_store.set(&SecretString::new(next))?;
+    Ok(Refreshed {
+        access_token: SecretString::new(access_token),
+        next_refresh_token: payload
+            .refresh_token
+            .filter(|token| !token.trim().is_empty())
+            .map(SecretString::new),
+    })
+}
+
+/// Serialises every change to the saved sign-in within this process.
+static REFRESH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// `~/.crumb/account-refresh.lock`: serialises the same across processes.
+fn refresh_lock_path() -> Option<std::path::PathBuf> {
+    Some(
+        directories::BaseDirs::new()?
+            .home_dir()
+            .join(".crumb")
+            .join("account-refresh.lock"),
+    )
+}
+
+/// Holds an OS advisory lock on `path` until dropped (released by the OS if
+/// the process dies). `None` when the file cannot be opened or locked, or
+/// the platform has no file locks: the in-process lock still applies.
+fn lock_file(path: &std::path::Path) -> Option<std::fs::File> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).ok()?;
     }
-    exchange(&client, &crumb, &access_token).map(Some)
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .ok()?;
+    // Bounded by the holder's HTTP timeout (30 s).
+    file.lock().ok()?;
+    Some(file)
+}
+
+/// Refresh tokens rotate, so two Crumb processes (the shell's Pollinations
+/// refresh and the Discord relay, say) refreshing at once would race: the
+/// loser presents a token the winner already used, Accounts refuses it, and
+/// the user is signed out. Every refresh therefore runs one at a time:
+///
+/// - an in-process mutex ([`REFRESH`]) for threads of this process;
+/// - an OS file lock on `lock_path` for other processes;
+/// - the saved refresh token is read only once both are held, so a token
+///   another process already rotated is never sent; the rotated one is used;
+/// - if Accounts still refuses and the saved token changed meanwhile (an
+///   older Crumb without this lock rotated it), it is tried once more with
+///   the new one.
+///
+/// `redeem` is the network call; it never touches the store.
+fn single_flight_refresh(
+    lock_path: Option<&std::path::Path>,
+    account_store: &dyn CredentialStore,
+    redeem: impl FnMut(&SecretString) -> Result<Refreshed>,
+) -> Result<Option<SecretString>> {
+    let _in_process = REFRESH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refresh_under_file_lock(lock_path, account_store, redeem)
+}
+
+/// [`single_flight_refresh`] without the in-process mutex: the part that
+/// keeps separate processes apart.
+fn refresh_under_file_lock(
+    lock_path: Option<&std::path::Path>,
+    account_store: &dyn CredentialStore,
+    mut redeem: impl FnMut(&SecretString) -> Result<Refreshed>,
+) -> Result<Option<SecretString>> {
+    let _across_processes = lock_path.and_then(lock_file);
+    let Some(refresh_token) = account_store.get()? else {
+        return Ok(None);
+    };
+    let refreshed = match redeem(&refresh_token) {
+        Ok(refreshed) => refreshed,
+        Err(error) => match account_store.get()? {
+            Some(latest) if latest.expose() != refresh_token.expose() => redeem(&latest)?,
+            _ => return Err(error),
+        },
+    };
+    if let Some(next) = &refreshed.next_refresh_token {
+        account_store.set(next)?;
+    }
+    Ok(Some(refreshed.access_token))
+}
+
+/// Saves a new refresh token from a finished sign-in, under the same locks
+/// as [`single_flight_refresh`].
+fn store_refresh_token(account_store: &dyn CredentialStore, token: &SecretString) -> Result<()> {
+    let _in_process = REFRESH
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _across_processes = refresh_lock_path().as_deref().and_then(lock_file);
+    account_store.set(token)?;
+    Ok(())
 }
 
 /// Asks Crumb for the account's Pollinations connector.
@@ -325,6 +471,10 @@ fn trusted_origin(value: &str, label: &str) -> Result<Url> {
 /// warnings and the like) must not reach Crumb's screen, so its standard
 /// streams are discarded, and the launcher is reaped in the background.
 pub(crate) fn open_browser(url: &str) -> bool {
+    // A hosted run has no one at a browser, and must never start one.
+    if crate::hosted::active() {
+        return false;
+    }
     #[cfg(target_os = "linux")]
     let mut command = Command::new("xdg-open");
     #[cfg(target_os = "linux")]
@@ -378,6 +528,132 @@ mod tests {
         // No account in the store: report "not signed in" without any network call.
         let store = crumb_auth::MemoryCredentialStore::default();
         assert!(matches!(super::refresh_connector(&store), Ok(None)));
+    }
+
+    /// A fake Accounts: each refresh token works once and rotates, and a
+    /// reused one is refused, as with real refresh-token rotation.
+    struct RotatingAccounts {
+        valid: std::sync::Mutex<(String, u32)>,
+    }
+
+    impl RotatingAccounts {
+        /// `first` is the token Accounts accepts now; `refresh-N` means N
+        /// rotations already happened, so the next one issued is `refresh-N+1`.
+        fn new(first: &str) -> Self {
+            let issued = first
+                .rsplit_once('-')
+                .and_then(|(_, count)| count.parse().ok())
+                .unwrap_or(0);
+            Self {
+                valid: std::sync::Mutex::new((first.to_owned(), issued)),
+            }
+        }
+
+        fn redeem(&self, token: &crumb_auth::SecretString) -> anyhow::Result<super::Refreshed> {
+            let mut valid = self.valid.lock().expect("accounts");
+            // Widen the window in which an unguarded second refresher would
+            // read the same token.
+            std::thread::sleep(Duration::from_millis(30));
+            if token.expose() != valid.0 {
+                anyhow::bail!("refresh token reused");
+            }
+            valid.1 += 1;
+            valid.0 = format!("refresh-{}", valid.1);
+            Ok(super::Refreshed {
+                access_token: crumb_auth::SecretString::new(format!("access-{}", valid.1)),
+                next_refresh_token: Some(crumb_auth::SecretString::new(valid.0.clone())),
+            })
+        }
+
+        fn current(&self) -> String {
+            self.valid.lock().expect("accounts").0.clone()
+        }
+    }
+
+    fn two_refreshers(
+        refresh: impl Fn(
+            &std::path::Path,
+            &dyn crumb_auth::CredentialStore,
+            &RotatingAccounts,
+        ) -> anyhow::Result<Option<crumb_auth::SecretString>>
+        + Send
+        + Sync,
+    ) {
+        use crumb_auth::CredentialStore as _;
+        let directory = tempfile::tempdir().expect("directory");
+        let lock = directory.path().join("account-refresh.lock");
+        let store = crumb_auth::MemoryCredentialStore::default();
+        store
+            .set(&crumb_auth::SecretString::new("refresh-0"))
+            .expect("saved sign-in");
+        let accounts = RotatingAccounts::new("refresh-0");
+        let results: Vec<String> = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..2)
+                .map(|_| scope.spawn(|| refresh(&lock, &store, &accounts)))
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| {
+                    worker
+                        .join()
+                        .expect("thread")
+                        .expect("both refreshers succeed")
+                        .expect("signed in")
+                        .expose()
+                        .to_owned()
+                })
+                .collect()
+        });
+        let mut results = results;
+        results.sort();
+        assert_eq!(results, ["access-1", "access-2"]);
+        let saved = store.get().expect("store").expect("still signed in");
+        assert_eq!(saved.expose(), accounts.current());
+        assert_eq!(saved.expose(), "refresh-2");
+    }
+
+    #[test]
+    fn two_refreshers_in_one_process_take_turns() {
+        two_refreshers(|lock, store, accounts| {
+            super::single_flight_refresh(Some(lock), store, |token| accounts.redeem(token))
+        });
+    }
+
+    #[test]
+    fn two_refreshers_in_separate_processes_take_turns_through_the_lock_file() {
+        // Skips the in-process mutex, as two processes would.
+        two_refreshers(|lock, store, accounts| {
+            super::refresh_under_file_lock(Some(lock), store, |token| accounts.redeem(token))
+        });
+    }
+
+    #[test]
+    fn a_token_rotated_by_an_unlocked_process_is_picked_up() {
+        use crumb_auth::CredentialStore as _;
+        let store = crumb_auth::MemoryCredentialStore::default();
+        store
+            .set(&crumb_auth::SecretString::new("refresh-0"))
+            .expect("saved sign-in");
+        // An older Crumb already used refresh-0 and saved refresh-1, but
+        // after this process read the store.
+        let accounts = RotatingAccounts::new("refresh-1");
+        let mut first = true;
+        let access = super::refresh_under_file_lock(None, &store, |token| {
+            if first {
+                first = false;
+                store
+                    .set(&crumb_auth::SecretString::new("refresh-1"))
+                    .expect("other process saves");
+            }
+            accounts.redeem(token)
+        })
+        .expect("retried with the rotated token")
+        .expect("signed in");
+        assert_eq!(access.expose(), "access-2");
+        assert_eq!(
+            store.get().expect("store").expect("saved").expose(),
+            "refresh-2"
+        );
     }
 
     #[test]

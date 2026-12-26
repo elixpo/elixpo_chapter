@@ -40,11 +40,24 @@ provider and model become OpenCode's `provider/model`, and an effort becomes
 its `#variant` suffix, so declare only variants the model offers. Credentials remain owned by the selected CLI through
 its environment or credential store; they are not fields in `agent.json`.
 
-Each invocation receives only Crumb's stdio MCP server (`crumb mcp serve`).
-Claude uses strict inline MCP configuration without ambient built-in tools;
-Codex ignores ambient user configuration and receives the same server through
-per-invocation overrides. Crumb remains the owner of tool permissions,
-workspace confinement, cancellation, and output filtering.
+Each invocation receives Crumb's stdio MCP server (`crumb mcp serve`) as its
+only MCP server. Who owns tool execution depends on the backend:
+
+- **Claude Code and OpenCode** run with their own tools off (Claude:
+  `--tools ""` with strict inline MCP config; OpenCode: every non-`crumb_*`
+  tool denied). They work only through Crumb's tools, which run under Crumb's
+  sandbox.
+- **Codex** ignores ambient user configuration and gets the same server
+  through per-invocation overrides, but **keeps its own shell tools**. Those
+  run under Codex's sandbox (`read-only`, or `workspace-write` when
+  `write_file` is granted in auto mode), not Crumb's.
+- **Approvals:** `crumb mcp serve` cannot prompt, so a Crumb tool call that
+  needs approval is denied unless `.crumb/agent.json` already grants it.
+- **Post-edit checks and hooks** do not run; they are attached to the native
+  harness only.
+
+Crumb still owns cancellation and output filtering for every backend. See
+[What Crumb protects when another agent does the work](../guides/dogfooding.md#what-crumb-protects-when-another-agent-does-the-work).
 
 OpenCode runs through `opencode run --format json --standalone --archived`
 with the request on stdin. Its configuration is passed per invocation through

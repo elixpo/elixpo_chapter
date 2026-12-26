@@ -241,13 +241,13 @@
       "author": "Circuit-Overtime",
       "version": "0.1",
       "icon": "settings_icon.png",
-      "size": 8149,
+      "size": 8143,
       "files": [
         ["__init__.py", 0],
         ["main.py", 244],
         ["manifest.json", 176],
         ["src/__init__.py", 0],
-        ["src/app.py", 7729]
+        ["src/app.py", 7723]
       ]
     },
     {
@@ -258,9 +258,9 @@
       "description": "Draw a 1:1 pin-tumbler key outline on the LCD, match cut depths with the D-pad, calibrate to any panel, and save bitting codes.",
       "category": "Tools",
       "author": "Muhammad-Rebaal",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "icon": "keycopier_icon.png",
-      "size": 32045,
+      "size": 33474,
       "files": [
         ["__init__.py", 0],
         ["assets/__init__.py", 0],
@@ -269,10 +269,10 @@
         ["main.py", 180],
         ["manifest.json", 220],
         ["src/__init__.py", 0],
-        ["src/app.py", 8752],
+        ["src/app.py", 9620],
         ["src/formats.py", 1909],
         ["src/geometry.py", 3346],
-        ["src/render.py", 6668],
+        ["src/render.py", 7229],
         ["src/saved.py", 2191]
       ]
     },

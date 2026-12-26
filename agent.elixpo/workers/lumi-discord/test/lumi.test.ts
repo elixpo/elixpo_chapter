@@ -249,6 +249,23 @@ describe("/ask", () => {
     assert.match(patched(calls).embeds[0].description, /isn't set up yet/);
   });
 
+  test("hides raw upstream model errors from Discord and logs them", async () => {
+    const calls: Call[] = [];
+    const logged: unknown[][] = [];
+    mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });
+    mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+      const call = { url: String(url), method: init?.method || "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+      calls.push(call);
+      if (call.url.includes("pollinations")) return new Response("upstream failure", { status: 502 });
+      return new Response(null, { status: 204 });
+    });
+    await send(ask("hi"));
+    const desc = patched(calls).embeds[0].description;
+    assert.match(desc, /I couldn't do that just now\./);
+    assert.doesNotMatch(desc, /502|text model/);
+    assert.equal(logged.length, 1);
+  });
+
   test("slows down people who ask too fast", async () => {
     const calls = mockNetwork();
     const reply = await send(ask("hi"), { ...ENV, LIMITER: { limit: async () => ({ success: false }) } });
@@ -267,12 +284,13 @@ describe("threads", () => {
     await send(inChannel("how do I start?"), BOT);
     const discord = calls.filter((c) => c.url.startsWith("https://discord.com")).map((c) => `${c.method} ${c.url.replace(/https:\/\/discord\.com\/api\/v10/, "")}`);
     assert.deepEqual(discord, [
+      "GET /channels/c1/messages?limit=10", // the channel's recent messages, read as context
       "POST /channels/c1/threads",
       "PUT /channels/555/thread-members/42",
       "POST /channels/555/messages",
       "DELETE /webhooks/app/tok/messages/@original",
     ]);
-    const [made, , answer] = channelPosts(calls);
+    const [made, , answer] = channelPosts(calls).filter((c) => c.method !== "GET");
     assert.equal(made.body.type, 11);
     assert.match(made.body.name, /how do I start/);
     assert.equal(answer.body.content, "Bamboo first, then <https://gsoc.elixpo.com/contributor-guide/>");
@@ -299,7 +317,7 @@ describe("threads", () => {
       data: { type: 3, name: "Ask Lumi", target_id: "m1", resolved: { messages: { m1: { content: "why did that work?", author: { username: "ada" } } } } },
     }, BOT);
     assert.deepEqual(reply, { type: 5 });
-    assert.match(calls.find((c) => c.url.includes("pollinations"))!.body.messages[1].content, /Earlier in this Discord thread/);
+    assert.match(calls.find((c) => c.url.includes("pollinations"))!.body.messages[1].content, /Earlier messages here, in this thread or channel/);
     assert.equal(patched(calls).content, "Because the cache was stale.");
   });
 
@@ -318,7 +336,7 @@ describe("threads", () => {
     ] as [object, object][]) {
       const calls = mockNetwork();
       await send(interaction, env);
-      assert.equal(channelPosts(calls).length, 0);
+      assert.equal(channelPosts(calls).filter((c) => c.method !== "GET").length, 0); // reading context is fine; nothing is posted
       assert.equal(patched(calls).content, "Start with the contributor guide.");
     }
   });

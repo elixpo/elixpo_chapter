@@ -6,6 +6,12 @@
 //! capped before it enters the history budget. Any failure (no provider, an
 //! error, a timeout, an empty answer) falls back to plain compaction, which
 //! still keeps every action fact, so a turn is never blocked or lost.
+//!
+//! When memory distillation is on (#647, phase 2), the same request also
+//! asks for up to three candidate memories after a `MEMORY CANDIDATES:`
+//! line. There is no second request. The candidates are split off before
+//! the summary is stored, and the caller files them as proposals; anything
+//! wrong with them is dropped without touching the compaction.
 
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -13,8 +19,11 @@ use std::time::Duration;
 
 use anyhow::Result;
 use crumb_agent::{AgentConfig, ModelRoute};
-use crumb_harness::{Conversation, MAX_SUMMARY_BYTES, SavedTurn};
+use crumb_harness::{Conversation, MAX_SUMMARY_BYTES, SavedTurn, UsageRecorder};
 use crumb_llm::{ChatEvent, ChatMessage, ChatRequest, ChatRole, LlmProvider, ToolChoice};
+use crumb_memory::store::{
+    COMPACTION_MEMORY_INSTRUCTION, IndexEntry, compaction_memory_prompt, split_compaction_answer,
+};
 
 /// Turns kept verbatim by automatic compaction.
 pub(crate) const AUTO_KEEP_TURNS: usize = 3;
@@ -28,6 +37,9 @@ const MAX_TRANSCRIPT_BYTES: usize = 24 * 1024;
 const MAX_FOCUS_BYTES: usize = 300;
 /// Output budget, about 2.8 KB of text: inside [`MAX_SUMMARY_BYTES`].
 const MAX_OUTPUT_TOKENS: u32 = 700;
+/// Output budget when memory candidates follow the summary: room for three
+/// short JSON items after it.
+const MAX_OUTPUT_TOKENS_WITH_MEMORY: u32 = 1_100;
 /// The summary request gives up after this and compaction goes ahead without it.
 pub(crate) const SUMMARY_TIMEOUT: Duration = Duration::from_secs(20);
 const SHORTENED: &str = " […] ";
@@ -53,6 +65,17 @@ pub(crate) fn run_command(command: &str, context: &mut crate::InputContext<'_>) 
         return Ok(());
     }
     let config = crate::load_effective_agent_config(context.cwd, context.writer)?;
+    if let Some(reason) = context
+        .agent_runtime
+        .as_ref()
+        .and_then(|runtime| runtime.run_pre_compact_hooks(&config, context.cwd, focus, false))
+    {
+        writeln!(
+            context.writer,
+            "Compaction cancelled by a pre_compact hook: {reason}"
+        )?;
+        return Ok(());
+    }
     writeln!(context.writer, "◇ Summarising earlier turns…")?;
     context.writer.flush()?;
     let notice = context
@@ -62,6 +85,13 @@ pub(crate) fn run_command(command: &str, context: &mut crate::InputContext<'_>) 
     match notice {
         Some(notice) => writeln!(context.writer, "{}", notice.text())?,
         None => writeln!(context.writer, "Nothing was compacted.")?,
+    }
+    if let Some(memory) = context
+        .agent_runtime
+        .as_ref()
+        .and_then(crate::agent_runtime::AgentRuntime::take_memory_notice)
+    {
+        writeln!(context.writer, "◇ {memory}")?;
     }
     Ok(())
 }
@@ -112,6 +142,7 @@ pub(crate) struct Summariser {
     pub(crate) provider: Arc<dyn LlmProvider>,
     pub(crate) model: String,
     pub(crate) timeout: Duration,
+    pub(crate) record: Option<UsageRecorder>,
 }
 
 impl Summariser {
@@ -124,6 +155,7 @@ impl Summariser {
             provider,
             model: route.model.clone(),
             timeout: SUMMARY_TIMEOUT,
+            record: None,
         })
     }
 }
@@ -131,6 +163,7 @@ impl Summariser {
 /// Compacts `conversation` down to its newest `keep` turns, replacing the
 /// older ones with a summary when `summariser` can write one. Returns `None`
 /// when there was nothing to compact.
+#[cfg(test)]
 pub(crate) fn compact(
     conversation: &mut Conversation,
     summariser: Option<&Summariser>,
@@ -138,25 +171,53 @@ pub(crate) fn compact(
     focus: Option<&str>,
     automatic: bool,
 ) -> Option<CompactionNotice> {
+    compact_with_memory(conversation, summariser, (keep, focus, automatic), None)
+        .map(|(notice, _)| notice)
+}
+
+/// Compacts like `compact`, and when `memory` holds the known entries, the same
+/// summary request also asks for candidate memories. Returns the notice and
+/// the raw candidate text (unparsed, unvalidated) for the caller to file as
+/// proposals. The summary is stored without the candidate text.
+pub(crate) fn compact_with_memory(
+    conversation: &mut Conversation,
+    summariser: Option<&Summariser>,
+    (keep, focus, automatic): (usize, Option<&str>, bool),
+    memory: Option<&[IndexEntry]>,
+) -> Option<(CompactionNotice, Option<String>)> {
     let older = conversation.compactable_turns(keep);
     if older.is_empty() {
         return None;
     }
-    let summary = summariser.and_then(|summariser| {
-        let request = build_request(&summariser.model, conversation.summary(), &older, focus);
-        summarise(
+    let answer = summariser.and_then(|summariser| {
+        let previous = conversation.summary();
+        let request = match memory {
+            Some(known) => build_memory_request(&summariser.model, previous, &older, focus, known),
+            None => build_request(&summariser.model, previous, &older, focus),
+        };
+        request_text(
             Arc::clone(&summariser.provider),
             request,
             summariser.timeout,
+            summariser.record.clone(),
         )
     });
+    let (summary, candidates) = match answer.as_deref() {
+        Some(text) if memory.is_some() => {
+            let (summary, candidates) = split_compaction_answer(text);
+            (clean_summary(summary), candidates.map(str::to_owned))
+        }
+        Some(text) => (clean_summary(text), None),
+        None => (None, None),
+    };
     let has_summary = summary.is_some();
     let turns = conversation.compact_history_keeping(keep, summary.as_deref());
-    Some(CompactionNotice {
+    let notice = CompactionNotice {
         turns,
         summarised: has_summary,
         automatic,
-    })
+    };
+    Some((notice, candidates))
 }
 
 /// The summary request: the previous summary, then the older turns, all
@@ -167,6 +228,48 @@ pub(crate) fn build_request(
     turns: &[SavedTurn],
     focus: Option<&str>,
 ) -> ChatRequest {
+    chat_request(
+        model,
+        SYSTEM_PROMPT.to_owned(),
+        summary_prompt(previous, turns, focus),
+        MAX_OUTPUT_TOKENS,
+    )
+}
+
+/// The summary request with the memory candidates asked for after it: the
+/// same transcript, plus the known entries so the model can skip them.
+pub(crate) fn build_memory_request(
+    model: &str,
+    previous: Option<&str>,
+    turns: &[SavedTurn],
+    focus: Option<&str>,
+    known: &[IndexEntry],
+) -> ChatRequest {
+    let mut prompt = summary_prompt(previous, turns, focus);
+    prompt.push_str("\n\n");
+    prompt.push_str(&compaction_memory_prompt(known));
+    chat_request(
+        model,
+        format!("{SYSTEM_PROMPT} {COMPACTION_MEMORY_INSTRUCTION}"),
+        prompt,
+        MAX_OUTPUT_TOKENS_WITH_MEMORY,
+    )
+}
+
+fn chat_request(model: &str, system: String, prompt: String, max_output: u32) -> ChatRequest {
+    ChatRequest {
+        model: model.to_owned(),
+        messages: vec![
+            ChatMessage::text(ChatRole::System, system),
+            ChatMessage::text(ChatRole::User, prompt),
+        ],
+        tools: Vec::new(),
+        tool_choice: ToolChoice::None,
+        max_output_tokens: Some(max_output),
+    }
+}
+
+fn summary_prompt(previous: Option<&str>, turns: &[SavedTurn], focus: Option<&str>) -> String {
     let mut transcript = Vec::new();
     let mut used = 0_usize;
     for turn in turns.iter().rev() {
@@ -200,25 +303,21 @@ pub(crate) fn build_request(
         prompt.push_str("\n\n");
     }
     prompt.push_str("Write the summary now, folding in the earlier summary if there is one.");
-    ChatRequest {
-        model: model.to_owned(),
-        messages: vec![
-            ChatMessage::text(ChatRole::System, SYSTEM_PROMPT),
-            ChatMessage::text(ChatRole::User, prompt),
-        ],
-        tools: Vec::new(),
-        tool_choice: ToolChoice::None,
-        max_output_tokens: Some(MAX_OUTPUT_TOKENS),
-    }
+    prompt
 }
 
 /// Runs `request` on its own thread and runtime, so it works whether or not
 /// the caller is inside a Tokio runtime, and gives up after `timeout`.
-pub(crate) fn summarise(
+/// Returns the model's text as written, without redaction or shortening:
+/// summaries go through [`clean_summary`], and memory candidates through
+/// the store's secret scanner, which refuses instead of masking.
+pub(crate) fn request_text(
     provider: Arc<dyn LlmProvider>,
     request: ChatRequest,
     timeout: Duration,
+    record: Option<UsageRecorder>,
 ) -> Option<String> {
+    let model = request.model.clone();
     let (sender, receiver) = mpsc::channel();
     std::thread::Builder::new()
         .name("crumb-compact".to_owned())
@@ -233,8 +332,14 @@ pub(crate) fn summarise(
                             let mut stream = provider.chat_stream(request).await.ok()?;
                             let mut text = String::new();
                             while let Some(event) = stream.next().await.ok()? {
-                                if let ChatEvent::TextDelta(delta) = event {
-                                    text.push_str(&delta);
+                                match event {
+                                    ChatEvent::TextDelta(delta) => text.push_str(&delta),
+                                    ChatEvent::Usage(usage) => {
+                                        if let Some(record) = &record {
+                                            record(&model, usage);
+                                        }
+                                    }
+                                    _ => {}
                                 }
                             }
                             Some(text)
@@ -250,7 +355,6 @@ pub(crate) fn summarise(
         .recv_timeout(timeout.saturating_add(Duration::from_secs(1)))
         .ok()
         .flatten()
-        .and_then(|text| clean_summary(&text))
 }
 
 /// Redacts and bounds a model-written summary; blank answers are rejected.
@@ -299,8 +403,8 @@ mod tests {
     };
 
     use super::{
-        AUTO_KEEP_TURNS, COMMAND_KEEP_TURNS, CompactionNotice, Summariser, build_request,
-        clean_summary, compact, parse_focus, shorten,
+        AUTO_KEEP_TURNS, COMMAND_KEEP_TURNS, CompactionNotice, Summariser, build_memory_request,
+        build_request, clean_summary, compact, compact_with_memory, parse_focus, shorten,
     };
 
     const TOKEN: &str = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
@@ -333,6 +437,7 @@ mod tests {
             )),
             model: "test-model".to_owned(),
             timeout: Duration::from_secs(5),
+            record: None,
         }
     }
 
@@ -370,6 +475,39 @@ mod tests {
     }
 
     #[test]
+    fn the_summary_request_reports_its_tokens() {
+        let used = TokenUsage {
+            input_tokens: 100,
+            cached_input_tokens: 60,
+            output_tokens: 7,
+        };
+        let recorded = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = Arc::clone(&recorded);
+        let mut summariser = summariser(vec![
+            ChatEvent::TextDelta("Summary.".to_owned()),
+            ChatEvent::Usage(used),
+            ChatEvent::Finished(FinishReason::Stop),
+        ]);
+        summariser.record = Some(Arc::new(move |model: &str, used: TokenUsage| {
+            log.lock()
+                .expect("usage lock")
+                .push((model.to_owned(), used));
+        }));
+        compact(
+            &mut conversation(5),
+            Some(&summariser),
+            AUTO_KEEP_TURNS,
+            None,
+            true,
+        )
+        .expect("compacted");
+        assert_eq!(
+            *recorded.lock().expect("usage lock"),
+            vec![("test-model".to_owned(), used)]
+        );
+    }
+
+    #[test]
     fn a_failed_summary_still_compacts_and_keeps_action_facts() {
         let mut conversation = conversation(4);
         let failing = Summariser {
@@ -390,6 +528,7 @@ mod tests {
             ),
             model: "test-model".to_owned(),
             timeout: Duration::from_secs(5),
+            record: None,
         };
         let notice = compact(
             &mut conversation,
@@ -497,5 +636,161 @@ mod tests {
                 .text()
                 .starts_with("◇ Context was nearly full: 4 earlier turns dropped")
         );
+    }
+
+    fn memory_store() -> (
+        tempfile::TempDir,
+        crumb_memory::store::EntryStore,
+        crumb_memory::store::ProjectId,
+    ) {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let store =
+            crumb_memory::store::EntryStore::new(directory.path().join("home/.crumb/memory"));
+        let project = crumb_memory::store::ProjectId::from_remote_url(
+            "https://github.com/elixpo/crumb.elixpo",
+        )
+        .expect("project");
+        (directory, store, project)
+    }
+
+    #[test]
+    fn compaction_also_files_candidate_memories_from_the_same_answer() {
+        use crate::memory_proposals::{CompactionMemory, SessionMemory};
+        use crumb_memory::store::{EntryScope, EntryStatus};
+
+        let (_directory, store, project) = memory_store();
+        let memory = CompactionMemory::with_store(store.clone(), project.clone())
+            .expect("distillation is on by default");
+        let session = SessionMemory::default();
+        session.mark_tainted();
+        let candidates = r#"[{"type": "decision", "summary": "Imports always arrive as proposals"},
+            {"type": "rule", "summary": "Run cargo fmt before committing"},
+            {"type": "fact", "summary": "Third"}, {"type": "fact", "summary": "Fourth is over the cap"}]"#;
+        let summariser = summariser(vec![
+            ChatEvent::TextDelta("The user is adding memory import.\n\n".to_owned()),
+            ChatEvent::TextDelta(format!("MEMORY CANDIDATES:\n{candidates}")),
+            ChatEvent::Finished(FinishReason::Stop),
+        ]);
+        let mut conversation = conversation(5);
+        let (notice, answer) = compact_with_memory(
+            &mut conversation,
+            Some(&summariser),
+            (AUTO_KEEP_TURNS, None, true),
+            Some(memory.known()),
+        )
+        .expect("compacted");
+        assert!(notice.summarised);
+        let summary = conversation.summary().expect("summary");
+        assert_eq!(summary, "The user is adding memory import.");
+        assert!(!summary.contains("MEMORY CANDIDATES"));
+
+        let (proposed, accepted) = memory.save(&answer.expect("candidates"), &session);
+        assert_eq!((proposed, accepted), (3, 0), "at most three per compaction");
+        let scope = EntryScope::Project(project);
+        assert_eq!(store.list(&scope).expect("list").entries.len(), 0);
+        let proposals = store.proposals(&scope).expect("proposals").entries;
+        assert_eq!(proposals.len(), 3);
+        assert!(proposals.iter().all(|proposal| {
+            proposal.status == EntryStatus::Proposed && proposal.provenance.tainted
+        }));
+        let notice = session.take_notice().expect("notice");
+        assert!(notice.contains("3 memory proposals"), "{notice}");
+    }
+
+    #[test]
+    fn memory_failures_never_break_compaction() {
+        use crate::memory_proposals::{CompactionMemory, SessionMemory};
+
+        // Unparseable candidates: the summary is kept, nothing is filed.
+        let (_directory, store, project) = memory_store();
+        let memory = CompactionMemory::with_store(store.clone(), project.clone()).expect("on");
+        let garbage = summariser(vec![
+            ChatEvent::TextDelta("Summary.\nMEMORY CANDIDATES: not json at all".to_owned()),
+            ChatEvent::Finished(FinishReason::Stop),
+        ]);
+        let mut conversation = conversation(4);
+        let (notice, answer) = compact_with_memory(
+            &mut conversation,
+            Some(&garbage),
+            (COMMAND_KEEP_TURNS, None, false),
+            Some(memory.known()),
+        )
+        .expect("compacted");
+        assert!(notice.summarised);
+        assert_eq!(conversation.summary(), Some("Summary."));
+        let session = SessionMemory::default();
+        assert_eq!(memory.save(&answer.expect("text"), &session), (0, 0));
+
+        // A failed request still compacts, and returns no candidates.
+        let failing = Summariser {
+            provider: Arc::new(
+                MockProvider::new(
+                    Vec::new(),
+                    Vec::new(),
+                    EmbeddingResponse {
+                        vectors: Vec::new(),
+                        usage: TokenUsage::default(),
+                    },
+                )
+                .with_failure(ProviderError::new(
+                    ProviderErrorKind::Unavailable,
+                    "offline",
+                    false,
+                )),
+            ),
+            model: "test-model".to_owned(),
+            timeout: Duration::from_secs(5),
+            record: None,
+        };
+        let mut conversation = self::conversation(4);
+        let (notice, answer) = compact_with_memory(
+            &mut conversation,
+            Some(&failing),
+            (COMMAND_KEEP_TURNS, None, false),
+            Some(memory.known()),
+        )
+        .expect("compacted");
+        assert!(!notice.summarised);
+        assert_eq!(notice.turns, 3);
+        assert_eq!(answer, None);
+
+        // A store that cannot be written drops the candidates quietly.
+        let directory = tempfile::tempdir().expect("tempdir");
+        let blocked = directory.path().join("memory");
+        std::fs::write(&blocked, "not a folder").expect("file");
+        let broken =
+            CompactionMemory::with_store(crumb_memory::store::EntryStore::new(&blocked), project)
+                .expect("settings fall back to the defaults");
+        let answer = r#"[{"type": "fact", "summary": "Never saved"}]"#;
+        assert_eq!(broken.save(answer, &session), (0, 0));
+
+        // Turning distillation off skips the step entirely.
+        let mut settings = store.settings().expect("settings");
+        settings.distill_on_exit = false;
+        store.save_settings(&settings).expect("save");
+        assert!(
+            CompactionMemory::with_store(
+                store,
+                crumb_memory::store::ProjectId::from_remote_url(
+                    "https://github.com/elixpo/crumb.elixpo"
+                )
+                .expect("project")
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn the_memory_request_asks_for_candidates_in_the_same_call() {
+        let turns = vec![SavedTurn {
+            user: "add import".to_owned(),
+            assistant: "done".to_owned(),
+        }];
+        let plain = build_request("model", None, &turns, None);
+        let request = build_memory_request("model", None, &turns, None, &[]);
+        assert!(request.messages[0].content.contains("MEMORY CANDIDATES:"));
+        assert!(request.messages[1].content.contains("Known memory entries"));
+        assert!(request.max_output_tokens > plain.max_output_tokens);
+        assert!(!plain.messages[0].content.contains("MEMORY CANDIDATES:"));
     }
 }

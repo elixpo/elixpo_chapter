@@ -79,6 +79,7 @@
     "build:engine": "node esbuild.config.js",
     "build:extension": "node esbuild.extension.js",
     "build": "npm run build:engine && npm run build:extension",
+    "test": "node --test test/*.test.js",
     "watch": "npm run build -- --watch",
     "package": "npx @vscode/vsce package --no-dependencies"
   },

@@ -45,6 +45,9 @@ overrides:
   blogs.elixpo:
     ruleset:
       required_status_checks: [Unit tests, Cloudflare build]
+  chat.elixpo:
+    ruleset:
+      required_status_checks: [Lint and typecheck, Unit tests, Cloudflare-compatible build]
   elixpo_chapter:
     ruleset:
       required_status_checks: [Verify canonical Chapter README]

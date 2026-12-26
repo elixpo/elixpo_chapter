@@ -5,7 +5,7 @@
 //! and the `/permissions session` command change it; no tool can reach it.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use anyhow::{Result, bail};
@@ -30,13 +30,24 @@ pub(crate) fn cycle() {
     let _next = session_cell().cycle();
 }
 
-/// Puts the live mode in front of a turn's approval policy.
-pub(crate) fn guard(inner: Arc<dyn ApprovalBroker>, workspace: &Path) -> Arc<dyn ApprovalBroker> {
-    Arc::new(ModeApprovals::new(
-        inner,
-        session_cell().clone(),
-        workspace.to_path_buf(),
-    ))
+/// Sets the mode for an editor session in `crumb acp`, as the
+/// `/permissions session` command does. Only the user's choice reaches it.
+pub(crate) fn set(mode: PermissionMode) {
+    session_cell().set(mode);
+}
+
+/// Puts the live mode in front of a turn's approval policy. `additional`
+/// are the directories added with `/add-dir`; accept-edits treats edits
+/// there like workspace edits.
+pub(crate) fn guard(
+    inner: Arc<dyn ApprovalBroker>,
+    workspace: &Path,
+    additional: Vec<PathBuf>,
+) -> Arc<dyn ApprovalBroker> {
+    Arc::new(
+        ModeApprovals::new(inner, session_cell().clone(), workspace.to_path_buf())
+            .with_additional_directories(additional),
+    )
 }
 
 /// Trusted per-turn instruction for the current mode.

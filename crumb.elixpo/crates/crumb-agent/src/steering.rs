@@ -97,6 +97,67 @@ impl SteeringQueue {
         self.messages.clear();
         self.bytes = 0;
     }
+
+    /// The queued messages in the order they will run.
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.messages.iter().map(String::as_str)
+    }
+
+    /// The message at zero-based `index`, if there is one.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<&str> {
+        self.messages.get(index).map(String::as_str)
+    }
+
+    /// Replaces the message at zero-based `index`, keeping its place.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `index` is out of range, the new text is empty,
+    /// or the queue's byte limit would be exceeded. A rejected edit leaves the
+    /// queue unchanged.
+    pub fn replace_at(&mut self, index: usize, message: &str) -> Result<()> {
+        let message = message.trim();
+        if message.is_empty() {
+            bail!("steering message cannot be empty");
+        }
+        let Some(current) = self.messages.get(index) else {
+            bail!("no queued message {}", index.saturating_add(1));
+        };
+        let next_bytes = self
+            .bytes
+            .saturating_sub(current.len())
+            .saturating_add(message.len());
+        if next_bytes > self.max_bytes {
+            bail!("steering queue limit reached");
+        }
+        message.clone_into(&mut self.messages[index]);
+        self.bytes = next_bytes;
+        Ok(())
+    }
+
+    /// Removes and returns the message at zero-based `index`.
+    pub fn remove(&mut self, index: usize) -> Option<String> {
+        let message = self.messages.remove(index)?;
+        self.bytes = self.bytes.saturating_sub(message.len());
+        Some(message)
+    }
+
+    /// Moves the message at zero-based `from` so it runs at position `to`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either position is out of range; the queue is
+    /// then unchanged.
+    pub fn move_item(&mut self, from: usize, to: usize) -> Result<()> {
+        if from >= self.messages.len() || to >= self.messages.len() {
+            bail!("queue positions run from 1 to {}", self.messages.len());
+        }
+        if let Some(message) = self.messages.remove(from) {
+            self.messages.insert(to, message);
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +202,54 @@ mod tests {
 
         assert_eq!(queue.pop().as_deref(), Some("now"));
         assert_eq!(queue.pop().as_deref(), Some("later"));
+    }
+
+    #[test]
+    fn queued_messages_can_be_listed_edited_removed_and_moved() {
+        let mut queue = SteeringQueue::new(3, 32).expect("valid limits");
+        for message in ["one", "two", "three"] {
+            queue
+                .submit(SteeringAction::Queue, message)
+                .expect("message queues");
+        }
+        assert_eq!(queue.iter().collect::<Vec<_>>(), ["one", "two", "three"]);
+        assert_eq!(queue.get(1), Some("two"));
+
+        queue.replace_at(1, "  2  ").expect("edit fits");
+        assert_eq!(queue.get(1), Some("2"));
+
+        queue.move_item(2, 0).expect("positions are valid");
+        assert_eq!(queue.iter().collect::<Vec<_>>(), ["three", "one", "2"]);
+
+        assert_eq!(queue.remove(1).as_deref(), Some("one"));
+        assert_eq!(queue.iter().collect::<Vec<_>>(), ["three", "2"]);
+        assert_eq!(queue.remove(5), None);
+
+        // The freed bytes can be used again.
+        queue
+            .submit(SteeringAction::Queue, "a much longer one")
+            .expect("message fits after the removal");
+    }
+
+    #[test]
+    fn rejected_edits_and_moves_leave_the_queue_unchanged() {
+        let mut queue = SteeringQueue::new(2, 10).expect("valid limits");
+        queue
+            .submit(SteeringAction::Queue, "abc")
+            .expect("message queues");
+        queue
+            .submit(SteeringAction::Queue, "def")
+            .expect("message queues");
+
+        assert!(queue.replace_at(0, "far too long").is_err());
+        assert!(queue.replace_at(0, "   ").is_err());
+        assert!(queue.replace_at(2, "x").is_err());
+        assert!(queue.move_item(0, 2).is_err());
+        assert_eq!(queue.iter().collect::<Vec<_>>(), ["abc", "def"]);
+
+        // The byte count still matches: an edit to the limit fits.
+        queue.replace_at(0, "abcdefg").expect("edit fits exactly");
+        assert!(queue.replace_at(1, "defg").is_err());
     }
 
     #[test]

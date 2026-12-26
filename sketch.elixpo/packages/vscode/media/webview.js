@@ -12,6 +12,7 @@
 
     let engine = null;
     let saveTimeout = null;
+    let loadResetTimeout = null;
     let isLoading = false;
     // Format of the open file: 'lixsketch' (DSL text, default for new
     // files) or 'json' (older .lixsketch files were scene JSON). Saves keep
@@ -546,12 +547,20 @@
     // ═══════════ AUTO-SAVE (silent, no toast) ═══════════
     const saveDot = document.getElementById('save-status');
 
+    function cancelPendingAutoSave() {
+        if (saveTimeout) {
+            clearTimeout(saveTimeout);
+            saveTimeout = null;
+        }
+    }
+
     function scheduleAutoSave() {
         if (isLoading) return;
         // Mark as unsaved
         if (saveDot) saveDot.classList.add('unsaved');
-        if (saveTimeout) clearTimeout(saveTimeout);
+        cancelPendingAutoSave();
         saveTimeout = setTimeout(() => {
+            saveTimeout = null;
             if (!engine || !engine.scene) return;
             try {
                 const sceneData = engine.scene.save('VS Code Diagram');
@@ -568,6 +577,7 @@
     // ═══════════ MANUAL SAVE (Ctrl+S, with toast) ═══════════
     function doManualSave() {
         if (!engine || !engine.scene) return;
+        cancelPendingAutoSave();
         try {
             const sceneData = engine.scene.save('VS Code Diagram');
             if (sceneData) {
@@ -725,14 +735,32 @@
             }
             try {
                 isLoading = true;
-                const content = msg.content.trim();
-                if (content && content !== '{}') {
+                cancelPendingAutoSave();
+                if (saveDot) saveDot.classList.remove('unsaved');
+                if (loadResetTimeout) {
+                    clearTimeout(loadResetTimeout);
+                    loadResetTimeout = null;
+                }
+                const content = typeof msg.content === 'string' ? msg.content.trim() : '';
+                if (!content || content === '{}') {
+                    fileKind = 'lixsketch';
+                    if (engine.scene.reset) {
+                        engine.scene.reset({ undoable: false, clearStorage: false, clearHistory: true });
+                    } else if (engine.scene.load) {
+                        engine.scene.load({ format: 'lixsketch', version: 1, shapes: [] });
+                    }
+                    engine.setActiveTool('select');
+                } else {
                     const parsed = parseSceneText(content);
                     fileKind = parsed.kind === 'json' ? 'json' : 'lixsketch';
                     const sceneData = parsed.scene;
                     if (parsed.warnings && parsed.warnings.length) console.warn('[LixSketch] warnings:', parsed.warnings);
-                    if (sceneData.shapes && sceneData.shapes.length > 0) {
+                    if (sceneData && Array.isArray(sceneData.shapes)) {
                         engine.scene.load(sceneData);
+                        if (sceneData.shapes.length === 0) {
+                            if (typeof window.clearAllSelections === 'function') window.clearAllSelections();
+                            if (typeof window.disableAllSideBars === 'function') window.disableAllSideBars();
+                        }
                         // Ensure shapes are interactive after load
                         engine.setActiveTool('select');
                     }
@@ -740,7 +768,10 @@
             } catch (err) {
                 console.warn('[LixSketch] Load error:', err);
             } finally {
-                setTimeout(() => { isLoading = false; }, 300);
+                loadResetTimeout = setTimeout(() => {
+                    loadResetTimeout = null;
+                    isLoading = false;
+                }, 300);
             }
         }
     });

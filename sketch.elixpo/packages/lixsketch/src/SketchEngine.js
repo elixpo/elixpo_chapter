@@ -272,7 +272,7 @@ class SketchEngine {
             const [
                 eventDispatcher, undoRedo, selection,
                 zoomPan, copyPaste, eraserTrail,
-                resizeShapes, resizeCode
+                resizeShapes
             ] = await Promise.all([
                 import('./core/EventDispatcher.js'),
                 import('./core/UndoRedo.js'),
@@ -280,14 +280,13 @@ class SketchEngine {
                 import('./core/ZoomPan.js'),
                 import('./core/CopyPaste.js'),
                 import('./core/EraserTrail.js'),
-                import('./core/ResizeShapes.js'),
-                import('./core/ResizeCode.js')
+                import('./core/ResizeShapes.js')
             ]);
 
             this._modules.core = {
                 eventDispatcher, undoRedo, selection,
                 zoomPan, copyPaste, eraserTrail,
-                resizeShapes, resizeCode
+                resizeShapes
             };
 
             // Re-bind event listeners to the current SVG element

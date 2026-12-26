@@ -86,7 +86,7 @@ def draw_measure(d, fmt, cuts, sel_cut, outline, bitting_txt,
         d.rect(tx - 8, ty - 4, mw + 16, 22, bg, fill=True)
         d.text(msg, tx, ty, api.WHITE, scale=2)
 
-    widgets.draw_hint(d, "A:save B:cal C:format")
+    widgets.draw_hint(d, "A:menu B:back C:format")
 
 
 def draw_calibrate(d, ref_mm, px_per_mm, bar_px):
@@ -116,7 +116,23 @@ def draw_calibrate(d, ref_mm, px_per_mm, bar_px):
         d.text("Too wide for panel - pick <= 35 mm", 14, PAD_Y + 102, theme.PRIMARY)
     d.text("L/R: size   U/D: ref length", 14, PAD_Y + 118, theme.TEXT_DIM)
     d.text("C: toggle 2.8\" / 2.0\" preset", 14, PAD_Y + 134, theme.TEAL)
-    widgets.draw_hint(d, "A:ok B:saved C:preset")
+    widgets.draw_hint(d, "A:ok B:back C:preset")
+
+
+def draw_menu(d, items, cursor):
+    d.clear(theme.BG)
+    widgets.draw_header(d, "KEY COPIER")
+    y0 = 64
+    row_h = 34
+    for i, label in enumerate(items):
+        y = y0 + i * row_h
+        if i == cursor:
+            d.rect(24, y - 4, SW - 48, row_h - 4, theme.DOCK_SEL, fill=True)
+            d.rect(24, y - 4, SW - 48, row_h - 4, theme.PRIMARY)
+        col = theme.TEXT_BRIGHT if i == cursor else theme.TEXT_DIM
+        prefix = "> " if i == cursor else "  "
+        d.text(prefix + label, 36, y + 4, col)
+    widgets.draw_hint(d, "A:select B:back")
 
 
 def draw_saved(d, entries, cursor, fmt_lookup, confirm_del=None):

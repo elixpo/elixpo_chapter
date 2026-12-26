@@ -1,15 +1,15 @@
-import { NextResponse } from "next/server";
-import { getAuthorizationUrl, getRedirectUri } from "@/lib/auth";
+import { safeNext, startSignIn } from "@/lib/auth/accounts";
+import { cookie } from "@/lib/auth/session";
 
 export async function GET(request: Request) {
-  const redirectUri = getRedirectUri(request);
-  // Generate a random state for CSRF protection
-  const state = crypto.randomUUID();
-
-  const authUrl = getAuthorizationUrl(redirectUri, state);
-
-  const response = NextResponse.redirect(authUrl);
-  // Store state in a short-lived cookie for verification on callback
-  response.headers.append("Set-Cookie", `oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`);
-  return response;
+  const url = new URL(request.url);
+  const { url: location, state, verifier } = await startSignIn(url.origin);
+  const pending = JSON.stringify({ state, verifier, next: safeNext(url.searchParams.get("next")) });
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      "Set-Cookie": cookie("elixpo_oauth", pending, 600, url.protocol === "https:"),
+    },
+  });
 }

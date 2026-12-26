@@ -1,5 +1,5 @@
 """
-Elixpo CI Configuration — accounts.elixpo
+Elixpo CI Configuration — chat.elixpo
 Single source of truth for all CI workflows and scripts.
 """
 
@@ -17,7 +17,7 @@ LLM_MODEL = LLM_MODEL_CHAT
 # ── Repository ──────────────────────────────────────
 REPO = "elixpo/chat.elixpo"
 PROJECT_NAME = "chat.elixpo"
-PROJECT_DESCRIPTION = "Chat + news + podcasts platform"
+PROJECT_DESCRIPTION = "Chat, search, media and artifacts in one workspace"
 
 # ── GitHub Projects V2 ──────────────────────────────
 # Shared org-wide projects (linked to all elixpo repos).

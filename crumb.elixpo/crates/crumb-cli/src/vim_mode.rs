@@ -11,18 +11,16 @@
 //! unreadable file means Emacs, so startup never fails because of it.
 
 use std::borrow::Cow;
-use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use reedline::{
     EditMode, Emacs, KeyCode, KeyModifiers, Keybindings, PromptEditMode, PromptViMode,
     ReedlineEvent, ReedlineRawEvent, Vi, default_emacs_keybindings, default_vi_insert_keybindings,
     default_vi_normal_keybindings, default_vi_visual_keybindings,
 };
-use serde_json::Value;
 
 const SETTINGS_KEY: &str = "editing_mode";
 
@@ -71,69 +69,32 @@ fn set_current(mode: EditingMode) {
     VI_ENABLED.store(mode == EditingMode::Vi, Ordering::Relaxed);
 }
 
-fn settings_path() -> Option<PathBuf> {
-    Some(
-        directories::BaseDirs::new()?
-            .home_dir()
-            .join(".crumb")
-            .join("settings.json"),
-    )
-}
-
 /// Reads the editing mode from a settings document. Anything unexpected
 /// falls back to Emacs.
 pub(crate) fn parse_settings(bytes: &[u8]) -> EditingMode {
-    serde_json::from_slice::<Value>(bytes)
-        .ok()
-        .and_then(|value| {
-            value
-                .get(SETTINGS_KEY)
-                .and_then(Value::as_str)
-                .and_then(EditingMode::parse)
-        })
+    crate::user_settings::string_value(bytes, SETTINGS_KEY)
+        .as_deref()
+        .and_then(EditingMode::parse)
         .unwrap_or_default()
 }
 
 /// Applies the saved editing mode. Called once when the composer is created.
 pub(crate) fn load_saved() {
-    let mode = settings_path()
-        .and_then(|path| fs::read(path).ok())
+    let mode = crate::user_settings::path()
+        .and_then(|path| std::fs::read(path).ok())
         .map_or(EditingMode::Emacs, |bytes| parse_settings(&bytes));
     set_current(mode);
 }
 
 /// Returns the settings document with the editing mode set, keeping every
 /// other key as it was.
-fn updated_settings(existing: Option<&[u8]>, mode: EditingMode) -> Value {
-    let mut map = existing
-        .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
-        .and_then(|value| match value {
-            Value::Object(map) => Some(map),
-            _ => None,
-        })
-        .unwrap_or_default();
-    map.insert(
-        SETTINGS_KEY.to_owned(),
-        Value::String(mode.as_str().to_owned()),
-    );
-    Value::Object(map)
+#[cfg(test)]
+fn updated_settings(existing: Option<&[u8]>, mode: EditingMode) -> serde_json::Value {
+    crate::user_settings::with_string(existing, SETTINGS_KEY, mode.as_str())
 }
 
 fn save(path: &Path, mode: EditingMode) -> Result<()> {
-    let existing = fs::read(path).ok();
-    let mut encoded = serde_json::to_vec_pretty(&updated_settings(existing.as_deref(), mode))
-        .context("failed to encode settings")?;
-    encoded.push(b'\n');
-    let parent = path.parent().context("settings path has no parent")?;
-    fs::create_dir_all(parent).with_context(|| format!("failed to create {}", parent.display()))?;
-    // Write beside the file and rename, so a crash never leaves it half written.
-    let temporary = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    fs::write(&temporary, &encoded)
-        .with_context(|| format!("failed to write {}", temporary.display()))?;
-    fs::rename(&temporary, path).with_context(|| {
-        let _ = fs::remove_file(&temporary);
-        format!("failed to save {}", path.display())
-    })
+    crate::user_settings::save_string(path, SETTINGS_KEY, mode.as_str())
 }
 
 /// Works out the mode `/vim` asks for: `on`, `off`, or a toggle.
@@ -163,7 +124,7 @@ pub(crate) fn run_command(command: &str, writer: &mut dyn Write) -> Result<()> {
         )?,
         EditingMode::Emacs => writeln!(writer, "◆ Vim editing off: the composer uses Emacs keys")?,
     }
-    match settings_path() {
+    match crate::user_settings::path() {
         Some(path) => match save(&path, mode) {
             Ok(()) => writeln!(writer, "  Saved to {}", path.display())?,
             Err(error) => writeln!(writer, "  Not saved, applies to this session: {error:#}")?,

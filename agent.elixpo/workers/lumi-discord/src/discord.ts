@@ -1,6 +1,6 @@
 /** Talking to Discord as the bot (threads, messages, history) and the shared answer and confirmation shapes. */
 
-import { TEAM_PINGS } from "./team.ts";
+import { TEAM_PINGS, fixTeamTags } from "./team.ts";
 import type { Env, Json } from "./env.ts";
 import { type Action, actionEmbed } from "./github.ts";
 import { EPHEMERAL, UA, actions, clip, plainAnswer } from "./ui.ts";
@@ -8,7 +8,7 @@ import { EPHEMERAL, UA, actions, clip, plainAnswer } from "./ui.ts";
 /** The answer as plain text, plus a small note on anything Lumi refused to plan. */
 export function answerCard(reply: string, refused: string[]): Json {
   return {
-    ...plainAnswer("", reply || "Done thinking, but I have nothing to add.", [...new Set(refused)].join(" ")),
+    ...plainAnswer("", fixTeamTags(reply) || "Done thinking, but I have nothing to add.", [...new Set(refused)].join(" ")),
     allowed_mentions: TEAM_PINGS,
   };
 }
@@ -42,17 +42,24 @@ export const THREAD_TYPES = [10, 11, 12];
 // Text channels (0) get public threads (11); announcement channels (5) get announcement threads (10).
 export const THREAD_FOR: Record<number, number> = { 0: 11, 5: 10 };
 
-/** The last messages of a thread as "name: text" lines, oldest first, so Lumi can follow the conversation. */
-export async function threadHistory(env: Env, channelId: string, appId: string, skip = ""): Promise<string> {
-  if (!env.DISCORD_BOT_TOKEN || !channelId) return "";
-  try {
-    const messages: Json[] = await bot(env, "GET", `/channels/${channelId}/messages?limit=15`);
-    return messages.reverse()
-      .filter((m) => m.id !== skip && String(m.content || "").trim())
-      .map((m) => `${m.author?.id === appId || m.author?.bot ? "Lumi" : m.author?.global_name || m.author?.username || "someone"}: ${clip(String(m.content).replace(/\s+/g, " "), 400)}`)
-      .join("\n");
-  } catch {
-    return "";
+/** Replace Discord `<@id>` / `<@!id>` user mentions with `@global_name` or `@username`; unknown ids stay raw. */
+export function resolveMentions(text: string, mentions?: Json[]): string {
+  if (!Array.isArray(mentions) || !mentions.length) return text;
+  const names = new Map<string, string>();
+  for (const u of mentions) {
+    const name = u?.global_name || u?.username;
+    if (u?.id && name) names.set(String(u.id), String(name));
   }
+  if (!names.size) return text;
+  return text.replace(/<@!?([^>\s]+)>/g, (raw, id) => {
+    const name = names.get(id);
+    return name ? `@${name}` : raw;
+  });
+}
+
+/** The last messages of a thread for the model (see readThread in sources.ts). */
+export async function threadHistory(env: Env, channelId: string, appId: string, skip = ""): Promise<string> {
+  const { readThread } = await import("./sources.ts");
+  return (await readThread(env, channelId, appId, skip)).history;
 }
 

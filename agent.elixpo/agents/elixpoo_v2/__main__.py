@@ -245,6 +245,12 @@ async def mention_one(api, router, event: dict, config: dict, project=None) -> d
             owner, repo, number, public_body(guest_reply_text(actor), "mention-guest", guest_key)
         )
         return {"status": "guest", "actor": actor, "url": (posted or {}).get("html_url", "")}
+    author = str((subject.get("user") or {}).get("login") or "")
+    # A mention in an issue or PR title/body must come from an org member too;
+    # otherwise a member editing an outsider's item would run the outsider's text.
+    if not (event.get("comment") or event.get("review")) and author.casefold() != actor.casefold():
+        if not await _is_member(api, owner, author, str(subject.get("author_association") or "")):
+            return {"status": "ignored", "reason": "issue or PR author is not an organisation member", "author": author}
     comments = await api.get_issue_comments(owner, repo, number)
     delivery = str(
         os.getenv("GITHUB_DELIVERY", "")
@@ -255,7 +261,6 @@ async def mention_one(api, router, event: dict, config: dict, project=None) -> d
     key = event_key(repository, "mention", number, delivery)
     if has_marker(comments, "mention", key):
         return {"status": "duplicate", "key": key}
-    author = str((subject.get("user") or {}).get("login") or "")
     maintainers = {str(name) for name in config.get("maintainers") or []}
     if is_coding_request(request):
         action = coding_refusal()

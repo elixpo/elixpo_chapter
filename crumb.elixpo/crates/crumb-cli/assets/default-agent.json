@@ -82,6 +82,60 @@
           }
         },
         {
+          "id": "openai/gpt-6.1-terra",
+          "display_name": null,
+          "input": [
+            "text",
+            "image"
+          ],
+          "tool_calling": true,
+          "context_window": 1050000,
+          "max_output_tokens": 8192,
+          "reasoning_efforts": {},
+          "compatibility": {
+            "flags": {},
+            "max_tokens_field": null,
+            "thinking_format": null,
+            "cache_control_format": null
+          }
+        },
+        {
+          "id": "openai/gpt-6.2-sol",
+          "display_name": null,
+          "input": [
+            "text",
+            "image"
+          ],
+          "tool_calling": true,
+          "context_window": 1050000,
+          "max_output_tokens": 8192,
+          "reasoning_efforts": {},
+          "compatibility": {
+            "flags": {},
+            "max_tokens_field": null,
+            "thinking_format": null,
+            "cache_control_format": null
+          }
+        },
+        {
+          "id": "openai/gpt-6.3-astra",
+          "display_name": null,
+          "input": [
+            "text",
+            "image"
+          ],
+          "tool_calling": true,
+          "context_window": 1050000,
+          "max_output_tokens": 8192,
+          "reasoning_efforts": {},
+          "compatibility": {
+            "flags": {},
+            "max_tokens_field": null,
+            "thinking_format": null,
+            "cache_control_format": null
+          }
+        },
+        {
           "id": "perplexity",
           "display_name": null,
           "input": [
@@ -151,6 +205,23 @@
         },
         {
           "id": "elevenflash",
+          "display_name": null,
+          "input": [
+            "audio"
+          ],
+          "tool_calling": false,
+          "context_window": null,
+          "max_output_tokens": null,
+          "reasoning_efforts": {},
+          "compatibility": {
+            "flags": {},
+            "max_tokens_field": null,
+            "thinking_format": null,
+            "cache_control_format": null
+          }
+        },
+        {
+          "id": "openai/tts-1",
           "display_name": null,
           "input": [
             "audio"

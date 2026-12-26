@@ -204,8 +204,9 @@ fn append_file(output: &mut String, path: &Path, workspace: &Path, budget: usize
     let bytes = fs::read(&resolved)
         .with_context(|| format!("failed to read attached file `{}`", path.display()))?;
     match std::str::from_utf8(&bytes[..bytes.len().min(remaining)]) {
-        Ok(text) => output.push_str(text),
-        Err(_) => output.push_str("[binary file omitted]"),
+        // Media is sent as its own input; a quiet WAV is also valid UTF-8.
+        Ok(text) if crate::media::sniff(&bytes).is_none() => output.push_str(text),
+        _ => output.push_str("[binary file omitted]"),
     }
     if bytes.len() > remaining {
         output.push_str("\n[file clipped]");

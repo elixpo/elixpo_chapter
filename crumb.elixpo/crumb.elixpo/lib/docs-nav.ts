@@ -42,6 +42,7 @@ export const DOCS_GROUPS: DocsGroup[] = [
     title: 'Extending Crumb',
     pages: [
       { href: '/docs/skills', title: 'Skills', description: 'Teach the agent a way of working, from the marketplace or your own.', keywords: 'marketplace skill.md instructions', art: 'recipe' },
+      { href: '/docs/write-a-skill', title: 'Write a skill', description: 'Write a SKILL.md, try it, and share it with everyone.', keywords: 'author create contribute submit skill-request pull request', art: 'recipe' },
       { href: '/docs/mcp', title: 'MCP servers', description: 'Give the agent tools through the Model Context Protocol.', keywords: 'plugins tools mcp server', art: 'tools' },
       { href: '/docs/hooks', title: 'Hooks', description: 'Run your own commands when the agent edits files.', keywords: 'post edit check lint format', art: 'checklist' },
     ],
@@ -50,7 +51,10 @@ export const DOCS_GROUPS: DocsGroup[] = [
     title: 'Automation and editors',
     pages: [
       { href: '/docs/exec', title: 'Headless mode', description: 'Run one agent request from scripts and CI with crumb exec.', keywords: 'ci json stream automation script exec', art: 'terminal' },
-      { href: '/docs/editors', title: 'Editor integration', description: 'Use Crumb as the coding agent in Zed and other ACP editors.', keywords: 'zed acp agent client protocol ide', art: 'tools' },
+      { href: '/docs/github-action', title: 'GitHub Action', description: 'Answer issue and pull request comments that mention @crumb.', keywords: 'github actions workflow issue pull request comment ci', art: 'plug' },
+      { href: '/docs/research-loop', title: 'Research loops', description: 'Leave the agent running experiments overnight, keeping only changes that improve a metric.', keywords: 'autoresearch karpathy experiment benchmark overnight unattended metric', art: 'checklist' },
+      { href: '/docs/editors', title: 'Editor integration', description: 'Use Crumb as the coding agent in Zed, JetBrains, Neovim and Emacs.', keywords: 'zed jetbrains intellij neovim emacs acp agent client protocol ide', art: 'tools' },
+      { href: '/docs/other-agents', title: 'Use Crumb with other agents', description: 'Find the coding agents on your machine and get ready-to-paste Crumb setup for each.', keywords: 'claude code codex gemini opencode cursor aider zed detect connectors memory harness', art: 'plug' },
     ],
   },
   {
@@ -58,6 +62,9 @@ export const DOCS_GROUPS: DocsGroup[] = [
     pages: [
       { href: '/docs/authentication', title: 'Signing in', description: 'The website, your terminal and Pollinations: three separate sign-ins.', keywords: 'login auth device', art: 'key' },
       { href: '/docs/pollinations', title: 'Connect Pollinations', description: 'Give the agent its AI models without copying a key.', keywords: 'models provider oauth', art: 'plug' },
+      { href: '/docs/chat-elixpo', title: 'Use your chat.elixpo plan', description: 'Sign in to chat.elixpo, use its models and credits, and continue its sessions here.', keywords: 'chat elixpo plan credits teleport device login models sessions', art: 'key' },
+      { href: '/docs/local-models', title: 'Local models', description: 'Run the agent on Ollama, LM Studio, llama.cpp or vLLM on your own machine.', keywords: 'ollama lm studio llama.cpp llama-server vllm offline local model num_ctx context tools', art: 'plug' },
+      { href: '/docs/discord', title: 'Discord', description: 'Set up your own bot and post to your server by asking Crumb.', keywords: 'discord bot server link relay post message', art: 'people' },
     ],
   },
   {
@@ -72,6 +79,7 @@ export const DOCS_GROUPS: DocsGroup[] = [
     pages: [
       { href: '/docs/reference/cli', title: 'CLI reference', description: 'Every crumb subcommand and flag.', keywords: 'flags arguments usage', art: 'book' },
       { href: '/docs/configuration', title: 'Configuration', description: 'Project and user settings in .crumb/agent.json.', keywords: 'agent.json settings config', art: 'tools' },
+      { href: '/docs/reference/skill-format', title: 'Skill format', description: 'Version 1 of the SKILL.md contract shared with chat.elixpo.', keywords: 'skill.md front matter name description zip chat.elixpo limits', art: 'book' },
       { href: '/docs/reference/environment', title: 'Environment variables', description: 'Every CRUMB_* variable and what it does.', keywords: 'env CRUMB_INLINE CRUMB_PLAIN', art: 'book' },
       { href: '/docs/troubleshooting', title: 'Troubleshooting', description: 'Fixes for the problems people hit most.', keywords: 'error help doctor problem', art: 'checklist' },
     ],

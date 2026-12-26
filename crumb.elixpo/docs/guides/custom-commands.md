@@ -76,3 +76,14 @@ they do in a typed request.
   you don't need to restart. Startup never reads these folders.
 - History records the command you typed, such as `/explain src/main.rs`, rather
   than the expanded prompt.
+
+## In your editor
+
+`crumb acp` offers your custom commands to the editor as `/` commands when a
+session opens or resumes, with their description and argument hint. Sending
+one, such as `/explain src/main.rs`, expands it the same way as in the
+terminal. The editor's list is not refreshed when you add a command during a
+session; open a new session to see it. Built-in terminal commands such as
+`/vim` are not offered. Unlike in the terminal, `@` references in a template,
+such as `@file:` or `@diff`, are not replaced with their contents; attach files
+in the editor instead.

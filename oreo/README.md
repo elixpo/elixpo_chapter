@@ -607,6 +607,7 @@ Everyone is welcome. See **[CONTRIBUTING.md](CONTRIBUTING.md)** and our
 - **MA-NO**, 4 November 2026: [OreoOS turns an ESP32-S3 board into a badge with apps and video](https://www.ma-no.org/en/software/operating-systems/oreoos-turns-an-esp32-s3-board-into-a-badge-with-apps-and-video)
 - **Adafruit**, 10 November 2026: [RV565, frame-independent RGB565 video for ESP32-S3 and RP2350 SPI displays](https://blog.adafruit.com/2026/11/10/rv565-frame-independent-rgb565-video-for-esp32-s3-and-rp2350-spi-displays/)
 - **HardLabs**: [Oreo by elixpo, open source PCB, KiCad files and BOM](https://www.hardlabs.io/boards/elixpo--oreo)
+- **Hackster.io**, 24 December 2026: [Falera, an open-source ESP32-S3 badge with its own OS](https://www.hackster.io/ayushmanelixpo/falera-an-open-source-esp32-s3-badge-with-its-own-os-19ad17)
 
 **Recognised upstream**
 

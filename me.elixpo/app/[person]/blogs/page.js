@@ -20,7 +20,7 @@ export default async function BlogsPage({ params }) {
   }, {})).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
   return <>
     <MemberSectionJsonLd person={person} section="blogs" />
-    <PageHero person={person} image={`/assets/${person}/websiteSection/human-think1.webp`} imageAlt={`Writing archive artwork for ${person}`} eyebrow="Writing / technical notes" title="Documentation that preserves" italic="the useful part." description={data.description} facts={[{ value: data.posts.length, label: "published posts" }]}>
+    <PageHero person={person} section="blogs" imageAlt={`Writing archive artwork for ${person}`} eyebrow="Writing / technical notes" title="Documentation that preserves" italic="the useful part." description={data.description} facts={[{ value: data.posts.length, label: "published posts" }]}>
       {data.home && <a className="portfolio-button portfolio-button-dark" href={data.home} target="_blank" rel="noreferrer">Visit LixBlogs ↗</a>}
     </PageHero>
     <PortfolioDataGraphic eyebrow="Writing themes" title="Topics that recur in the record." description="The most frequent subjects across published technical notes and essays." items={topicMetrics} />

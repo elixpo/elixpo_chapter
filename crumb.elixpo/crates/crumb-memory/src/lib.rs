@@ -1,4 +1,10 @@
 //! Explicitly approved, bounded memory for Crumb agent sessions.
+//!
+//! [`MemorySet`] is the pre-v2.5 store (`MEMORY.md` files holding versioned
+//! JSON). [`store`] is the unified memory store from issue #647, which the
+//! legacy files are migrated into.
+
+pub mod store;
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -238,18 +244,26 @@ impl MemorySet {
     ///
     /// Returns an error when a user home directory cannot be resolved.
     pub fn discover(workspace: &Path) -> Result<Self> {
-        let project_root = workspace
-            .ancestors()
-            .find(|directory| directory.join(".crumb/agent.json").is_file())
-            .unwrap_or(workspace);
         let home = BaseDirs::new()
             .context("home directory is unavailable")?
             .home_dir()
             .to_path_buf();
-        Ok(Self {
+        Ok(Self::discover_with_home(workspace, &home))
+    }
+
+    /// Like [`MemorySet::discover`], with the user's memory under `home`
+    /// instead of the home directory. Hosted `crumb exec` passes its state
+    /// folder here.
+    #[must_use]
+    pub fn discover_with_home(workspace: &Path, home: &Path) -> Self {
+        let project_root = workspace
+            .ancestors()
+            .find(|directory| directory.join(".crumb/agent.json").is_file())
+            .unwrap_or(workspace);
+        Self {
             user: MemoryStore::new(home.join(".crumb/memory/MEMORY.md"), MemoryScope::User),
             project: MemoryStore::new(project_root.join(".crumb/MEMORY.md"), MemoryScope::Project),
-        })
+        }
     }
 
     /// Returns bounded approved memory ready for insertion ahead of a request.
@@ -839,41 +853,7 @@ impl MemoryStore {
     }
 
     fn migrate_legacy(&self, contents: &str, metadata: &fs::Metadata) -> Result<Vec<MemoryRecord>> {
-        let timestamp = metadata
-            .modified()
-            .unwrap_or(UNIX_EPOCH)
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_millis()
-            .try_into()
-            .unwrap_or(u64::MAX);
-        let mut records = Vec::new();
-        for (index, line) in contents[LEGACY_HEADER.len()..]
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .enumerate()
-        {
-            let entry = line
-                .strip_prefix("- ")
-                .context("memory entries must be Markdown list items")?;
-            validate_entry(entry)?;
-            let provenance = MemoryProvenance::LegacyMigration {
-                source: "MEMORY.md v1".to_owned(),
-                index: index + 1,
-            };
-            records.push(MemoryRecord {
-                id: stable_record_id(self.scope, entry, &provenance),
-                scope: self.scope,
-                content: entry.to_owned(),
-                created_at_unix_ms: timestamp,
-                updated_at_unix_ms: timestamp,
-                provenance,
-                tags: Vec::new(),
-                supersedes: None,
-                retirement: None,
-            });
-        }
-        validate_records(&records, self.scope)?;
+        let records = parse_legacy_list(contents, self.scope, modified_unix_ms(metadata))?;
         self.write_legacy_backup(contents)?;
         if let Err(error) = self.write_records(&records) {
             self.restore_legacy_backup()?;
@@ -918,6 +898,72 @@ impl MemoryStore {
         File::open(&self.path)?.sync_all()?;
         Ok(())
     }
+}
+
+fn modified_unix_ms(metadata: &fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .unwrap_or(UNIX_EPOCH)
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX)
+}
+
+/// Parses the original Markdown-list memory format (a fixed header followed
+/// by `- entry` lines) into versioned records, without writing anything.
+fn parse_legacy_list(
+    contents: &str,
+    scope: MemoryScope,
+    timestamp: u64,
+) -> Result<Vec<MemoryRecord>> {
+    let mut records = Vec::new();
+    for (index, line) in contents[LEGACY_HEADER.len()..]
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .enumerate()
+    {
+        let entry = line
+            .strip_prefix("- ")
+            .context("memory entries must be Markdown list items")?;
+        validate_entry(entry)?;
+        let provenance = MemoryProvenance::LegacyMigration {
+            source: "MEMORY.md v1".to_owned(),
+            index: index + 1,
+        };
+        records.push(MemoryRecord {
+            id: stable_record_id(scope, entry, &provenance),
+            scope,
+            content: entry.to_owned(),
+            created_at_unix_ms: timestamp,
+            updated_at_unix_ms: timestamp,
+            provenance,
+            tags: Vec::new(),
+            supersedes: None,
+            retirement: None,
+        });
+    }
+    validate_records(&records, scope)?;
+    Ok(records)
+}
+
+/// Reads a pre-v2.5 memory file in either format without migrating or
+/// otherwise modifying it. A missing file is `None`.
+fn read_records_read_only(path: &Path, scope: MemoryScope) -> Result<Option<Vec<MemoryRecord>>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.file_type().is_file() || metadata.len() > MAX_MEMORY_BYTES as u64 {
+        bail!("memory file is not a bounded regular file");
+    }
+    let contents = fs::read_to_string(path)
+        .with_context(|| format!("failed to read memory at {}", path.display()))?;
+    if contents.starts_with(LEGACY_HEADER) {
+        return parse_legacy_list(&contents, scope, modified_unix_ms(&metadata)).map(Some);
+    }
+    parse_memory_file(&contents, scope).map(Some)
 }
 
 fn retrieve_records(

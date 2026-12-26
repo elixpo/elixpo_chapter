@@ -12,6 +12,11 @@ on:
         description: Scenario names to run, separated by spaces (empty runs all)
         required: false
         type: string
+      repeat:
+        description: Runs per scenario, to measure pass rates rather than one noisy result
+        required: false
+        default: "3"
+        type: string
 
 concurrency:
   group: agent-evals
@@ -24,7 +29,8 @@ jobs:
   evals:
     name: Run agent evals
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Three runs per scenario take about three times as long as one.
+    timeout-minutes: 240
     env:
       POLLINATIONS_API_KEY: ${{ secrets.CRUMB_EVAL_POLLINATIONS_KEY }}
     steps:
@@ -42,11 +48,14 @@ jobs:
         shell: bash
         env:
           ONLY: ${{ inputs.only }}
-          # Set the CRUMB_EVAL_MAX_TOKENS repository variable to change the cap.
-          MAX_TOKENS: ${{ vars.CRUMB_EVAL_MAX_TOKENS || '600000' }}
+          # Scheduled runs have no inputs, so they fall back to 3 as well.
+          REPEAT: ${{ inputs.repeat || '3' }}
+          # Set the CRUMB_EVAL_MAX_TOKENS repository variable to change the cap;
+          # unset, run.py allows the scenarios' own budgets, per repeat.
+          MAX_TOKENS: ${{ vars.CRUMB_EVAL_MAX_TOKENS }}
         run: |
           # shellcheck disable=SC2086
-          python3 evals/run.py --crumb target/release/crumb --max-total-tokens "$MAX_TOKENS" ${ONLY:+--only $ONLY} | tee evals/summary.txt
+          python3 evals/run.py --crumb target/release/crumb --repeat "$REPEAT" ${MAX_TOKENS:+--max-total-tokens "$MAX_TOKENS"} ${ONLY:+--only $ONLY} | tee evals/summary.txt
       - name: Summary
         if: always()
         run: |

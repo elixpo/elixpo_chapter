@@ -3,12 +3,11 @@ import { ChapterHero } from '@/app/components/ChapterHero'
 import { CommandLine } from '@/app/components/CopyButton'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
+import { CatalogBrowser } from '@/app/components/CatalogBrowser'
 import { SkillIcon } from '@/app/components/SkillIcon'
 import { NextChapter } from '@/app/components/Story'
-import { marketplacePackages } from '@/lib/marketplace'
+import { CONTRIBUTING_URL, NEW_SKILL_ISSUE_URL, SKILL_ISSUES_URL, catalogCards } from '@/lib/catalog'
 import { pageMetadata } from '@/lib/seo'
-
-const REPO = 'https://github.com/elixpo/crumb.elixpo'
 
 export const metadata = pageMetadata({
   title: 'Skills',
@@ -18,9 +17,9 @@ export const metadata = pageMetadata({
 })
 
 const STEPS = [
-  { title: 'Look around', copy: 'See every skill, what it is for and what it needs.', command: '/marketplace' },
-  { title: 'Install one', copy: 'Crumb checks the files first. Nothing turns on yet.', command: '/marketplace install crumb/code-review' },
-  { title: 'Turn it on', copy: 'Switch it on once you have read what it does. Off again any time.', command: '/skills load code-review' },
+  { title: 'Look around', copy: 'Search the catalog from your shell, or browse it below.', command: 'crumb skill search review' },
+  { title: 'Install one', copy: 'Crumb checks the files first. Nothing turns on yet.', command: 'crumb skill install crumb/code-review' },
+  { title: 'Turn it on', copy: 'Switch it on once you have read what it does. Off again any time.', command: 'crumb skill enable code-review' },
 ]
 
 const PLANNED = [
@@ -29,7 +28,7 @@ const PLANNED = [
   { icon: 'incident' as const, title: 'Outage investigator', copy: 'Collect clues, build a timeline and suggest safe ways to recover.' },
 ]
 
-const skills = marketplacePackages.filter(entry => entry.skills?.length)
+const cards = catalogCards()
 
 export default function SkillsPage() {
   return <><SiteHeader /><main className="story-page">
@@ -41,7 +40,7 @@ export default function SkillsPage() {
     >
       <div className="button-row">
         <a className="button" href="#available">See available skills</a>
-        <a className="button button-secondary" href={`${REPO}/issues/new?template=skill.yml`} target="_blank" rel="noreferrer">Suggest a skill</a>
+        <Link className="button button-secondary" href="/docs/write-a-skill">Write a skill</Link>
       </div>
     </ChapterHero>
 
@@ -52,27 +51,21 @@ export default function SkillsPage() {
 
       <section className="story-section">
         <h2 className="story-heading">Add a skill in three steps</h2>
-        <p className="story-intro">Type these inside Crumb. Lines starting with <code>/</code> are Crumb&apos;s own commands.</p>
+        <p className="story-intro">Run these in your shell. Inside Crumb, the same commands start with <code>/skill</code>.</p>
         <ol className="card-grid card-grid-3 numbered-cards">
           {STEPS.map((step, index) => <li className="card" key={step.title}>
             <span className="step-number">{index + 1}</span>
             <h3>{step.title}</h3>
             <p>{step.copy}</p>
-            <CommandLine command={step.command} prompt="›" />
+            <CommandLine command={step.command} />
           </li>)}
         </ol>
       </section>
 
       <section className="story-section" id="available">
-        <h2 className="story-heading">Available now</h2>
-        <div className="card-grid card-grid-2">
-          {skills.map(skill => <article className="card package-card" key={skill.id}>
-            <div className="package-head"><SkillIcon kind="code" /><div><h3>{skill.display_name}</h3><code>{skill.id}</code></div><span className="version-chip">v{skill.version}</span></div>
-            <p>{skill.description}</p>
-            <CommandLine command={`/marketplace install ${skill.id}`} prompt="›" />
-            {skill.skills?.[0] && <CommandLine command={`/skills load ${skill.skills[0].id}`} prompt="›" />}
-          </article>)}
-        </div>
+        <h2 className="story-heading">Browse skills and plugins</h2>
+        <p className="story-intro">Built-in skills ship with Crumb. Community skills are written by others and ship with Crumb too. Marketplace packages are installed when you ask. Open any entry to read exactly what it tells the agent.</p>
+        <CatalogBrowser entries={cards} initialType="skill" contributeHref="#contribute" />
       </section>
 
       <section className="story-section">
@@ -86,14 +79,16 @@ export default function SkillsPage() {
         </div>
       </section>
 
-      <section className="story-section help-band">
+      <section className="story-section help-band" id="contribute">
         <div>
-          <h2>You don&apos;t need to code to write a skill.</h2>
-          <p>Describe a job you repeat, give two or three example requests, and say what the agent should never do. That description is most of the skill; we help turn it into one.</p>
+          <h2>Contribute a skill.</h2>
+          <p>A skill is one Markdown file, so you don&apos;t need to write code. Send one as a pull request, or describe a job you repeat and we will help turn it into a skill. Open requests carry the <code>skill-request</code> label.</p>
         </div>
         <div className="button-row">
-          <a className="button" href={`${REPO}/issues/new?template=skill.yml`} target="_blank" rel="noreferrer">Describe a workflow</a>
-          <Link className="button button-secondary" href="/contribute">Other ways to help</Link>
+          <Link className="button" href="/docs/write-a-skill">Write a skill</Link>
+          <a className="button button-secondary" href={NEW_SKILL_ISSUE_URL} target="_blank" rel="noreferrer">Request a skill</a>
+          <a className="button button-secondary" href={SKILL_ISSUES_URL} target="_blank" rel="noreferrer">Open requests</a>
+          <a className="button button-secondary" href={CONTRIBUTING_URL} target="_blank" rel="noreferrer">Contributing guide</a>
         </div>
       </section>
 

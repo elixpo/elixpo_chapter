@@ -1,7 +1,7 @@
 # Repository classification decisions
 
 **Decision owner:** Elixpo maintainers  
-**Current verification:** 2026-10-17  
+**Current verification:** 2026-12-22  
 **Canonical inventory:** [`content/repositories.json`](../../content/repositories.json)
 
 This record documents how Elixpo verifies the public classification of every
@@ -46,6 +46,10 @@ Each `verified` inventory record has passed all applicable checks below:
 - `cypher` is an incubating core application. The rename from `Cypher-3.0`
   preserves repository history; it does not imply that the prototype is a
   production-ready security service.
+- `chat.elixpo` is an incubating core application. It was reopened on 2026-12-22 to
+  combine Elixpo Chat and Elixpo Art in one product. It becomes active when the new
+  version is live.
+- `art.elixpo` remains archived. Its code and history continue in `chat.elixpo`.
 - `wozformer` is an active research project. Its implementation and paper draft
   are public, but no WozFormer paper is currently represented as released or
   peer reviewed.

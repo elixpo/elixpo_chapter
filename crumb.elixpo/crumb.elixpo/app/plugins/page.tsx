@@ -1,15 +1,13 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { BrandIcon, type BrandSlug, type GlyphName } from '@/app/components/BrandIcon'
+import { CatalogBrowser } from '@/app/components/CatalogBrowser'
 import { ChapterHero } from '@/app/components/ChapterHero'
-import { CommandLine } from '@/app/components/CopyButton'
 import { SiteFooter } from '@/app/components/SiteFooter'
 import { SiteHeader } from '@/app/components/SiteHeader'
 import { Illustration, NextChapter } from '@/app/components/Story'
-import { marketplacePackages } from '@/lib/marketplace'
+import { REPO, catalogCards } from '@/lib/catalog'
 import { pageMetadata } from '@/lib/seo'
-
-const REPO = 'https://github.com/elixpo/crumb.elixpo'
 
 export const metadata = pageMetadata({
   title: 'Plugins',
@@ -39,7 +37,7 @@ const RULES = [
   { title: 'Removing it is clean', copy: 'Uninstall a tool and Crumb keeps working exactly as before, as a normal terminal.' },
 ]
 
-const mcps = marketplacePackages.filter(entry => entry.mcp_servers?.length)
+const cards = catalogCards()
 
 function Row({ icon, name, tag, copy, action, children }: { icon: Icon; name: string; tag?: ReactNode; copy: string; action?: ReactNode; children?: ReactNode }) {
   return <li className="connector-row">
@@ -88,25 +86,19 @@ export default function PluginsPage() {
         </ul>
       </section>
 
-      {mcps.length > 0 && <section className="story-section connector-section" id="marketplace">
+      <section className="story-section connector-section" id="marketplace">
         <p className="eyebrow">Marketplace</p>
         <h2 className="story-heading">Add more tools</h2>
-        <p className="story-intro">Inside Crumb, run the command shown for a tool. Crumb checks the files before installing, and nothing turns on by itself.</p>
-        <ul className="connector-list">
-          {mcps.map(plugin => <Row
-            key={plugin.id}
-            icon={{ glyph: 'package' }}
-            name={plugin.display_name}
-            tag={<span className="connector-tag">v{plugin.version}</span>}
-            copy={plugin.description}
-          ><CommandLine command={`/marketplace install ${plugin.id}`} prompt="›" /></Row>)}
+        <p className="story-intro">Inside Crumb, run the command shown for a plugin. Crumb checks the files before installing, and nothing turns on by itself. Switch the filter to see skills too.</p>
+        <CatalogBrowser entries={cards} initialType="plugin" contributeHref="/docs/write-a-skill" />
+        <ul className="connector-list catalog-own-mcp">
           <li className="connector-row connector-row-more">
             <span className="brand-icon brand-icon-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
             <div className="connector-row-body"><h3>Your own MCP server</h3><p>Add any MCP server to the project, switch it on, and choose which of its tools the agent may use.</p></div>
             <div className="connector-row-action"><Link className="button button-secondary button-small" href="/docs/mcp">MCP guide</Link></div>
           </li>
         </ul>
-      </section>}
+      </section>
 
       <section className="story-section connector-section" id="plugins-or-connect">
         <h2 className="story-heading">Plugins or Connect?</h2>

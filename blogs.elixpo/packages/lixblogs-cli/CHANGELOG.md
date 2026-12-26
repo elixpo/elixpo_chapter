@@ -4,6 +4,8 @@ Release notes are generated from merged pull requests. This file records contrac
 
 ## Unreleased
 
+- Reject unknown `--env` and `LIXBLOGS_ENV` values in `resolveConfig` with an error naming valid environments instead of falling back to the production OAuth client with the mock auth provider.
+- Count words in `lixblogs blog publish` using the same block rules as the API (table cells, link labels, joined inline runs, and nested children), preventing crashes on posts with tables.
 - Clarify `--cover-zoom` help text as a `0.5` to `4` factor (`1 = no zoom`) and validate `--cover-zoom`, `--cover-x`, `--cover-y`, and `--license` locally before API requests.
 
 ## 1.8.2

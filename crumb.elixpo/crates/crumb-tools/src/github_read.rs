@@ -302,7 +302,7 @@ async fn run_with_token(
     )))
 }
 
-fn status_message(status: StatusCode, authenticated: bool) -> Option<String> {
+pub(crate) fn status_message(status: StatusCode, authenticated: bool) -> Option<String> {
     if status.is_success() {
         return None;
     }

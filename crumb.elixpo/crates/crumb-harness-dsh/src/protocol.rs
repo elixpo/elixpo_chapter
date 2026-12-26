@@ -93,6 +93,8 @@ pub enum HarnessActivity {
     ToolStarted {
         name: String,
         detail: Option<String>,
+        /// The tool call's id, when the harness reports one.
+        id: Option<String>,
     },
     ApprovalRequired {
         name: String,
@@ -101,10 +103,16 @@ pub enum HarnessActivity {
         name: String,
         bytes: Option<u64>,
         content: Option<String>,
+        id: Option<String>,
     },
     ToolFinished {
         name: String,
         success: bool,
+        id: Option<String>,
+        /// A short summary such as `exit 1`. Never tool output.
+        detail: Option<String>,
+        /// Pages a web tool used.
+        sources: Vec<ActivitySource>,
     },
     FileChanged {
         path: String,
@@ -120,7 +128,20 @@ pub enum HarnessActivity {
     Cancelled,
     Progress {
         label: String,
+        /// The tool call this progress belongs to, if any.
+        id: Option<String>,
     },
+    /// Text for the user that the model never sees.
+    Notice {
+        text: String,
+    },
+}
+
+/// A page a tool used, as its title and address.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ActivitySource {
+    pub title: String,
+    pub url: String,
 }
 
 impl Notification {
@@ -141,9 +162,11 @@ impl Notification {
         let name = tool_name(data);
         match event_type {
             "agent/inbox/spliced" => Some(HarnessActivity::RequestAccepted),
-            "tool/start" | "tool/call" | "tool/requested" => {
-                Some(HarnessActivity::ToolStarted { name, detail: None })
-            }
+            "tool/start" | "tool/call" | "tool/requested" => Some(HarnessActivity::ToolStarted {
+                name,
+                detail: None,
+                id: None,
+            }),
             "approval/requested" | "tool/approval" => {
                 Some(HarnessActivity::ApprovalRequired { name })
             }
@@ -151,14 +174,18 @@ impl Notification {
                 name,
                 bytes: data.get("outputBytes").and_then(Value::as_u64),
                 content: None,
+                id: None,
             }),
             "tool/end" | "tool/completed" => Some(HarnessActivity::ToolFinished {
                 name,
                 success: data.get("success").and_then(Value::as_bool).unwrap_or(true),
+                id: None,
+                detail: None,
+                sources: Vec::new(),
             }),
             "turn/end" => Some(turn_end_activity(data)),
             "assistant/message" => None,
-            other => safe_label(other).map(|label| HarnessActivity::Progress { label }),
+            other => safe_label(other).map(|label| HarnessActivity::Progress { label, id: None }),
         }
     }
 }
@@ -417,6 +444,7 @@ mod tests {
             Some(HarnessActivity::ToolStarted {
                 name: "shell31m run".to_owned(),
                 detail: None,
+                id: None,
             })
         );
         assert!(!format!("{:?}", notification.activity()).contains("secret command"));

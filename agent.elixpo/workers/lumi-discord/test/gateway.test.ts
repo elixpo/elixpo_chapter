@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, mock, test } from "node:test";
 
 import { forLumi, onMessage, requestText } from "../src/chat.ts";
+import { threadHistory } from "../src/discord.ts";
 import { INTENTS, LumiGateway } from "../src/gateway.ts";
 import { tierFromRoles } from "../src/github.ts";
 
@@ -68,6 +69,17 @@ describe("who the message is for", () => {
   test("the mention is taken out of the request", () => {
     assert.equal(requestText(message(), ME), "who mentors crumb?");
   });
+  test("other users' mentions resolve to @global_name or @username; unknown ids stay raw", () => {
+    const msg = message({
+      content: `<@!${ME}> what did <@1316764765628137509> and <@!101> tell <@99999>?`,
+      mentions: [
+        { id: ME, username: "Lumi", global_name: "Lumi" },
+        { id: "1316764765628137509", username: "souvik", global_name: "Souvik" },
+        { id: "101", username: "ada", global_name: null },
+      ],
+    });
+    assert.equal(requestText(msg, ME), "what did @Souvik and @ada tell <@99999>?");
+  });
   test("roles decide the tier", () => {
     assert.equal(tierFromRoles(["111"], ENV), "admin");
     assert.equal(tierFromRoles(["222"], ENV), "mentor");
@@ -123,6 +135,121 @@ describe("onMessage", () => {
     const calls = mockNetwork(0);
     await onMessage(ENV as never, message({ mentions: [] }), ME);
     assert.equal(calls.length, 0);
+  });
+
+  test("hides raw upstream errors behind the bamboo message and logs them", async () => {
+    const calls: Call[] = [];
+    const logged: unknown[][] = [];
+    mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });
+    mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+      const call = { url: String(url), method: init?.method || "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+      calls.push(call);
+      if (call.url.includes("pollinations")) return new Response("bad gateway", { status: 502 });
+      if (call.method === "GET" && /\/channels\/\w+$/.test(call.url)) return Response.json({ id: "c1", type: 11 });
+      if (call.url.endsWith("/typing")) return new Response(null, { status: 204 });
+      return Response.json({ id: "x" });
+    });
+    await onMessage(ENV as never, message(), ME);
+    const [answer] = posts(calls);
+    assert.equal(answer.body.content, "-# I tripped over some bamboo. Try again in a minute.");
+    assert.doesNotMatch(answer.body.content, /502|text model/);
+    assert.equal(logged.length, 1);
+  });
+
+  test("shows the reason for a UserError in the bamboo message", async () => {
+    const calls = mockNetwork(11);
+    mock.method(console, "error", () => {});
+    await onMessage({ ...ENV, POLLINATIONS_KEY: undefined } as never, message(), ME);
+    const [answer] = posts(calls);
+    assert.equal(answer.body.content, "-# I tripped over some bamboo (the text model isn't set up yet). Try again in a minute.");
+  });
+
+  test("thread title and model prompt use resolved @names instead of raw user ids", async () => {
+    const calls = mockNetwork(0);
+    await onMessage(ENV as never, message({
+      content: `<@${ME}> what did <@1316764765628137509> merge?`,
+      mentions: [
+        { id: ME, username: "Lumi" },
+        { id: "1316764765628137509", username: "souvik", global_name: "Souvik" },
+      ],
+    }), ME);
+    const [made] = posts(calls);
+    assert.equal(made.body.name, "💬 what did @Souvik merge?");
+    const prompt = calls.find((c) => c.url.includes("pollinations"))!.body.messages[1].content;
+    assert.match(prompt, /\n\nNew request:\nwhat did @Souvik merge\?$/); // the channel's recent messages come first, as context
+  });
+
+  test("keeps the typing indicator on every 8s while plan() runs and stops after reply or error", async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const calls: Call[] = [];
+    let finishPlan!: (ok: boolean) => void;
+    let planPending = new Promise<boolean>((resolve) => { finishPlan = resolve; });
+
+    mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+      const call = { url: String(url), method: init?.method || "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+      calls.push(call);
+      if (call.url.includes("pollinations")) {
+        const ok = await planPending;
+        if (!ok) return new Response("boom", { status: 500 });
+        return Response.json({ choices: [{ message: { content: JSON.stringify({ reply: "Done.", actions: [] }) } }] });
+      }
+      if (call.url.endsWith("/threads")) return Response.json({ id: "555" });
+      if (call.url.endsWith("/typing")) return new Response(null, { status: 204 });
+      if (call.method === "GET" && /\/channels\/\w+$/.test(call.url)) return Response.json({ id: "c1", type: 0 });
+      return Response.json({ id: "x" });
+    });
+
+    const typingCount = () => calls.filter((c) => c.method === "POST" && c.url.endsWith("/channels/555/typing")).length;
+    const flush = () => new Promise((r) => setImmediate(r));
+
+    const run = onMessage(ENV as never, message(), ME);
+    for (let i = 0; i < 5; i++) await flush();
+    assert.equal(typingCount(), 1);
+
+    t.mock.timers.tick(8000);
+    assert.equal(typingCount(), 2);
+    t.mock.timers.tick(8000);
+    assert.equal(typingCount(), 3);
+
+    finishPlan(true);
+    await run;
+    assert.equal(posts(calls).length, 2);
+
+    t.mock.timers.tick(16000);
+    assert.equal(typingCount(), 3);
+
+    // Error path also stops the typing interval
+    calls.length = 0;
+    planPending = new Promise<boolean>((resolve) => { finishPlan = resolve; });
+    const failedRun = onMessage(ENV as never, message(), ME);
+    for (let i = 0; i < 5; i++) await flush();
+    assert.equal(typingCount(), 1);
+
+    t.mock.timers.tick(8000);
+    assert.equal(typingCount(), 2);
+
+    finishPlan(false);
+    await failedRun;
+    t.mock.timers.tick(16000);
+    assert.equal(typingCount(), 2);
+  });
+});
+
+describe("threadHistory", () => {
+  test("resolves @mentions in earlier thread messages and keeps unknown ids raw", async () => {
+    mock.method(globalThis, "fetch", async () => Response.json([
+      {
+        id: "m2",
+        content: "ask <@1316764765628137509> and <@!101> about <@99999>",
+        author: { id: "42", username: "ada" },
+        mentions: [
+          { id: "1316764765628137509", username: "souvik", global_name: "Souvik" },
+          { id: "101", username: "bob", global_name: null },
+        ],
+      },
+    ]));
+    const history = await threadHistory(ENV as never, "c1", ME);
+    assert.equal(history, "[m1] ada: ask @Souvik and @bob about <@99999>");
   });
 });
 
@@ -194,5 +321,20 @@ describe("LumiGateway", () => {
     assert.ok(gw.ws);
     assert.notEqual(gw.ws, null);
     assert.ok(first);
+  });
+
+  test("a drop followed by a reconnect shows connected and the last error", async () => {
+    const { gw } = fakeGateway({ me: ME, error: "2026-01-01T00:00:00.000Z closed 1006" });
+    const body = await (await gw.fetch(new Request("https://lumi.test/gateway"))).text();
+    assert.equal(body, `connected, logged in as ${ME}; last error: 2026-01-01T00:00:00.000Z closed 1006`);
+  });
+
+  test("after a clean READY, no stale error is shown", async () => {
+    const { gw, store } = fakeGateway({ error: "2026-01-01T00:00:00.000Z closed 1006" });
+    await gw.ensure();
+    await gw.frame(JSON.stringify({ op: 0, s: 1, t: "READY", d: { user: { id: ME }, session_id: "s1", resume_gateway_url: "wss://resume.test" } }));
+    assert.equal(store.has("error"), false);
+    const body = await (await gw.fetch(new Request("https://lumi.test/gateway"))).text();
+    assert.equal(body, `connected, logged in as ${ME}`);
   });
 });

@@ -1,4 +1,11 @@
-export default function PageHero({ person, memberName, image, imageAlt, eyebrow, title, italic, description, facts = [], children }) {
+import { getMemberSectionImagePath } from "@/lib/content";
+
+export default function PageHero({ person, section, memberName, image, imageAlt, eyebrow, title, italic, description, facts = [], children }) {
+  const portrait = person && getMemberSectionImagePath(person, section, image);
+  const portraitAlt = portrait?.startsWith("/assets/shared/")
+    ? ""
+    : imageAlt || `Portrait of ${memberName || person}`;
+
   return (
     <section className="portfolio-page-hero">
       <div className="portfolio-geometry" aria-hidden="true">
@@ -19,8 +26,8 @@ export default function PageHero({ person, memberName, image, imageAlt, eyebrow,
         {person && (
           <figure className="portfolio-page-portrait">
             <img
-              src={image || `/assets/${person}/about/landing-card.webp`}
-              alt={imageAlt || `Portrait of ${memberName || person}`}
+              src={portrait}
+              alt={portraitAlt}
               fetchPriority="high"
             />
           </figure>

@@ -14,8 +14,9 @@
 import type { Env, Json } from "./env.ts";
 import { PROJECTS } from "./data.ts";
 import { REPOS } from "./repos.ts";
+import { type Sources, fill } from "./sources.ts";
 import { member } from "./team.ts";
-import { COLOR, UA, card, clip } from "./ui.ts";
+import { COLOR, UA, UserError, card, clip } from "./ui.ts";
 
 export type Tier = "admin" | "mentor" | "member";
 
@@ -102,7 +103,7 @@ export function check(raw: Json, t: Tier): Action | string {
     action.title = title;
   }
   if (spec.needs.includes("body")) {
-    const body = clip(String(raw.body || "").trim(), 3500);
+    const body = clip(String(raw.body || "").trim(), 60_000); // GitHub allows 65,536
     if (!body) return `${tool} needs some text.`;
     action.body = body;
   }
@@ -182,7 +183,7 @@ export function asker(interaction: Json): { id: string; name: string } {
 }
 
 export async function gh(env: Env, method: string, path: string, body?: unknown): Promise<Json> {
-  if (!env.GITHUB_WRITE_TOKEN) throw new Error("GitHub write access isn't set up yet");
+  if (!env.GITHUB_WRITE_TOKEN) throw new UserError("GitHub write access isn't set up yet");
   const res = await fetch(`https://api.github.com${path}`, {
     method,
     headers: {
@@ -210,6 +211,7 @@ export async function gh(env: Env, method: string, path: string, body?: unknown)
 export interface Result {
   done: string;
   url: string;
+  number?: number; // the issue an open_issue made
 }
 
 /** Runs one checked action. Members' text is neutralised; staff may @mention on purpose. */
@@ -219,7 +221,7 @@ export async function run(env: Env, a: Action, who: string, t: Tier): Promise<Re
     const text = canEdit(t) ? a.body! : neutralise(a.body!);
     const footer = `\n\n---\n<sub>Opened from the Elixpo Discord by **${neutralise(who)}** through Lumi.</sub>`;
     const issue = await gh(env, "POST", `/repos/${org}/${a.repo}/issues`, { title: canEdit(t) ? a.title : neutralise(a.title!), body: text + footer });
-    return { done: `Opened ${a.repo}#${issue.number}: ${a.title}`, url: issue.html_url };
+    return { done: `Opened ${a.repo}#${issue.number}: ${a.title}`, url: issue.html_url, number: Number(issue.number) };
   }
   const base = `/repos/${org}/${a.repo}/issues/${a.number}`;
   const url = `https://github.com/${org}/${a.repo}/issues/${a.number}`;
@@ -284,9 +286,17 @@ export async function run(env: Env, a: Action, who: string, t: Tier): Promise<Re
  * Checks and runs planned actions straight away, logs each change to #mod-log, and returns one line
  * per action for Lumi's reply: ✅ done (with link), ❓ something she needs to ask, ⛔ not allowed, ⚠️ failed.
  */
-export async function applyActions(env: Env, raws: Json[], t: Tier, who: { id: string; name: string }): Promise<string[]> {
+export async function applyActions(env: Env, raws: Json[], t: Tier, who: { id: string; name: string }, sources: Sources = {}): Promise<string[]> {
   const lines: string[] = [];
-  for (const raw of raws.slice(0, 5)) {
+  let opened: { repo: string; number: number } | undefined;
+  for (const planned of raws.slice(0, 5)) {
+    // Labels like {{m2}} or {{file:skill.md}} become the exact text; "number": "new" is the issue just opened.
+    const raw: Json = { ...planned };
+    for (const field of ["title", "body"]) if (typeof raw[field] === "string") raw[field] = fill(raw[field], sources);
+    if (opened && planned.tool !== "open_issue" && (raw.number === "new" || raw.number === undefined || raw.number === null)) {
+      raw.number = opened.number;
+      raw.repo = raw.repo || opened.repo;
+    }
     const a = check(raw, t);
     if (typeof a === "string") {
       lines.push(`${a.endsWith("?") ? "❓" : "⛔"} ${a}`);
@@ -294,6 +304,7 @@ export async function applyActions(env: Env, raws: Json[], t: Tier, who: { id: s
     }
     try {
       const r = await run(env, a, who.name, t);
+      if (a.tool === "open_issue" && r.number) opened = { repo: a.repo, number: r.number };
       lines.push(`✅ [${r.done}](<${r.url}>)`);
       await audit(env, who, t, r.done, r.url);
     } catch (err) {

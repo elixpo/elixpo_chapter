@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { PLATFORMS, type Platform } from '@/lib/platform'
 import { CommandLine } from './CopyButton'
 
@@ -15,6 +15,9 @@ export function InstallPanel({ initialPlatform, version }: { initialPlatform: Pl
   const [platform, setPlatform] = useState<Platform>(initialPlatform)
   const [picked, setPicked] = useState(false)
   const [methodId, setMethodId] = useState(PLATFORMS[initialPlatform].methods[0].id)
+  const baseId = useId()
+  const tabRefs = useRef<Partial<Record<Platform, HTMLButtonElement | null>>>({})
+  const radioRefs = useRef<Record<string, HTMLButtonElement | null>>({})
 
   useEffect(() => {
     if (picked) return
@@ -29,33 +32,90 @@ export function InstallPanel({ initialPlatform, version }: { initialPlatform: Pl
 
   const methods = PLATFORMS[platform].methods
   const method = methods.find(item => item.id === methodId) || methods[0]
+  const panelId = `${baseId}-panel`
+  const tabId = (item: Platform) => `${baseId}-tab-${item}`
+
+  const selectPlatform = (next: Platform) => {
+    setPicked(true)
+    setPlatform(next)
+    setMethodId(PLATFORMS[next].methods[0].id)
+  }
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % ORDER.length
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + ORDER.length) % ORDER.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = ORDER.length - 1
+    if (nextIndex === null) return
+
+    event.preventDefault()
+    const next = ORDER[nextIndex]
+    selectPlatform(next)
+    tabRefs.current[next]?.focus()
+  }
+
+  const handleRadioKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (currentIndex + 1) % methods.length
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (currentIndex - 1 + methods.length) % methods.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = methods.length - 1
+    }
+    if (nextIndex === null) return
+
+    event.preventDefault()
+    const next = methods[nextIndex]
+    setPicked(true)
+    setMethodId(next.id)
+    radioRefs.current[next.id]?.focus()
+  }
 
   return <div className="install-panel" aria-labelledby="install-title">
     <div className="install-panel-head">
       <h2 id="install-title">Install Crumb</h2>
       <span className="version-chip">v{version}</span>
     <div className="segmented" role="tablist" aria-label="Operating system">
-      {ORDER.map(item => <button
+      {ORDER.map((item, index) => <button
         key={item}
+        id={tabId(item)}
+        ref={element => { tabRefs.current[item] = element }}
         type="button"
         role="tab"
         aria-selected={item === platform}
+        aria-controls={panelId}
+        tabIndex={item === platform ? 0 : -1}
         className={item === platform ? 'active' : ''}
-        onClick={() => { setPicked(true); setPlatform(item); setMethodId(PLATFORMS[item].methods[0].id) }}
+        onClick={() => selectPlatform(item)}
+        onKeyDown={event => handleTabKeyDown(event, index)}
       >{PLATFORMS[item].label}</button>)}
     </div>
     </div>
-    <div className="install-methods" role="radiogroup" aria-label="Install method">
-      {methods.map((item, index) => <button
-        key={item.id}
-        type="button"
-        role="radio"
-        aria-checked={item.id === method.id}
-        className={item.id === method.id ? 'active' : ''}
-        onClick={() => { setPicked(true); setMethodId(item.id) }}
-      >{item.label}{index === 0 && <small>Recommended</small>}</button>)}
+    <div
+      id={panelId}
+      role="tabpanel"
+      aria-labelledby={tabId(platform)}
+      className="install-panel-body"
+    >
+      <div className="install-methods" role="radiogroup" aria-label="Install method">
+        {methods.map((item, index) => <button
+          key={item.id}
+          ref={element => { radioRefs.current[item.id] = element }}
+          type="button"
+          role="radio"
+          aria-checked={item.id === method.id}
+          tabIndex={item.id === method.id ? 0 : -1}
+          className={item.id === method.id ? 'active' : ''}
+          onClick={() => { setPicked(true); setMethodId(item.id) }}
+          onKeyDown={event => handleRadioKeyDown(event, index)}
+        >{item.label}{index === 0 && <small>Recommended</small>}</button>)}
+      </div>
+      <CommandLine command={method.command} />
+      <p className="install-note">{method.note}</p>
     </div>
-    <CommandLine command={method.command} />
-    <p className="install-note">{method.note}</p>
   </div>
 }

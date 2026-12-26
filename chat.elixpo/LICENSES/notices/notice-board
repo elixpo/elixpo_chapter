@@ -9,13 +9,9 @@ Primary runtime dependencies (see package.json for the authoritative list and
 versions):
 
   * Next.js, React, React DOM        - MIT
-  * ai (Vercel AI SDK), @ai-sdk/*    - Apache-2.0
-  * framer-motion                    - MIT
-  * gsap                             - GreenSock Standard "No Charge"
+  * react-markdown, remark-gfm       - MIT
   * lucide-react                     - ISC
-  * marked                           - MIT
   * nanoid                           - MIT
-  * next-themes                      - MIT
   * sonner                           - MIT
   * cloudinary                       - MIT
   * dotenv                           - BSD-2-Clause

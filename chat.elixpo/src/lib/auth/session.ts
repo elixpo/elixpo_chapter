@@ -1,73 +1,108 @@
-import { SignJWT, jwtVerify } from 'jose';
+import { randomToken, sha256Hex } from "@/lib/server/crypto";
+import { getDb } from "@/lib/server/env";
 
-// Define the Cloudflare KV binding interface
-export interface AuthEnv {
-  ELIXPO_SESSIONS: KVNamespace;
-  JWT_SECRET: string;
-}
+const COOKIE = "elixpo_session";
+const LIFETIME_SECONDS = 15 * 24 * 60 * 60;
 
-export interface Session {
+export interface SessionUser {
   id: string;
-  userId: string;
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
+  email: string;
+  username: string | null;
+  displayName: string;
+  avatarUrl: string | null;
 }
 
-export async function createSession(
-  sessionData: Omit<Session, 'id'>,
-  env: AuthEnv
-): Promise<string> {
-  const sessionId = crypto.randomUUID();
-  const session: Session = { ...sessionData, id: sessionId };
+const DEV_USER: SessionUser = {
+  id: "dev-user-local",
+  email: "dev@elixpo.local",
+  username: "dev",
+  displayName: "Dev User",
+  avatarUrl: null,
+};
 
-  // Store in KV with an expiration equivalent to the refresh token life (e.g., 30 days)
-  await env.ELIXPO_SESSIONS.put(sessionId, JSON.stringify(session), {
-    expirationTtl: 60 * 60 * 24 * 30, // 30 days
-  });
+/** The local sign-in bypass can never switch on in a production build. */
+const devBypass = () => process.env.NODE_ENV !== "production" && process.env.DEV_SKIP_AUTH === "true";
 
-  // Create an encrypted JWT for the cookie, wrapping the session ID
-  const secret = new TextEncoder().encode(env.JWT_SECRET);
-  const jwt = await new SignJWT({ sessionId })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime('30d')
-    .sign(secret);
-
-  return jwt;
-}
-
-export async function validateSession(
-  jwt: string,
-  env: AuthEnv
-): Promise<Session | null> {
-  try {
-    const secret = new TextEncoder().encode(env.JWT_SECRET);
-    const { payload } = await jwtVerify(jwt, secret);
-    const sessionId = payload.sessionId as string;
-
-    if (!sessionId) return null;
-
-    const sessionStr = await env.ELIXPO_SESSIONS.get(sessionId);
-    if (!sessionStr) return null;
-
-    return JSON.parse(sessionStr) as Session;
-  } catch (err) {
-    // JWT verification failed or KV read failed
-    return null;
+export function readCookie(header: string | null, name: string): string | null {
+  for (const part of header?.split(";") ?? []) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(rest.join("="));
   }
+  return null;
 }
 
-export async function invalidateSession(jwt: string, env: AuthEnv): Promise<void> {
-  try {
-    const secret = new TextEncoder().encode(env.JWT_SECRET);
-    const { payload } = await jwtVerify(jwt, secret);
-    const sessionId = payload.sessionId as string;
+export function cookie(name: string, value: string, maxAge: number, secure: boolean): string {
+  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+}
 
-    if (sessionId) {
-      await env.ELIXPO_SESSIONS.delete(sessionId);
+export async function upsertUser(user: SessionUser): Promise<{ isNew: boolean }> {
+  const db = await getDb();
+  const now = Date.now();
+  const existing = await db.prepare("SELECT id FROM users WHERE id = ?").bind(user.id).first();
+  await db
+    .prepare(
+      `INSERT INTO users (id, email, username, display_name, avatar_url, created_at, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET email = excluded.email, username = excluded.username, display_name = excluded.display_name,
+         avatar_url = excluded.avatar_url, last_seen_at = excluded.last_seen_at`,
+    )
+    .bind(user.id, user.email, user.username, user.displayName, user.avatarUrl, now, now)
+    .run();
+  return { isNew: !existing };
+}
+
+export async function createSession(userId: string, secure: boolean): Promise<string> {
+  const db = await getDb();
+  const token = randomToken();
+  const now = Date.now();
+  await db.batch([
+    db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(now),
+    db
+      .prepare("INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256Hex(token), userId, now, now + LIFETIME_SECONDS * 1000),
+  ]);
+  return cookie(COOKIE, token, LIFETIME_SECONDS, secure);
+}
+
+export async function getSessionUser(cookieHeader: string | null): Promise<SessionUser | null> {
+  if (devBypass()) {
+    await upsertUser(DEV_USER);
+    return DEV_USER;
+  }
+  const token = readCookie(cookieHeader, COOKIE);
+  if (!token) return null;
+  const row = await (await getDb())
+    .prepare(
+      `SELECT u.id, u.email, u.username, u.display_name, u.avatar_url
+         FROM auth_sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ? AND s.expires_at > ?`,
+    )
+    .bind(await sha256Hex(token), Date.now())
+    .first<{
+      id: string;
+      email: string;
+      username: string | null;
+      display_name: string | null;
+      avatar_url: string | null;
+    }>();
+  return (
+    row && {
+      id: row.id,
+      email: row.email,
+      username: row.username,
+      displayName: row.display_name || row.email.split("@")[0],
+      avatarUrl: row.avatar_url,
     }
-  } catch (err) {
-    // Ignore invalid JWTs on logout
+  );
+}
+
+export async function endSession(cookieHeader: string | null): Promise<string> {
+  const token = readCookie(cookieHeader, COOKIE);
+  if (token) {
+    await (await getDb())
+      .prepare("DELETE FROM auth_sessions WHERE token_hash = ?")
+      .bind(await sha256Hex(token))
+      .run();
   }
+  return cookie(COOKIE, "", 0, false);
 }

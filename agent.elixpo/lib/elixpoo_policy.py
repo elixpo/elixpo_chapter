@@ -50,8 +50,31 @@ def guest_reply_text(author: str) -> str:
 ORG_MEMBER_ASSOCIATIONS = frozenset({"OWNER", "MEMBER"})
 
 
+_FENCE = re.compile(r"```.*?(```|$)", re.DOTALL)
+
+
+def instruction_text(text: str) -> str:
+    """The part of a comment that is the request itself, not material pasted with it.
+
+    People paste specs, logs and code under "@elixpoo update the description with this". Only the
+    paragraph that mentions @elixpoo (plus the next one, when the mention stands alone) is the
+    instruction; code blocks, quotes and everything below are material for the description.
+    """
+    text = _FENCE.sub(" ", text or "")
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    paragraphs = ["\n".join(line for line in p.splitlines() if not line.lstrip().startswith(">")) for p in paragraphs]
+    paragraphs = [p for p in paragraphs if p.strip()]
+    if not paragraphs:
+        return ""
+    at = next((i for i, p in enumerate(paragraphs) if re.search(r"@elixpoo\b", p, re.IGNORECASE)), 0)
+    picked = paragraphs[at]
+    if len(re.sub(r"@elixpoo\b", "", picked, flags=re.IGNORECASE).split()) < 3 and at + 1 < len(paragraphs):
+        picked += "\n" + paragraphs[at + 1]
+    return picked
+
+
 def is_coding_request_text(text: str) -> bool:
-    text = text or ""
+    text = instruction_text(text)
     if _CODE_CHANGE.search(text):
         return True
     return bool(_SOLVE.search(text)) and not _METADATA.search(text)

@@ -69,11 +69,20 @@ export function notice(title: string, description: string, color = COLOR.info): 
   return { embeds: [card({ title, description, color })], flags: EPHEMERAL };
 }
 
-export function errorReply(message: string): Json {
+/** An error whose message is safe to show directly to Discord users. */
+export class UserError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserError";
+  }
+}
+
+export function errorReply(err: unknown): Json {
+  const detail = err instanceof UserError ? ` (${err.message})` : "";
   return {
     embeds: [card({
       title: "Something went wrong", color: COLOR.down,
-      description: `I couldn't do that just now (${message}). Try again in a minute; if it keeps failing, tell a maintainer in #help.`,
+      description: `I couldn't do that just now${detail}. Try again in a minute; if it keeps failing, tell a maintainer in #help.`,
     })],
   };
 }

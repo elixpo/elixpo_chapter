@@ -99,7 +99,7 @@ pub fn load_dir(dir: &Path) -> (Vec<CustomAgent>, Vec<String>) {
         .filter(|path| path.extension().is_some_and(|ext| ext == "md") && path.is_file())
         .collect::<Vec<_>>();
     paths.sort();
-    let mut agents = Vec::new();
+    let mut agents: Vec<CustomAgent> = Vec::new();
     let mut warnings = Vec::new();
     for path in paths {
         if agents.len() == MAX_AGENTS_PER_DIR {
@@ -110,7 +110,22 @@ pub fn load_dir(dir: &Path) -> (Vec<CustomAgent>, Vec<String>) {
             break;
         }
         match read_definition(&path) {
-            Ok(agent) => agents.push(agent),
+            Ok(agent) => {
+                if let Some(prev) = agents
+                    .iter_mut()
+                    .find(|existing| existing.name.eq_ignore_ascii_case(&agent.name))
+                {
+                    let replaced = std::mem::replace(prev, agent);
+                    warnings.push(format!(
+                        "{}: skipped, duplicate agent name `{}` (overridden by {})",
+                        replaced.source.display(),
+                        replaced.name,
+                        path.display()
+                    ));
+                } else {
+                    agents.push(agent);
+                }
+            }
             Err(error) => warnings.push(format!("{}: skipped, {error:#}", path.display())),
         }
     }
@@ -392,6 +407,30 @@ mod tests {
             CustomAgentSet::load(missing, Some(missing)),
             CustomAgentSet::default()
         );
+    }
+
+    #[test]
+    fn duplicate_names_in_one_folder_warn_and_keep_later_definition() {
+        let dir = tempfile::TempDir::new().expect("dir");
+        std::fs::write(
+            dir.path().join("a.md"),
+            "---\nname: reviewer\ndescription: first\n---\nfirst body",
+        )
+        .expect("write");
+        std::fs::write(
+            dir.path().join("b.md"),
+            "---\nname: REVIEWER\ndescription: second\n---\nsecond body",
+        )
+        .expect("write");
+
+        let (agents, warnings) = super::load_dir(dir.path());
+        assert_eq!(agents.len(), 1);
+        assert_eq!(agents[0].name, "REVIEWER");
+        assert_eq!(agents[0].description, "second");
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("a.md: skipped, duplicate agent name `reviewer`"));
+        assert!(warnings[0].contains("b.md"));
+        assert!(!warnings[0].contains('\n'));
     }
 
     struct Noop;

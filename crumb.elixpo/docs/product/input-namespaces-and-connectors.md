@@ -31,7 +31,7 @@ never interpreted as prompts or passed to the native shell accidentally.
 - `/model` — inspect or select a model route
 - `/effort` — inspect or set reasoning effort
 - `/session list|inspect|resume|search|rename|archive|restore|export|delete` — manage redacted agent sessions
-- `/context` — show the context budget and attached references
+- `/context` — show what fills the context window, by source, then the attached references (see [Context breakdown](../development/context-breakdown.md))
 - `/attach` and `/detach` — manage files, folders, or connector resources
 - `/connectors` — list, connect, inspect, or revoke integrations
 - `/skill search|inspect|install|enable|disable|run|remove|doctor` — manage and explicitly run skill packages

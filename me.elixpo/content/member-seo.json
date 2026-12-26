@@ -361,5 +361,78 @@
       "Elixpo",
       "JIS University"
     ]
+  },
+  "prodipta": {
+    "title": "Prodipta Nayeb — Full-Stack Developer | Elixpo",
+    "description": "Prodipta Nayeb is a full-stack developer building scalable web applications and AI-powered solutions, with a focus on frontend development and machine learning.",
+    "givenName": "Prodipta",
+    "familyName": "Nayeb",
+    "jobTitle": "Full-Stack Developer",
+    "aliases": [
+      "Prodipta",
+      "Alone-Prodipta"
+    ],
+    "keywords": [
+      "full-stack developer",
+      "frontend development",
+      "backend development",
+      "web applications",
+      "React",
+      "Node.js",
+      "Express",
+      "MongoDB",
+      "Flutter & Dart"
+    ],
+    "knowsAbout": [
+      "Frontend Development",
+      "Backend Development",
+      "Web Applications",
+      "React",
+      "Node.js",
+      "Express",
+      "MongoDB",
+      "Flutter & Dart"
+    ],
+    "affiliations": [
+      "Elixpo"
+    ]
+  },
+  "faizan": {
+    "title": "Faizan Naeem — Full-Stack Engineer & Open-Source Contributor | Elixpo",
+    "description": "Faizan Naeem is a full-stack engineer and open-source contributor building web products with TypeScript, React, Next.js, and Node.js, and a community manager at CS Connect Pakistan.",
+    "givenName": "Faizan",
+    "familyName": "Naeem",
+    "jobTitle": "Full-Stack Engineer & Product Builder",
+    "aliases": [
+      "Faizan",
+      "FaiziNerd"
+    ],
+    "keywords": [
+      "full-stack engineer",
+      "product builder",
+      "open source contributor",
+      "Next.js developer",
+      "React developer",
+      "TypeScript",
+      "Node.js",
+      "Pakistan",
+      "HackScout",
+      "Hostel Hub",
+      "CS Connect Pakistan"
+    ],
+    "knowsAbout": [
+      "Full-Stack Development",
+      "TypeScript",
+      "React",
+      "Next.js",
+      "Node.js",
+      "Express.js",
+      "PostgreSQL",
+      "Open Source"
+    ],
+    "affiliations": [
+      "CS Connect Pakistan",
+      "Elixpo"
+    ]
   }
 }

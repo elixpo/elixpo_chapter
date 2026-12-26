@@ -46,6 +46,10 @@ function cleanPath(raw: unknown): string | null {
   return path;
 }
 
+function isElixpoUrl(url: URL): boolean {
+  return url.protocol === "https:" && (url.hostname === "elixpo.com" || url.hostname.endsWith(".elixpo.com"));
+}
+
 /** Validates a reading tool; returns a reason string when it can't run. */
 export function checkKnowledge(raw: Json): Knowledge | string {
   const tool = String(raw?.tool || "");
@@ -56,7 +60,7 @@ export function checkKnowledge(raw: Json): Knowledge | string {
     } catch {
       return "That isn't a web address.";
     }
-    if (url.protocol !== "https:" || !(url.hostname === "elixpo.com" || url.hostname.endsWith(".elixpo.com"))) return "I only read pages on elixpo.com.";
+    if (!isElixpoUrl(url)) return "I only read pages on elixpo.com.";
     return { tool: "web", url: url.toString() };
   }
   if (tool === "search_code") {
@@ -133,6 +137,15 @@ export async function runKnowledge(env: Env, k: Knowledge): Promise<string> {
       }).join("\n");
     }
     const res = await fetch(k.url, { headers: { "user-agent": UA, accept: "text/html,text/plain" }, signal: timeout, redirect: "follow" });
+    if (res.url) {
+      let finalUrl: URL;
+      try {
+        finalUrl = new URL(res.url);
+      } catch {
+        return `${k.url} leads off elixpo.com, so I didn't read it.`;
+      }
+      if (!isElixpoUrl(finalUrl)) return `${k.url} leads off elixpo.com, so I didn't read it.`;
+    }
     if (!res.ok) return `${k.url}: the site answered ${res.status}.`;
     const text = pageText(await res.text());
     return `${k.url}:\n${clip(text, READ_LIMIT)}`;

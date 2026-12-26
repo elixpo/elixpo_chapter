@@ -26,7 +26,7 @@
       "source": "https://crumb.elixpo.com/marketplace/packages/code-review",
       "compatibility": {
         "minimum_crumb_version": "0.1.0",
-        "maximum_crumb_version_exclusive": "2.0.0",
+        "maximum_crumb_version_exclusive": "3.0.0",
         "platforms": [
           "linux",
           "macos",
@@ -80,7 +80,7 @@
       "source": "https://crumb.elixpo.com/marketplace/packages/rust-quality",
       "compatibility": {
         "minimum_crumb_version": "0.1.0",
-        "maximum_crumb_version_exclusive": "2.0.0",
+        "maximum_crumb_version_exclusive": "3.0.0",
         "platforms": [
           "linux",
           "macos",
@@ -134,7 +134,7 @@
       "source": "https://crumb.elixpo.com/marketplace/packages/workspace-mcp",
       "compatibility": {
         "minimum_crumb_version": "0.1.0",
-        "maximum_crumb_version_exclusive": "2.0.0",
+        "maximum_crumb_version_exclusive": "3.0.0",
         "platforms": [
           "linux",
           "macos",

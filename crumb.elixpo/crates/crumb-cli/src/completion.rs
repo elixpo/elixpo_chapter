@@ -43,7 +43,9 @@ impl Completer for CrumbCompleter {
             return CompletionResult::fresh(Vec::new());
         };
         let (_, token) = current_token(prefix);
-        let suggestions = if prefix.starts_with('/') && !prefix.contains('\n') {
+        let suggestions = if let Some(argument) = prefix.strip_prefix(ADD_DIR_PREFIX) {
+            add_dir_suggestions(argument, pos, &self.workspace.get())
+        } else if prefix.starts_with('/') && !prefix.contains('\n') {
             slash_suggestions(prefix, pos, &self.workspace.get())
         } else if token.starts_with('@') {
             reference_suggestions(prefix, pos, &self.workspace.get())
@@ -54,6 +56,23 @@ impl Completer for CrumbCompleter {
         };
         CompletionResult::fresh(suggestions)
     }
+}
+
+const ADD_DIR_PREFIX: &str = "/add-dir ";
+
+/// Folders for `/add-dir <path>`, or the session's added directories for
+/// `/add-dir remove <path>`.
+fn add_dir_suggestions(argument: &str, pos: usize, workspace: &Path) -> Vec<Suggestion> {
+    crate::add_dir::completion_candidates(argument, workspace)
+        .into_iter()
+        .map(|(value, description)| Suggestion {
+            display_override: Some(palette_row(&value, &description)),
+            span: Span::new(ADD_DIR_PREFIX.len(), pos),
+            append_whitespace: !value.ends_with(['/', ' ']),
+            value,
+            ..Suggestion::default()
+        })
+        .collect()
 }
 
 fn help_suggestions(line: &str, pos: usize, workspace: &Path) -> Vec<Suggestion> {
@@ -154,14 +173,20 @@ fn model_actions(config: &AgentConfig) -> Vec<(String, String, String)> {
                 let selection = format!("{provider_id}/{}", model.id);
                 let is_selected = selected
                     .is_some_and(|route| route.provider == *provider_id && route.model == model.id);
-                let description = model
+                let name = model
                     .display_name
                     .as_deref()
                     .unwrap_or(provider.display_name.as_str());
+                // Labelled from the config alone: completion never probes.
+                let description = if crate::local_models::is_local_provider(provider_id, provider) {
+                    format!("{name} · local · {}", crate::local_models::LOCAL_LABEL)
+                } else {
+                    name.to_owned()
+                };
                 (
                     format!("? model {selection}"),
                     format!("/model use {selection}"),
-                    selection_description(description, is_selected),
+                    selection_description(&description, is_selected),
                 )
             })
         })
@@ -252,6 +277,12 @@ fn slash_suggestions(prefix: &str, pos: usize, workspace: &Path) -> Vec<Suggesti
     commands.extend(configured_pack_actions(workspace));
     commands.extend(configured_skill_actions(workspace));
     commands.extend(crate::custom_commands::completion_entries(workspace));
+    if prefix.starts_with("/style") {
+        commands.extend(crate::output_styles::completion_entries(workspace));
+    }
+    if prefix.starts_with("/theme") {
+        commands.extend(crate::theme_command::completion_entries());
+    }
     commands
         .into_iter()
         .filter(|(usage, _)| usage.starts_with(prefix))

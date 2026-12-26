@@ -1,5 +1,9 @@
 """Post the welcome comment on every open pull request, once per pull request.
 
+The Lumi Worker posts it the moment a pull request opens (an organisation webhook calls
+workers/lumi-discord/src/welcome.ts, which renders the same text and marker). This sweep is the
+backup: it catches anything the webhook missed and skips pull requests that already have it.
+
 A scheduled sweep instead of a per-repository trigger: pull requests from forks
 never receive secrets on `pull_request`, and Elixpo does not use
 `pull_request_target`. The sweep reads open public pull requests across the

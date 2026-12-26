@@ -127,6 +127,8 @@ async function snapshot(env: Env) {
   return { generatedAt: new Date().toISOString(), repository, runs, work: [...pulls, ...issues].sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)), commits, receipts, security: securityEvents(runs as unknown as JsonObject[], receipts), warnings };
 }
 
+const SNAPSHOT_CACHE_URL = "https://agent.elixpo.com/api/snapshot";
+
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { "cache-control": status === 200 ? "public, max-age=15, s-maxage=30, stale-while-revalidate=60" : "no-store", "access-control-allow-origin": "*", "x-content-type-options": "nosniff" } });
 }
@@ -139,11 +141,12 @@ export default {
     if (url.pathname === "/api/health" || url.pathname === "/health") return json({ status: "ok", service: "agent-elixpo-api" });
     if (url.pathname !== "/api/snapshot" && url.pathname !== "/snapshot") return json({ error: "not_found" }, 404);
     const cache = caches.default;
-    const cached = await cache.match(request);
+    const cacheKey = new Request(SNAPSHOT_CACHE_URL);
+    const cached = await cache.match(cacheKey);
     if (cached) return cached;
     try {
       const response = json(await snapshot(env));
-      context.waitUntil(cache.put(request, response.clone()));
+      context.waitUntil(cache.put(cacheKey, response.clone()));
       return response;
     } catch (error) {
       return json({ error: "snapshot_failed", detail: error instanceof Error ? error.message : "unknown error" }, 502);

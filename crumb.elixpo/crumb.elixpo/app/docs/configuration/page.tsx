@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { LATEST_VERSION } from '@/lib/release'
 import { pageMetadata } from '@/lib/seo'
 import { Callout, Code, OptionTable } from '../DocsKit'
 
@@ -33,6 +34,7 @@ export default function ConfigurationPage() {
       [<code key="9">checks</code>, 'The automatic check after edits.', <Link key="l" href="/docs/hooks#checks">Checks</Link>],
       [<code key="10">sessions</code>, 'Whether conversations are saved.', <Link key="l" href="/docs/sessions">Sessions</Link>],
       [<code key="11">status_line</code>, 'Your own command for the footer.', <a key="l" href="#status-line">Below</a>],
+      [<code key="12">additional_directories</code>, 'Folders outside the project the agent may use in every session.', <Link key="l" href="/docs/permissions#add-dir">Extra directories</Link>],
     ]} />
 
     <h2 id="limits">Limits</h2>
@@ -64,7 +66,7 @@ export default function ConfigurationPage() {
   "context_tokens": 12800,
   "context_budget_tokens": 256000,
   "git_branch": "main",
-  "version": "1.9.0"
+  "version": "${LATEST_VERSION}"
 }`}</Code>
     <p><code>session_id</code> and <code>git_branch</code> are <code>null</code> when not known. The first line of stdout is shown. Colour codes (SGR) are kept; every other control character or escape sequence is removed, and the line is cut to the terminal width.</p>
     <p>The command never holds up the terminal. It runs in the background and is stopped after 500 ms. Crumb keeps the last output and runs the command again when a request ends, when you change folder, and otherwise at most every 3 seconds. If the command fails, times out or prints nothing, the default footer comes back without an error. The status line shows in the full-screen view only.</p>

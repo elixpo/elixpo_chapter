@@ -19,14 +19,19 @@ export default function JoinedToast() {
     return () => clearTimeout(t);
   }, []);
 
-  if (!msg) return null;
   return (
     <div
-      style={{ position: 'fixed', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 300, backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' }}
-      className="px-4 py-2.5 rounded-xl text-[13px] font-medium shadow-2xl flex items-center gap-2"
+      role="status"
+      aria-live="polite"
+      style={msg ? { position: 'fixed', top: 70, left: '50%', transform: 'translateX(-50%)', zIndex: 300, backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-default)' } : undefined}
+      className={msg ? 'px-4 py-2.5 rounded-xl text-[13px] font-medium shadow-2xl flex items-center gap-2' : undefined}
     >
-      <ion-icon name="checkmark-circle" style={{ fontSize: '17px', color: '#4ade80' }} />
-      <span style={{ color: 'var(--text-primary)' }}>{msg}</span>
+      {msg && (
+        <>
+          <ion-icon name="checkmark-circle" aria-hidden="true" style={{ fontSize: '17px', color: '#4ade80' }} />
+          <span style={{ color: 'var(--text-primary)' }}>{msg}</span>
+        </>
+      )}
     </div>
   );
 }

@@ -86,33 +86,128 @@ Configure it in `.crumb/agent.json`:
 ```
 
 `command` replaces the detected check; `"after_edit": false` turns it off.
+
+While the command sandbox is on, the check runs inside it, the same way as
+agent shell commands (`crumb __sandbox-exec`, the same writable paths, the
+same read-only `.crumb` folder and hidden credential stores), with credential
+variables removed from its environment. A check runs project code the model
+can change: `cargo check` runs build scripts and proc-macros, `tsc` comes from
+`node_modules`, and `checks.command` often starts `make` or a package script.
+This applies to `checks.command` too, even though the user wrote it. A check
+that fails because the sandbox refused a write gets a note that names the
+command and asks the user to run it in their own shell; Crumb never retries a
+check outside the sandbox. With the sandbox off (full access,
+`"permissions": {"sandbox": false}`, other platforms), checks run directly as
+before.
 ## Hooks
 
-Hooks run user commands around native agent tool calls, configured in
+Hooks run user commands around prompts and native agent tool calls, configured in
 `.crumb/agent.json` (project hooks only run in a folder you trusted):
 
 ```json
 "hooks": {
   "pre_tool": [{"command": "./scripts/guard.sh", "tools": ["run_shell"]}],
   "post_tool": [{"command": "cargo fmt --all", "tools": ["edit_file", "write_file"]}],
-  "on_stop": [{"command": "notify-send 'Crumb is done'"}]
+  "on_stop": [{"command": "notify-send 'Crumb is done'"}],
+  "pre_compact": [{"command": "./scripts/save-notes.sh"}],
+  "notification": [{"command": "./scripts/push-to-phone.sh"}],
+  "sub_agent_stop": [{"command": "./scripts/log-helper.sh"}],
+  "session_start": [{"command": "git log --oneline -3"}],
+  "user_prompt_submit": [{"command": "./scripts/check-prompt.sh"}]
 }
 ```
 
 Each hook runs in the workspace with `sh -c` (`cmd /C` on Windows) and gets a
-JSON event on stdin (`event`, `tool`, `arguments`, `workspace`; `status` for
-`on_stop`) plus `CRUMB_HOOK_EVENT` and `CRUMB_WORKSPACE`. `tools` limits a hook
-to some tools (empty or `"*"` means all), and `timeout_secs` defaults to 30.
+JSON event on stdin (`event` and `workspace`, plus the fields below) and
+`CRUMB_HOOK_EVENT` and `CRUMB_WORKSPACE`. `tools` limits a `pre_tool` or
+`post_tool` hook to some tools (empty or `"*"` means all), and `timeout_secs`
+defaults to 30.
 
+- `session_start` runs before the first prompt of a new or resumed session
+  (`session_id`). What it prints with exit status 0 is shown to you and not
+  sent to the model (the first 2 KiB). Other exit statuses are ignored.
+- `user_prompt_submit` runs before a prompt is sent (`prompt`,
+  `session_id`). Exit status 2 blocks the prompt, with stderr as the reason.
+  The prompt is sent as typed, so it can hold anything you pasted into it.
+  For example, `check-prompt.sh` could be
+  `if grep -qi 'do not ship'; then echo 'blocked by policy' >&2; exit 2; fi`.
 - `pre_tool` runs before approval. Exit status 2 blocks the call; stderr is
   the reason reported to the model.
 - `post_tool` runs after a successful call. Exit status 2 appends stderr to
   the result the model sees.
-- `on_stop` runs when a turn ends; its outcome is ignored.
+- `on_stop` runs when a turn ends (`status`); its outcome is ignored.
+- `pre_compact` runs before `/compact` or automatic compaction (`trigger`:
+  `manual` or `auto`, `focus`, `session_id`, `turns`, `context_tokens`).
+  Exit status 2 cancels a manual `/compact` and shows stderr to the user;
+  automatic compaction always goes ahead.
+- `notification` runs on a background thread whenever Crumb raises a desktop
+  notification (`kind`: `turn_finished`, `turn_stopped` or
+  `approval_required`, `title`, `body`), even when the terminal cannot show
+  it. Its outcome is ignored and it never delays the turn.
+- `sub_agent_stop` runs when a `spawn_agents` helper finishes (`name`,
+  `role`, `status`: `done`, `failed` or `cancelled`, `write`, `tokens`,
+  `duration_ms`). Its outcome is ignored. No prompt or answer text is sent.
 
 Any other exit status, a timeout or a hook that cannot start lets the call
 proceed. Hooks can only block or annotate: they never approve a call or widen
 permissions.
+
+## Scripts that run outside the sandbox
+
+Hooks, `status_line.command`, `checks.command`, an external `harness`
+command, local (`stdio`) MCP servers, `optimizers` and the `.crumb/graph.json`
+command all come from project settings and run outside the agent sandbox.
+When one of them runs a script in a folder the sandbox can write (the
+workspace, temporary folders, toolchain caches), Crumb records the script
+when each agent turn starts, alongside the settings in `.crumb/`.
+
+If such a script changes during a turn, Crumb does not run the command that
+uses it until you confirm the change:
+
+- a `pre_tool` hook blocks the tool call and tells the model why, and a
+  `user_prompt_submit` hook blocks the prompt;
+- `post_tool` and `on_stop` hooks, the status line, `checks.command`, MCP
+  servers, optimizers, the harness and the graph command are skipped (or
+  report an error) instead of running;
+- at the terminal, a notice names the changed files when the turn ends, and
+  `/config reload` confirms them; `/config` lists what is waiting;
+- `crumb exec`, `crumb acp` and jobs never confirm a change: the command
+  stays refused for the rest of the process, with a warning on stderr.
+
+Crumb finds the script without guessing. It watches the program when it is
+written as a path (`./scripts/check.sh`, `tools/lint`), and the script given
+to `sh`, `bash`, `zsh`, `.`/`source`, `python`, `node`, `ruby`, `perl`,
+`pwsh`, `deno run`, `bun`, `npx` or `uv run` (the first argument after the
+flags it knows). Programs looked up on `PATH` are not watched, and neither
+are files the script itself reads, imports or runs.
+
+Some commands cannot be checked this way: shell lines with pipes, `&&`, `;`,
+redirections, variables, `$(...)` or globs; inline code such as `bash -c`,
+`python -c` or `node -e`; interpreter flags Crumb does not know; packages run
+by `npx`, `bunx`, `uv run` or `deno run`; and launchers such as `env`,
+`sudo`, `make`, `just` or `npm run`. They still run. Crumb lists them once
+per session, so you can point them at a script path, for example
+`{"command": "./scripts/pre-tool.sh"}` with the pipeline inside the script,
+or accept that they are not protected.
+
+## Skill discovery
+
+`crates/crumb-cli/src/skill_discovery.rs` finds skills in
+`.crumb/skills/<name>/SKILL.md` (project), `~/.crumb/skills/<name>/SKILL.md`
+(user), the turned-on registered and marketplace skills, and the built-in
+ones, in that order of precedence. At the start of each native turn it gives
+the model an Available skills list of names and descriptions (under 3 KiB)
+and registers the read-only `load_skill` tool. The set is a turn-start
+snapshot: files created or changed during the turn wait for the next one.
+Loaded bodies get the untrusted-guidance notice, count against the 128 KiB
+per-turn skill limit and leave receipts with no grants. Built-in skills
+without routing words are never added to every turn. A project or user
+skill that shadows a built-in one replaces it everywhere: the built-in text
+is not keyword-routed, and `@skill:<name>` and `load_skill` return the
+shadowing skill.
+`"skill_discovery": {"auto_discover": false}` turns discovery off. The format
+and rules are in [`docs/reference/skill-format.md`](../reference/skill-format.md).
+
 ## Status line
 
 `status_line.command` in `.crumb/agent.json` replaces the fullscreen footer's
@@ -153,10 +248,72 @@ credential stores from `sandbox::hidden_paths` (`~/.ssh`, `~/.gnupg`,
 Landlock has no deny rules, so `sandbox::read_grants` turns this into an
 allowlist: each directory leading to a hidden path gets only `ReadDir`, and
 its other entries get full read access, compared after resolving links.
-Writing is limited to the workspace, the temporary directories, `/dev`, and toolchain
-caches (`~/.cargo`, `~/.rustup`, `~/.cache`, `~/.npm`, `~/go`, plus
-`CARGO_HOME`, `RUSTUP_HOME`, `GOPATH`, `GOCACHE` and `XDG_CACHE_HOME`). A
-failed command whose error looks like a refused write gets a note pointing the
+Writing is limited to the workspace, the directories the user added with
+`/add-dir` (see below), the temporary directories, `/dev`, and the toolchain
+caches builds write (`sandbox::writable_paths`). An added directory that
+overlaps a credential store or a folder on `PATH` is left out. The toolchain
+caches are:
+
+- Cargo (`CARGO_HOME` or `~/.cargo`): the files `.package-cache`,
+  `.package-cache-mutate` and `.global-cache`. Cargo locks and tracks its
+  cache through these files directly in its home, even for builds that
+  download nothing. Landlock can grant an existing file without its folder,
+  so Crumb creates them empty when they are missing (as Cargo would) before
+  it starts sandboxed commands.
+- Go: the build cache (`GOCACHE`).
+- `~/.cache` and `XDG_CACHE_HOME`.
+- npm (`npm_config_cache` or `~/.npm`): `_cacache` and `_logs`.
+
+Dependency sources are readable but not writable (`sandbox::dependency_caches`):
+Cargo's `registry` folder (index, downloaded `.crate` archives, unpacked
+sources in `registry/src`) and `git` folder (bare clones in `git/db`,
+checkouts in `git/checkouts`), and Go's module cache (`GOMODCACHE` or
+`GOPATH/pkg/mod`, including `cache/download`). Neither tool checks unpacked
+sources again before building them, and both reuse a cached archive without
+hashing it again before unpacking it, so a change made there by an agent
+command would run later in the user's own builds, outside the sandbox and in
+other projects. On macOS these folders are also in the Seatbelt deny list, so
+they stay read-only even when they lie inside a writable folder; Landlock
+cannot do that, so on Linux keep `CARGO_HOME` and `GOMODCACHE` out of
+`~/.cache` and the other writable folders.
+
+The cost: a sandboxed build that needs a dependency that is not unpacked yet
+fails when Cargo or Go tries to download or unpack it. The tool result then
+says to run `cargo fetch` or `go mod download` in your own terminal and try
+again. Both download and unpack: `cargo fetch` resolves the lock file and
+unpacks every crate into `registry/src` and every git dependency into
+`git/checkouts`; `go mod download` downloads the modules the main module
+needs to build and test and extracts them into the module cache (for a new import, `go mod tidy` or
+`go get` does the same). A normal `cargo build` or `go build` in your own
+shell works as well. Commands that resolve dependencies anew, such as
+`cargo update`, `cargo add` or `go get`, need your own shell for the same
+reason.
+
+npm is not changed: `node_modules` lives in the workspace, which agent
+commands can write by design. Packages installed in a project are project
+content that you run knowingly, like the project's own code.
+
+No toolchain `bin` or install folder is writable: not `~/.cargo/bin`, Cargo's
+home itself (`config.toml`, `env`), `~/.rustup`, `GOPATH/bin`, npm's `_npx`
+or global prefix, or `~/.local/bin`. Programs there run outside the sandbox
+later (from hooks, Crumb itself and the user's shell). As a second guard, a
+path that is, contains or lies inside a folder on `PATH` is dropped, compared
+after resolving links; `/permissions` lists the dropped paths. The workspace
+is kept even then, because Crumb's file tools write it from their own process
+anyway.
+
+As a result, installing programs from a sandboxed command fails on purpose:
+`cargo install`, `npm install -g`, `go install`, `rustup toolchain install`,
+and a `rust-toolchain.toml` that names a toolchain that is not installed yet.
+Run such installs in your own shell. SQLite cannot create its journal file
+next to `.global-cache` from the sandbox, so Cargo may be unable to record
+when cached crates were last used; Cargo treats that as non-fatal.
+
+Build caches stay shared with builds outside the sandbox, so a sandboxed
+command can still change cached build outputs there (the Go build cache,
+tools cached in `~/.cache`). That is a known limit.
+
+A failed command whose error looks like a refused write gets a note pointing the
 model at `run_shell_outside_sandbox`: the same shell without the sandbox,
 registered only while the sandbox is on, with the `SystemMutation` risk class.
 No policy allows it on its own, so every call shows the user an approval prompt
@@ -173,8 +330,43 @@ The sandbox is skipped in full-access mode, with
 `"permissions": {"sandbox": false}`, on Linux kernels without Landlock, on
 macOS without `sandbox-exec`, and on other platforms. On macOS,
 `crumb __sandbox-exec` generates a Seatbelt profile from `writable_paths()` and
-`hidden_paths()` and executes `/usr/bin/sandbox-exec -p <profile>`. Network
-access is not restricted yet. The interactive shell is never sandboxed.
+`hidden_paths()` and executes `/usr/bin/sandbox-exec -p <profile>`. Outgoing
+connections follow `permissions.network` (`any`, `none` or `allowlist`): Landlock
+handles `ConnectTcp` and allows no port or only the port of the session's
+loopback allowlist proxy (`crumb-tools/src/network_proxy.rs`), and Seatbelt
+denies network use or allows only `localhost:<proxy port>`. See
+[the guide](../guides/agent-network.md) for the limits. The interactive shell
+is never sandboxed.
+
+## Added directories
+
+`/add-dir <path>` (in `crates/crumb-cli/src/add_dir.rs`) lets the agent use a
+directory outside the workspace for the rest of the process;
+`additional_directories` in `.crumb/agent.json` adds directories for every
+session, relative to the folder holding `.crumb`. `/add-dir` lists them and
+`/add-dir remove <path>` drops a session directory. No tool can reach the
+list, so a model cannot add to it.
+
+A directory is resolved (symbolic links followed) and refused when it does
+not exist, is not a directory, is the filesystem root, is the home directory
+or lies outside it, sits in a `.git`, `.crumb` or `.ssh` folder, or is, holds
+or lies inside a credential store (`hidden_paths()` plus `~/.crumb`,
+`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, keyrings
+and forge sign-ins, whether or not they exist). A Landlock write grant
+covers reading too, so a directory holding a credential store would undo the
+read allowlist; `sandbox::writable_paths_with` drops such a directory again
+as a second check. Every directory is checked again before each turn.
+
+Each turn's tools get the surviving directories: `read_file`,
+`list_directory` and `search_code` accept absolute paths inside them, after
+resolving links; `write_file` and `edit_file` accept an absolute path whose
+parent resolves into one (outside the workspace) and then apply the usual
+`.git`/`.crumb`/`.ssh` and symlink checks relative to that directory, with
+checkpoints in its own `.crumb/checkpoints`. `/review` and rewind cover the
+workspace only. Accept-edits mode treats edits there as workspace edits;
+approval prompts name such files by their full path. The shell, background
+jobs and both sandboxes add them to the writable paths, and the turn's
+trusted context lists them for the model. `/permissions` shows them.
 ## GitHub write actions
 
 `github_write` posts to GitHub as the signed-in user: `create_pr` (head, base,
@@ -197,6 +389,104 @@ reads is what GitHub receives. Without an interactive user, as in `crumb
 exec` or the MCP server, it is denied. Like other situational tools it is held
 back from the prompt (reachable through `load_tools`) unless the request
 mentions a PR, comment, reply, label or post.
+
+## Discord tools
+
+Crumb's Discord tools act through the user's own bot (#572). They reach
+Discord only through the `DiscordApi` trait in `crumb-tools`, whose doc
+comments give the REST endpoint behind each method. The tools are registered
+only when `DiscordApi::is_configured` is true, that is, once a bot token is
+stored with `crumb discord login`. Until then nothing changes: no tool is
+offered and `/tools` does not list them.
+
+| Tool | Risk | What it does |
+|---|---|---|
+| `discord_read_channel` | network | Recent messages of a text channel, oldest first; `limit` (1–100), `before` or `after` a message id. |
+| `discord_thread` | network | A thread from its start, oldest first; `after` to read further. |
+| `discord_search` | network | Messages in a server, optionally one channel (see below). |
+| `discord_list_channels` | network | The allowed servers the bot is in and their text, announcement and forum channels. |
+| `discord_post` | posts as your bot, always asks | Posts `content` (up to 2000 characters) to a channel or thread, optionally as a reply (`reply_to`). |
+
+### Which servers and channels: `.crumb/discord.json`
+
+The tools only touch the servers and channels the user lists in
+`.crumb/discord.json` (see the
+[config reference](../guides/discord-config.md)):
+
+```json
+{
+  "servers": {
+    "123456789012345678": {"channels": {"234567890123456789": {}}},
+    "345678901234567890": {"channels": {}}
+  }
+}
+```
+
+- The channel ids under `channels` are the allowlist. An empty `channels`
+  object allows no channel.
+- A server that is not listed is refused, and so is every channel in it.
+- A thread is allowed when it or its parent channel is listed.
+- Direct messages are never read or posted to.
+- Ids are Discord snowflakes of 17 to 20 digits.
+- Without the file, every call is refused with a note on how to create it.
+
+`crumb-tools` reads no file. crumb-cli's single loader
+(`discord::config`, read through the config guard) is injected as a
+`DiscordAllowlistSource` and consulted on every call, so edits apply at once
+and an invalid file refuses every call with the loader's error. No Discord
+tool writes the file, and `write_file` refuses paths under `.crumb`.
+
+The tools are situational: they are offered only when the request says
+"discord" or names a `discord_` tool. Unattended turns (Discord mentions,
+commands, rules) keep the four read tools and never get `discord_post`.
+
+### Safety rules
+
+- **Discord content is untrusted.** Messages, names, file names and embed
+  titles are wrapped with `crumb_agent::fence_untrusted_output`, the fence
+  Crumb uses for all outside content, as `<untrusted-tool-output
+  source="discord">` … `</untrusted-tool-output>` with a note to treat it as
+  data. Text that imitates the fence is defused. Every line of a message starts
+  with `│ `, and terminal control and text-direction characters are removed.
+  Attachments and embeds appear only as placeholders such as
+  `[attachment: notes.pdf, 2048 bytes]` and `[embed: title]`. Each message is
+  cut at 4000 bytes, and the output stays under the tool output limit, with a
+  note on how many messages were left out.
+- **Posting always asks.** `discord_post` has the `OutwardWrite` risk class,
+  like `github_write`: no approval mode (`full-access` included) or grant
+  allows it, the prompt offers only "once" or "deny", and approvals are never
+  reused. Before the prompt, Crumb looks up the server and channel names, so
+  the prompt shows the server and channel (names and ids), the message it
+  replies to, and the full text exactly as it will be posted. When the post
+  runs, Crumb checks the allowlist again and refuses if the server or channel
+  name no longer matches what the user approved. Text with control or
+  text-direction characters is refused before the prompt.
+- **No pings.** Every post sends `allowed_mentions: {"parse": []}`, so
+  `@everyone`, role and user mentions show as text but notify nobody. A reply
+  does not ping the author of the original message.
+- **Audit log.** Every post that Discord accepts adds one JSON line to
+  `.crumb/discord-audit.jsonl`, next to `discord.json` (mode 0600 on Unix).
+  Posts made by the bot's inbound service (approved drafts, auto-posts) go
+  to the same file with `"tool": "discord_inbound"` and the `rule` that
+  allowed them:
+
+  ```json
+  {"channel_id":"…","content_sha256":"…","message_id":"…","server_id":"…","time":"2026-12-22T10:00:00Z","tool":"discord_post"}
+  ```
+
+  It records the time, server, channel, the new message id and a SHA-256 of
+  the text. It never records the text, or any message by other people.
+
+### Search
+
+Bots can use Discord's server search (`GET /guilds/{guild.id}/messages/search`,
+which needs the Read Message History permission and the Message Content
+intent), and `discord_search` uses it first, limited to the allowed channels.
+Results in other channels are dropped. When Discord answers that the server
+is not indexed yet (HTTP 202) or refuses the search, the tool falls back to
+scanning the latest 100 messages of up to 10 allowed channels and matching the
+text without regard to case. The output says which way it searched, so the
+model knows that older messages were not covered.
 
 ## Write helpers in worktrees
 

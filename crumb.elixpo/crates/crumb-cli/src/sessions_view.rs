@@ -9,7 +9,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 use crumb_agent::{SessionSummary, list_sessions, set_session_archived, set_session_label};
 use crumb_ui::Renderer;
-use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::agent_runtime::{AgentRuntime, ResumeContinuity};
@@ -43,12 +42,7 @@ pub(crate) fn session_root(workspace: &Path) -> PathBuf {
 }
 
 fn index_path() -> Option<PathBuf> {
-    BaseDirs::new().map(|dirs| {
-        dirs.home_dir()
-            .join(".crumb")
-            .join("sessions")
-            .join("workspaces.json")
-    })
+    crate::hosted::user_crumb_path("sessions/workspaces.json").ok()
 }
 
 fn now_ms() -> u64 {

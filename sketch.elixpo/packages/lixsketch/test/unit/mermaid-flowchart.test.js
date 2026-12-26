@@ -120,7 +120,20 @@ describe('flowchart parser', () => {
         expect(byId.B).toEqual({ stroke: '#0af', fill: '#0f0', strokeDasharray: '5 5' })
         expect(byId.C).toMatchObject({ fill: '#f96' })
         expect(d.edges[0].style).toEqual({ stroke: '#999' })
-        expect(d.edges[1].style).toEqual({ stroke: '#999', strokeWidth: 3, labelColor: '#00f' })
+        expect(d.edges[1].style).toEqual({ stroke: '#f00', strokeWidth: 3, labelColor: '#00f' })
+    })
+
+    it('puts an edge linkStyle over linkStyle default in either order', () => {
+        for (const order of [
+            ['linkStyle 0 stroke:#f00', 'linkStyle default stroke:#999,stroke-width:2px'],
+            ['linkStyle default stroke:#999,stroke-width:2px', 'linkStyle 0 stroke:#f00'],
+        ]) {
+            const d = parse(`graph TD
+  A --> B --> C
+  ${order.join('\n  ')}`)
+            expect(d.edges[0].style).toEqual({ stroke: '#f00', strokeWidth: 2 })
+            expect(d.edges[1].style).toEqual({ stroke: '#999', strokeWidth: 2 })
+        }
     })
 
     it('decodes markdown strings, <br>, entity codes and ignores comments / interaction lines', () => {

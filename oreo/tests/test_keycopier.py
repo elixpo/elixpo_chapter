@@ -92,6 +92,10 @@ class _FakeButtons:
 class _FakeOS:
     def __init__(self):
         self.buttons = _FakeButtons()
+        self.quit_calls = 0
+
+    def quit(self):
+        self.quit_calls += 1
 
 
 class AppSmokeTest(unittest.TestCase):
@@ -170,7 +174,11 @@ class AppSmokeTest(unittest.TestCase):
         self.assertEqual(app._fmt()["id"], "kw1")
         self.assertEqual(app._cuts, kw1_cuts)
 
-        app.on_button_press(api.BTN_B)
+        # Open Calibrate via A menu -> Down x2 -> A.
+        app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_DOWN)
+        app.on_button_press(api.BTN_DOWN)
+        app.on_button_press(api.BTN_A)
         app.on_button_press(api.BTN_C)
         self.assertAlmostEqual(app._data["px_per_mm"], mod.geometry.PANEL_20_PX_PER_MM, places=3)
         app.on_button_press(api.BTN_LEFT)
@@ -193,6 +201,7 @@ class AppSmokeTest(unittest.TestCase):
 
         # First C arms clear; invalidate() disarms it (panel double-tap guard).
         app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_A)
         app.on_button_press(api.BTN_C)
         self.assertTrue(app._confirm_clear)
         app.invalidate()
@@ -202,6 +211,7 @@ class AppSmokeTest(unittest.TestCase):
 
         # Confirm clear with two C taps, type "AB", and save.
         app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_A)
         app.on_button_press(api.BTN_C)
         app.on_button_press(api.BTN_C)
         self.assertEqual("".join(app._tag_buf).strip(), "")
@@ -210,15 +220,17 @@ class AppSmokeTest(unittest.TestCase):
         self.assertEqual(app._data["keys"][0]["tag"], "AB")
         app.draw(d)
 
-        # Open Saved Keys, load entry, then test two-press delete & empty back.
-        app.on_button_press(api.BTN_B)
-        app.on_button_press(api.BTN_B)
+        # Open Saved Keys via A menu -> Down -> A, load entry, then test two-press delete & empty back.
+        app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_DOWN)
+        app.on_button_press(api.BTN_A)
         app.draw(d)
         app.on_button_press(api.BTN_A)
         self.assertEqual(app._mode, mod.MODE_MEASURE)
 
-        app.on_button_press(api.BTN_B)
-        app.on_button_press(api.BTN_B)
+        app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_DOWN)
+        app.on_button_press(api.BTN_A)
         app.on_button_press(api.BTN_C)
         self.assertEqual(app._confirm_del, 0)
         app.invalidate()
@@ -248,11 +260,49 @@ class AppSmokeTest(unittest.TestCase):
 
         app.on_button_press(api.BTN_A)
         app.on_button_press(api.BTN_A)
+        app.on_button_press(api.BTN_A)
         self.assertFalse(app._flash_ok)
         self.assertEqual(app._flash_msg, "Save failed!")
         d = _FakeDisplay()
         app.draw(d)
         self.assertGreater(d.calls, 0)
+
+    def test_b_always_goes_back_and_menu_reaches_all_screens(self):
+        mod, api = self._import_app()
+        self._with_temp_state(mod)
+
+        os_obj = _FakeOS()
+        app = mod.App()
+        app.on_enter(os_obj)
+        d = _FakeDisplay()
+
+        # Menu opens on A, draws cleanly, and B returns to Measure without quitting.
+        app.on_button_press(api.BTN_A)
+        self.assertEqual(app._mode, mod.MODE_MENU)
+        app.draw(d)
+        app.on_button_press(api.BTN_B)
+        self.assertEqual(app._mode, mod.MODE_MEASURE)
+        self.assertEqual(os_obj.quit_calls, 0)
+
+        # Every menu item opens its screen and B always returns to Measure.
+        targets = [
+            (0, mod.MODE_SAVE_TAG),
+            (1, mod.MODE_SAVED),
+            (2, mod.MODE_CALIBRATE),
+        ]
+        for downs, expected_mode in targets:
+            app.on_button_press(api.BTN_A)
+            for _ in range(downs):
+                app.on_button_press(api.BTN_DOWN)
+            app.on_button_press(api.BTN_A)
+            self.assertEqual(app._mode, expected_mode)
+            app.on_button_press(api.BTN_B)
+            self.assertEqual(app._mode, mod.MODE_MEASURE)
+            self.assertEqual(os_obj.quit_calls, 0)
+
+        # B on Measure exits to the launcher.
+        app.on_button_press(api.BTN_B)
+        self.assertEqual(os_obj.quit_calls, 1)
 
 
 if __name__ == "__main__":

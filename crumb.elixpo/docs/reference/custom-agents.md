@@ -13,9 +13,10 @@ with a fixed set of tools.
 | `~/.crumb/agents/*.md` | every project for your user |
 
 A project definition replaces a user definition with the same name (names
-are compared without regard to case). Files are read when an agent turn
-starts and when you run `/agents defined`; when neither folder exists this
-costs nothing beyond two failed directory reads.
+are compared without regard to case); within one folder, the file that
+sorts last wins and the other is listed as skipped. Files are read when
+an agent turn starts and when you run `/agents defined`; when neither
+folder exists this costs nothing beyond two failed directory reads.
 
 ## File format
 
@@ -67,7 +68,8 @@ report and progress line carry a warning about it.
 
 `/agents defined` lists each type with its description, tools and model.
 A file that cannot be used (no frontmatter, no `description`, an invalid
-name or model, an empty body, larger than 64 KiB) is skipped and shown
-there as a one-line warning; it never stops Crumb or the agent. `/agents`
-points to this list when no helpers have run yet. At most 64 files are read
-from each folder.
+name or model, an empty body, larger than 64 KiB, or a duplicate name in
+the same folder) is skipped and shown there as a one-line warning, and
+the start-of-turn `/agents` hint includes the skipped count; it never
+stops Crumb or the agent. `/agents` points to this list when no helpers
+have run yet. At most 64 files are read from each folder.

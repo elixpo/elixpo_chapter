@@ -13,18 +13,30 @@ processes. You do not set them yourself.
 
 | Variable | What it does | Accepted values | Default | Read in |
 | --- | --- | --- | --- | --- |
-| `CRUMB_FULLSCREEN` | Turns the alternate-screen (full-screen) view off when set to an off value. | `0`, `off`, `false` or `no` (case-insensitive) runs Crumb inline. Any other value, or unset, keeps full screen. | On, except in screen-reader mode, which always runs inline. | `crates/crumb-cli/src/main.rs` (`fullscreen_requested`) |
+| `CRUMB_FULLSCREEN` | Turns the alternate-screen (full-screen) view off when set to an off value. | `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored) runs Crumb inline. Any other non-empty value, blank, or unset keeps full screen. | On, except in screen-reader mode, which always runs inline. | `crates/crumb-cli/src/main.rs` (`fullscreen_requested`) |
 | `CRUMB_INLINE` | Forces the inline view, in the terminal's scrollback. When it is set to anything, including an empty value, it wins over `CRUMB_FULLSCREEN`. | Any value. Only whether it is set matters. | Unset. | `crates/crumb-cli/src/main.rs` (`fullscreen_requested`) |
-| `CRUMB_NOTIFICATIONS` | Turns the end-of-task terminal notification off. | `0`, `off`, `false` or `no` (case-insensitive) disables it. Any other value, or unset, leaves it on. | On. | `crates/crumb-cli/src/notify.rs` (`sequence`) |
-| `CRUMB_PLAIN` | Plain output: no color and no rich rendering. Crumb also goes plain on its own when it is not attached to a terminal. | Any value except empty, `0`, `false` or `no`. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
-| `CRUMB_SCREEN_READER` | Screen-reader output: plain text, reduced motion and no startup branding. | Any value except empty, `0`, `false` or `no`. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
-| `CRUMB_REDUCED_MOTION` | Reduces animation. | Any value except empty, `0`, `false` or `no`. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
+| `CRUMB_DISCORD` | Keeps the Discord background job from starting in this terminal session. | `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored) keeps it off. | The job starts when a bot token is stored and `discord.autostart` is on. | `crates/crumb-cli/src/discord/shell.rs` (`disabled_by_environment`) |
+| `CRUMB_DISCORD_RELAY_URL` | Overrides the Discord relay URL (`discord.relay_url`) for per-user routing. | An `https` URL, or `http` to `localhost` for local development. | Unset: `discord.relay_url`, else the built-in placeholder. | `crates/crumb-cli/src/discord_relay/mod.rs` (`RelaySettings::socket_url`) |
+| `CRUMB_NOTIFICATIONS` | Turns the end-of-task terminal notification off. | `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored) disables it. Any other non-empty value, blank, or unset leaves it on. | On. | `crates/crumb-cli/src/notify.rs` (`sequence`) |
+| `CRUMB_PLAIN` | Plain output: no color and no rich rendering. Crumb also goes plain on its own when it is not attached to a terminal. | Any non-empty value except `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored). Blank or unset leaves it off. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
+| `CRUMB_SCREEN_READER` | Screen-reader output: plain text, reduced motion and no startup branding. | Any non-empty value except `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored). Blank or unset leaves it off. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
+| `CRUMB_REDUCED_MOTION` | Reduces animation. | Any non-empty value except `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored). Blank or unset leaves it off. | Off. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
 | `CRUMB_BRANDING` | Chooses the startup banner. | `compact` for a one-line banner. `off`, `none` or `disabled` hides it. Any other value gives the full banner. | Full banner. The banner is always hidden outside a terminal and in screen-reader mode. | `crates/crumb-ui/src/lib.rs` (`UiSettings::from_environment`) |
+| `CRUMB_THEME` | Chooses the colour palette, over the one saved by `/theme`. | `default`, `dim`, `high-contrast` or `colour-blind`. Any other value is ignored. | The saved theme, else `default`. | `crates/crumb-cli/src/theme_command.rs` (`load`) |
 | `CRUMB_MOOD` | Chooses the panda shown in the banner. | `awake` or `cool`. | `cool` when an agent is configured, otherwise `awake`. | `crates/crumb-ui/src/lib.rs` (`panda_mood`) |
 
-`CRUMB_PLAIN`, `CRUMB_SCREEN_READER` and `CRUMB_REDUCED_MOTION` use a stricter
-"off" list than `CRUMB_FULLSCREEN` and `CRUMB_NOTIFICATIONS`: the first three
-compare the value as written, so `OFF` or `False` counts as on.
+All on/off `CRUMB_*` flags (`CRUMB_FULLSCREEN`, `CRUMB_NOTIFICATIONS`,
+`CRUMB_PLAIN`, `CRUMB_SCREEN_READER`, `CRUMB_REDUCED_MOTION`,
+`CRUMB_SUGGESTIONS`, `CRUMB_DISCORD` and `CRUMB_MEMORY_DISTILL`) share the same parser (`crumb_ui::env_flag_enabled`): `0`,
+`off`, `false` or `no` (case-insensitive, surrounding whitespace ignored) means
+off; blank or unset falls back to the variable's default; any other value means
+on.
+
+### Suggestions
+
+| Variable | What it does | Accepted values | Default | Read in |
+| --- | --- | --- | --- | --- |
+| `CRUMB_SUGGESTIONS` | Controls next-reply ghost-text suggestions in the empty composer. | `0`, `off`, `false` or `no` (case-insensitive, surrounding whitespace ignored) disables suggestions. `model` (case-insensitive, surrounding whitespace ignored) keeps local rules on and adds an opt-in model fallback when rules find nothing. Any other non-empty value, blank, or unset runs local rules only. | On (local rules only; model fallback off). | `crates/crumb-cli/src/next_reply.rs` (`enabled`), `crates/crumb-cli/src/next_reply_model.rs` (`enabled`) |
 
 ### Account
 
@@ -50,6 +62,15 @@ two is an error.
 | Variable | What it does | Accepted values | Default | Read in |
 | --- | --- | --- | --- | --- |
 | `CRUMB_CORDIS_CONFIG` | Path to the harness composition file. A relative path is resolved against the workspace. A path passed in code takes priority over this variable. | A file path. | `config/harness/crumb.cordis.yml` | `crates/crumb-cli/src/agent_runtime.rs` (`resolve_composition`) |
+| `CRUMB_STATE_DIR` | Turns hosted mode on, like `--state-dir`. The flag wins over the variable. | A folder. Empty counts as unset. | Unset. | `crates/crumb-cli/src/hosted.rs` (`requested_state_dir`) |
+
+### Memory
+
+| Variable | What it does | Accepted values | Default | Read in |
+| --- | --- | --- | --- | --- |
+| `CRUMB_MEMORY_DISTILL` | Skips the session-end request that turns a session into memory proposals, and the memory candidates asked for during compaction. `/memory distill off` does the same and is saved. | `0`, `off`, `false` or `no` (case-insensitive) skips it. Any other value, or unset, leaves it on. | On. | `crates/crumb-cli/src/memory_proposals.rs` (`distill_disabled_by_env`) |
+| `CLAUDE_CONFIG_DIR` | Where `crumb memory import` looks for Claude Code's auto memory, in place of `~/.claude`. Read, never written. | A folder. | `~/.claude`. | `crates/crumb-cli/src/memory_import.rs` (`claude_config_dir`) |
+| `CLAUDE_CODE_PROJECT_DIR_NAME` | With `CLAUDE_CONFIG_DIR` set, the Claude Code project folder `crumb memory import` reads auto memory from, as Claude Code does. | 1-64 letters, digits, `-` or `_`; anything else is ignored. | Derived from the repository path. | `crates/crumb-cli/src/memory_import.rs` (`ImportPlaces::discover`) |
 
 ## Set by Crumb
 

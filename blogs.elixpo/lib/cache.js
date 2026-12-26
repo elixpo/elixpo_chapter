@@ -24,9 +24,10 @@ export const PUBLIC_SITEMAP_CACHE_KEY = 'v3:public-sitemap-rows';
  * @returns {Promise<T>}
  */
 export async function kvCache(key, ttlSeconds, fetcher) {
+  let kv;
   try {
     const { getKV } = await import('./cloudflare');
-    const kv = getKV();
+    kv = getKV();
 
     // Try cache first
     const cached = await kv.get(key, 'json');
@@ -35,29 +36,35 @@ export async function kvCache(key, ttlSeconds, fetcher) {
       if (cached?.__empty) return cached.__value;
       return cached;
     }
-
-    // Cache miss — fetch fresh
-    const fresh = await fetcher();
-
-    // Write to KV non-blocking
-    const value = fresh === null || fresh === undefined
-      ? JSON.stringify({ __empty: true, __value: fresh })
-      : JSON.stringify(fresh);
-
-    try {
-      const { getRequestContext } = await import('@cloudflare/next-on-pages');
-      const ctx = getRequestContext().ctx;
-      ctx.waitUntil(kv.put(key, value, { expirationTtl: ttlSeconds }));
-    } catch {
-      // waitUntil not available (local dev) — fire and forget
-      kv.put(key, value, { expirationTtl: ttlSeconds }).catch(() => {});
-    }
-
-    return fresh;
   } catch {
     // KV unavailable — fallback to direct fetch
     return fetcher();
   }
+
+  // Cache miss — fetch fresh outside KV error handling so fetcher errors propagate once
+  const fresh = await fetcher();
+
+  // Write to KV non-blocking
+  const value = fresh === null || fresh === undefined
+    ? JSON.stringify({ __empty: true, __value: fresh })
+    : JSON.stringify(fresh);
+
+  let putPromise;
+  try {
+    putPromise = Promise.resolve(kv.put(key, value, { expirationTtl: ttlSeconds })).catch(() => {});
+  } catch {
+    putPromise = Promise.resolve();
+  }
+
+  try {
+    const { getRequestContext } = await import('@cloudflare/next-on-pages');
+    const ctx = getRequestContext().ctx;
+    ctx.waitUntil(putPromise);
+  } catch {
+    // waitUntil not available (local dev) — fire and forget
+  }
+
+  return fresh;
 }
 
 /**

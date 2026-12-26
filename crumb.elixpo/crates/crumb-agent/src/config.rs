@@ -332,6 +332,9 @@ pub struct ModelPack {
 pub struct AgentLimits {
     pub max_steps: u32,
     pub max_tool_calls: u32,
+    /// Model rounds and tool calls for each subagent, never above the parent's.
+    pub max_subagent_steps: u32,
+    pub max_subagent_tool_calls: u32,
     pub max_wall_time_seconds: u64,
     pub max_context_tokens: u64,
     pub max_output_bytes: u64,
@@ -350,6 +353,8 @@ impl Default for AgentLimits {
         Self {
             max_steps: 60,
             max_tool_calls: 120,
+            max_subagent_steps: 24,
+            max_subagent_tool_calls: 48,
             max_wall_time_seconds: 900,
             max_context_tokens: 256_000,
             max_output_bytes: 1_048_576,
@@ -376,6 +381,26 @@ pub struct SkillConfig {
 
 const fn enabled() -> bool {
     true
+}
+
+/// Settings for automatic skill discovery.
+///
+/// When `auto_discover` is on, the native agent is shown the names and
+/// descriptions of the skills it can load and gets a read-only `load_skill`
+/// tool. Turning it off leaves explicit `@skill:<id>` references,
+/// `crumb skill run` and the built-in keyword routing unchanged.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SkillDiscoverySettings {
+    pub auto_discover: bool,
+}
+
+impl Default for SkillDiscoverySettings {
+    fn default() -> Self {
+        Self {
+            auto_discover: true,
+        }
+    }
 }
 
 /// Optional output optimizer executable.
@@ -415,6 +440,10 @@ pub struct ToolPermissions {
     /// (Landlock on Linux) unless the mode is full access.
     #[serde(default = "default_true")]
     pub sandbox: bool,
+    /// Which hosts sandboxed agent shell commands may connect to. Only the
+    /// user sets this; models cannot change it.
+    #[serde(skip_serializing_if = "crate::network::NetworkPermissions::is_default")]
+    pub network: crate::network::NetworkPermissions,
 }
 
 const fn default_true() -> bool {
@@ -431,6 +460,7 @@ impl Default for ToolPermissions {
             allow_peer_tools: BTreeSet::new(),
             allow_mcp_tools: BTreeSet::new(),
             sandbox: true,
+            network: crate::network::NetworkPermissions::default(),
         }
     }
 }
@@ -459,6 +489,9 @@ pub struct AgentConfig {
     pub model_packs: BTreeMap<String, ModelPack>,
     pub active_model_pack: Option<String>,
     pub skills: Vec<SkillConfig>,
+    /// Automatic discovery of `SKILL.md` folders in `.crumb/skills/` and
+    /// `~/.crumb/skills/`.
+    pub skill_discovery: SkillDiscoverySettings,
     pub mcp_servers: Vec<crate::tools::McpServer>,
     pub optimizers: Vec<OptimizerConfig>,
     pub permissions: ToolPermissions,
@@ -466,6 +499,13 @@ pub struct AgentConfig {
     pub status_line: StatusLineSettings,
     pub checks: CheckSettings,
     pub hooks: HookSettings,
+    /// Directories outside the workspace the agent may use like the
+    /// workspace, for every session in this project (`/add-dir` adds more
+    /// for one session). Relative entries are relative to the folder that
+    /// holds `.crumb`. Crumb checks each entry before every turn and skips
+    /// refused ones; no Crumb tool writes this list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_directories: Vec<PathBuf>,
 }
 
 /// Commands run around agent tool calls and at the end of each turn.
@@ -473,19 +513,40 @@ pub struct AgentConfig {
 /// Hooks receive a JSON description of the event on stdin. A `pre_tool` hook
 /// that exits with status 2 blocks the call (stderr is the reason given to
 /// the model); a `post_tool` hook that exits with status 2 adds its stderr
-/// to the result. Hooks never approve anything.
+/// to the result. A `pre_compact` hook that exits with status 2 cancels a
+/// manual `/compact`; automatic compaction always goes ahead. A
+/// `user_prompt_submit` hook that exits with status 2 blocks the prompt.
+/// `session_start`, `notification` and `sub_agent_stop` hooks only observe.
+/// Hooks never approve anything.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HookSettings {
     pub pre_tool: Vec<HookCommand>,
     pub post_tool: Vec<HookCommand>,
     pub on_stop: Vec<HookCommand>,
+    /// Before `/compact` or automatic compaction.
+    pub pre_compact: Vec<HookCommand>,
+    /// When Crumb raises a desktop notification. Runs in the background.
+    pub notification: Vec<HookCommand>,
+    /// When a `spawn_agents` helper finishes.
+    pub sub_agent_stop: Vec<HookCommand>,
+    /// Before the first prompt of a new or resumed session.
+    pub session_start: Vec<HookCommand>,
+    /// Before a prompt is sent.
+    pub user_prompt_submit: Vec<HookCommand>,
 }
 
 impl HookSettings {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.pre_tool.is_empty() && self.post_tool.is_empty() && self.on_stop.is_empty()
+        self.pre_tool.is_empty()
+            && self.post_tool.is_empty()
+            && self.on_stop.is_empty()
+            && self.pre_compact.is_empty()
+            && self.notification.is_empty()
+            && self.sub_agent_stop.is_empty()
+            && self.session_start.is_empty()
+            && self.user_prompt_submit.is_empty()
     }
 }
 
@@ -496,8 +557,8 @@ pub struct HookCommand {
     /// Shell command (`sh -c` on Unix, `cmd /C` on Windows), run in the
     /// workspace.
     pub command: String,
-    /// Tool names this hook applies to; empty means every tool. Ignored for
-    /// `on_stop`.
+    /// Tool names this hook applies to; empty means every tool. Only used by
+    /// `pre_tool` and `post_tool`.
     #[serde(default)]
     pub tools: Vec<String>,
     /// Seconds before the hook is stopped and treated as passing.
@@ -658,6 +719,10 @@ impl AgentConfig {
         {
             bail!("tool permission entries must be valid identifiers");
         }
+        self.permissions
+            .network
+            .rules()
+            .map_err(anyhow::Error::msg)?;
         Ok(())
     }
 
@@ -1109,9 +1174,20 @@ impl LiveConfig {
     {
         let mut config = self.load_or_default()?;
         mutate(&mut config)?;
+        self.replace(&config)?;
+        Ok(config)
+    }
+
+    /// Validates `config` and atomically writes it as the live
+    /// configuration. Returns the bytes written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `config` is invalid or cannot be persisted.
+    pub fn replace(&self, config: &AgentConfig) -> Result<Vec<u8>> {
         config.validate()?;
-        let mut encoded = serde_json::to_vec_pretty(&config)
-            .context("failed to serialize agent configuration")?;
+        let mut encoded =
+            serde_json::to_vec_pretty(config).context("failed to serialize agent configuration")?;
         encoded.push(b'\n');
 
         let parent = self
@@ -1146,7 +1222,7 @@ impl LiveConfig {
                     self.path.display()
                 )
             })?;
-        Ok(config)
+        Ok(encoded)
     }
 }
 
@@ -1155,8 +1231,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        AgentConfig, AgentMode, ApprovalMode, HarnessConfig, LiveConfig, MistakePolicy, Modality,
-        ModelRoute,
+        AgentConfig, AgentMode, ApprovalMode, HarnessConfig, HookSettings, LiveConfig,
+        MistakePolicy, Modality, ModelRoute,
     };
     use crate::{CodingBackend, McpTransport, ModelCapabilities};
 
@@ -1193,6 +1269,18 @@ mod tests {
     }
 
     #[test]
+    fn skill_discovery_defaults_on_and_can_be_turned_off() {
+        assert!(AgentConfig::default().skill_discovery.auto_discover);
+        let config =
+            serde_json::from_str::<AgentConfig>(r#"{"skill_discovery":{"auto_discover":false}}"#)
+                .expect("skill discovery settings parse");
+        assert!(!config.skill_discovery.auto_discover);
+        assert!(
+            serde_json::from_str::<AgentConfig>(r#"{"skill_discovery":{"unknown":1}}"#).is_err()
+        );
+    }
+
+    #[test]
     fn the_status_line_command_is_optional() {
         assert_eq!(AgentConfig::default().status_line.command, None);
         let config = serde_json::from_str::<AgentConfig>(
@@ -1204,6 +1292,26 @@ mod tests {
             Some("~/.crumb/status.sh")
         );
         assert!(serde_json::from_str::<AgentConfig>(r#"{"status_line":{"cmd":"x"}}"#).is_err());
+    }
+
+    #[test]
+    fn the_compaction_notification_and_helper_hooks_parse() {
+        let config = serde_json::from_str::<AgentConfig>(
+            r#"{"hooks":{
+                "pre_compact":[{"command":"./guard-compact.sh"}],
+                "notification":[{"command":"./ping.sh","timeout_secs":5}],
+                "sub_agent_stop":[{"command":"./log-helper.sh"}]
+            }}"#,
+        )
+        .expect("hooks parse");
+        let hooks = &config.hooks;
+        assert_eq!(hooks.pre_compact[0].command, "./guard-compact.sh");
+        assert_eq!(hooks.pre_compact[0].timeout_secs, 30);
+        assert_eq!(hooks.notification[0].timeout_secs, 5);
+        assert_eq!(hooks.sub_agent_stop[0].command, "./log-helper.sh");
+        assert!(!hooks.is_empty());
+        assert!(HookSettings::default().is_empty());
+        assert!(serde_json::from_str::<AgentConfig>(r#"{"hooks":{"pre_compaction":[]}}"#).is_err());
     }
 
     #[test]
@@ -1351,6 +1459,37 @@ mod tests {
         )
         .expect("invalid grant has valid JSON shape");
         assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn network_permissions_default_to_any_and_are_validated() {
+        let legacy = serde_json::from_str::<AgentConfig>(r#"{"permissions":{"sandbox":true}}"#)
+            .expect("permissions without a network field parse");
+        assert_eq!(
+            legacy.permissions.network.mode,
+            crate::network::NetworkMode::Any
+        );
+        let encoded = serde_json::to_string(&legacy).expect("config serializes");
+        assert!(!encoded.contains("\"network\""), "the default is not saved");
+
+        let configured = serde_json::from_str::<AgentConfig>(
+            r#"{"permissions":{"network":{"mode":"allowlist","allow":["crates.io","*.github.com:443"]}}}"#,
+        )
+        .expect("network permissions parse");
+        configured.validate().expect("valid entries validate");
+        assert!(
+            serde_json::to_string(&configured)
+                .expect("serializes")
+                .contains("*.github.com:443")
+        );
+
+        for allow in [r#"["*"]"#, r#"["10.0.0.0/8"]"#, r#"["crates.io:0"]"#] {
+            let invalid = serde_json::from_str::<AgentConfig>(&format!(
+                r#"{{"permissions":{{"network":{{"mode":"allowlist","allow":{allow}}}}}}}"#
+            ))
+            .expect("invalid entries have a valid JSON shape");
+            assert!(invalid.validate().is_err(), "{allow} is rejected");
+        }
     }
 
     #[test]

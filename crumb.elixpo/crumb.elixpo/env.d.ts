@@ -9,4 +9,6 @@ interface CloudflareEnv {
   CONNECTOR_ENCRYPTION_KEY: string
   ACCOUNTS_ORIGIN: string
   ACCOUNTS_CLI_AUDIENCE: string
+  DISCORD_CLIENT_ID: string
+  DISCORD_CLIENT_SECRET: string
 }

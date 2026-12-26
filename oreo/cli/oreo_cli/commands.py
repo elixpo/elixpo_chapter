@@ -5,7 +5,7 @@ import posixpath
 import sys
 from pathlib import Path
 
-from . import discovery, doctor as doctor_mod, media, repo
+from . import crashes, discovery, doctor as doctor_mod, media, repo
 from .badge import PROTECTED, norm
 from .errors import Cancelled, LinkError, OreoError, UsageError, local_file
 from . import ui as ui_mod
@@ -307,6 +307,36 @@ def follow_console(ctx, port, restart=False, out=None, idle=None):
 @command("logs")
 def cmd_logs(ctx):
     ui = ctx.ui
+    if ctx.args.clear and not ctx.args.crashes:
+        raise UsageError("--clear only applies with --crashes")
+    if ctx.args.crashes:
+        with ctx.session() as b:
+            if b.stat("/crash.log") is None:
+                ui.note("no /crash.log on the badge")
+                return 0
+            raw = b.read_file("/crash.log").decode("utf-8", "replace")
+            entries = crashes.parse_crash_log(raw)
+            if not entries:
+                ui.note("/crash.log is empty")
+            else:
+                ui.header("crashes", "/crash.log (%d)" % len(entries))
+                rows = [
+                    [
+                        esc(e["time"]),
+                        esc(e["context"] or "-"),
+                        esc(e["where"] or "-"),
+                        esc(e["error"] or "-"),
+                    ]
+                    for e in entries
+                ]
+                ui.table(["Time", "Context", "Location", "Error"], rows)
+            if ctx.args.clear:
+                if ui.confirm("Remove /crash.log from the badge?"):
+                    b.rm("/crash.log")
+                    ui.ok("removed /crash.log")
+                else:
+                    ui.note("kept /crash.log")
+        return 0
     port = ctx.port()
     ui.header("logs", "following %s; Ctrl-C to stop (FaleraOS keeps running)" % esc(port))
     try:

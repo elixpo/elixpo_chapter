@@ -17,7 +17,7 @@ export default async function TalksPage({ params }) {
   const delivered = data.sessions.length - upcoming;
   return <>
     <MemberSectionJsonLd person={person} section="talks" />
-    <PageHero person={person} image={`/assets/${person}/punchlineSection/hz-pic1.webp`} imageAlt={`Public speaking archive for ${person}`} eyebrow="Technical communication" title="Lessons shared after" italic="the work exists." description={data.description} facts={[{ value: data.sessions.length, label: "recorded sessions" }, { value: upcoming, label: "upcoming" }]} />
+    <PageHero person={person} section="talks" imageAlt={`Public speaking archive for ${person}`} eyebrow="Technical communication" title="Lessons shared after" italic="the work exists." description={data.description} facts={[{ value: data.sessions.length, label: "recorded sessions" }, { value: upcoming, label: "upcoming" }]} />
     <PortfolioDataGraphic eyebrow="Session record" title="From prepared ideas to delivered sessions." description="A direct split between completed public sessions and the talks still ahead." items={[{ label: "Delivered", value: delivered }, { label: "Upcoming", value: upcoming }]} />
     <section className="portfolio-section talk-directory">
       <div className="talk-list">{data.sessions.map((talk, index) => {

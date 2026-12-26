@@ -10,6 +10,7 @@ repositories:
   accounts.elixpo: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
   admin.elixpo: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
   blogs.elixpo: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
+  chat.elixpo: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
   crumb.elixpo: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
   cypher: {triage: true, mentions: true, review: false, project: true, merge_memory: true}
   elixpo_chapter: {triage: true, mentions: true, review: false, project: true, merge_memory: true}

@@ -53,7 +53,7 @@ Not done yet (from the agents' lists):
 - Fix whatever the badge tests turn up in #121/#122.
 - #116 docs/USB.md: rework it around the oreo CLI (it still documents Send Files), then you check it on the badge and merge.
 - #120 last step: remove Send Files + the Wi-Fi password handoff once `oreo add` / `oreo wifi` are confirmed.
-- Follow-ups from #121: manual Sync rows -> netsvc.request_sync(); OTA check onto the worker; status bar "retrying in N s"; watch wifi.link_seq().
+- Follow-ups from #121: OTA check onto the worker; status bar "retrying in N s"; watch wifi.link_seq().
 - Follow-ups from #122: tune the push chunk size; release-based `oreo update` (no checkout needed).
 - [PR #123, ready to merge] Elixpo CI startup failure fixed (job permissions); deploy.py --help + bump order fixed. Its Elixpo CI run passed.
 - CircuitPython library (elixpo/rv565 #30): planned, not started. It's what gets RV565 into Adafruit's Python newsletter. Needs a CircuitPython test board (the Pico 2 or a spare S3; the badge would lose OreoOS).

@@ -6,8 +6,13 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   // Served at https://lumi-discord.<account>.workers.dev. A custom domain (lumi.elixpo.com) can be added later.
-  // Public values. Secrets (set once with `wrangler secret put`): DISCORD_PUBLIC_KEY, and optionally GITHUB_TOKEN (read),
-  // GITHUB_WRITE_TOKEN, POLLINATIONS_KEY and AUDIT_WEBHOOK. A feature whose secret is missing says so instead of failing.
+  // Public values. Secrets (set once with `wrangler secret put`):
+  // - DISCORD_PUBLIC_KEY (required): verifies Discord interaction signatures.
+  // - DISCORD_BOT_TOKEN (optional): @Lumi gateway/replies, /ask threads, #mod-log audit, and /digest.
+  // - POLLINATIONS_KEY (optional): text model for /ask and "Ask Lumi".
+  // - GITHUB_TOKEN (optional): read-only, raises the GitHub rate limit and enables code search.
+  // - GITHUB_WRITE_TOKEN (optional): issues and pull requests write access for /ask actions.
+  // A feature whose secret is missing says so instead of failing.
   "vars": {
     "GITHUB_ORG": "elixpo",
     "STATUS_FEED": "https://status.elixpo.com/api/status",

@@ -51,39 +51,40 @@ WEATHER_NAME      = _env.get("WEATHER_NAME", "")
 BT_AUTO_ENABLE    = False
 TIMEZONE_OFFSET   = _float_or_none(_env.get("TIMEZONE_OFFSET")) or 0
 
-def _split_csv(s):
-    """Comma-separated env value → trimmed list. Empty entries dropped."""
-    return [p.strip() for p in (s or "").split(",") if p.strip()]
+def _split_csv_keep(s):
+    """Comma-separated env value → trimmed list, keeping empty entries in place."""
+    return [p.strip() for p in (s or "").split(",")]
 
 
-# WIFI_SSID and WIFI_PASSWORD in .env are now CSV lists — parallel
-# arrays. Example .env:
+# WIFI_SSID and WIFI_PASSWORD in .env are comma-separated lists paired
+# by index first; entries with a blank SSID are skipped along with their
+# corresponding password slot so SSIDs, passwords, and priorities stay
+# aligned without gaps. Example .env:
 #     WIFI_SSID=home_net,elixpo_srv,office
-#     WIFI_PASSWORD=homepass,srvpass,officepass
+#     WIFI_PASSWORD=homepass,,officepass
 #
-# WIFI_SSIDS / WIFI_PASSWORDS are the full lists. The singular
-# WIFI_SSID / WIFI_PASSWORD constants below are the FIRST entry —
-# kept for backward compatibility with any older code that read them
-# directly. Boot-time wifi.py uses WIFI_NETWORKS (computed from
-# both lists) and merges into /wifi.json on every boot.
-WIFI_SSIDS        = _split_csv(_env.get("WIFI_SSID",     ""))
-WIFI_PASSWORDS    = _split_csv(_env.get("WIFI_PASSWORD", ""))
-WIFI_SSID         = WIFI_SSIDS[0]      if WIFI_SSIDS     else ""
-WIFI_PASSWORD     = WIFI_PASSWORDS[0]  if WIFI_PASSWORDS else ""
+# The singular WIFI_SSID / WIFI_PASSWORD constants below are the FIRST
+# entry — kept for backward compatibility with any older code that read
+# them directly. Boot-time wifi.py uses WIFI_NETWORKS and merges into
+# /wifi.json on every boot.
+_ssids     = _split_csv_keep(_env.get("WIFI_SSID",     ""))
+_passwords = _split_csv_keep(_env.get("WIFI_PASSWORD", ""))
 
-# Zip into a list of network dicts. Priority is the .env order:
-# first entry wins (priority=1), next is priority=2, etc. If the two
-# lists are different lengths the extra SSIDs get an empty password
-# (open network) and extra passwords are dropped.
 WIFI_NETWORKS = []
-for _i, _ssid in enumerate(WIFI_SSIDS):
-    _pw = WIFI_PASSWORDS[_i] if _i < len(WIFI_PASSWORDS) else ""
+for _i, _ssid in enumerate(_ssids):
+    if not _ssid:
+        continue
     WIFI_NETWORKS.append({
         "ssid":     _ssid,
-        "password": _pw,
-        "priority": _i + 1,
+        "password": _passwords[_i] if _i < len(_passwords) else "",
+        "priority": len(WIFI_NETWORKS) + 1,
         "metered":  False,
     })
+
+WIFI_SSIDS     = [n["ssid"] for n in WIFI_NETWORKS]
+WIFI_PASSWORDS = [n["password"] for n in WIFI_NETWORKS]
+WIFI_SSID      = WIFI_SSIDS[0]     if WIFI_SSIDS     else ""
+WIFI_PASSWORD  = WIFI_PASSWORDS[0] if WIFI_PASSWORDS else ""
 
 OWM_API_KEY       = _env.get("OWM_API_KEY", "")
 GH_TOKEN          = _env.get("GH_TOKEN", "")

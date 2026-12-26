@@ -46,6 +46,9 @@ jobs:
       - name: Check published marketplace indexes
         run: node .github/scripts/publish-marketplace.mjs --check
 
+      - name: Check the website's skill and plugin index
+        run: node .github/scripts/build-catalog-index.mjs --check
+
       - name: Validate repository installers
         run: |
           sh -n install.sh

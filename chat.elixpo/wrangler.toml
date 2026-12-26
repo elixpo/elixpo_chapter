@@ -1,20 +1,37 @@
 name = "elixpo-chat"
 compatibility_date = "2025-04-01"
 compatibility_flags = ["nodejs_compat"]
-main = ".open-next/worker.js"
+main = "worker/index.ts"
 assets = { directory = ".open-next/assets", binding = "ASSETS" }
 
 [vars]
 CORS_ORIGIN = "https://chat.elixpo.com"
+APP_URL = "https://chat.elixpo.com"
 
-# Cloudflare D1 Database
+# The first line refreshes the model catalogue, the second runs scheduled tasks and
+# deletes old temporary chats, and tidies up sandboxes. worker/index.ts maps each line to its routes.
+[triggers]
+crons = ["17 */6 * * *", "*/5 * * * *"]
+
+# A long turn reads many streamed replies. Durable Objects use this limit too.
+[limits]
+cpu_ms = 120_000
+
+# One object for each running turn (worker/turn-room.ts).
+[[durable_objects.bindings]]
+name = "TURNS"
+class_name = "TurnRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TurnRoom"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "elixpochat"
 database_id = "62f2c78e-330c-49c5-97fc-f671eba36a50"
-migrations_dir = "worker/migrations"
+migrations_dir = "migrations"
 
-# Cloudflare KV Namespace (caching)
 [[kv_namespaces]]
 binding = "KV"
 id = "cec2921bc4e645efa43ecdd8b0db9796"

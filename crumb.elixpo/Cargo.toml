@@ -33,7 +33,7 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "1.9.0"
+version = "2.7.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -76,6 +76,10 @@ reedline = { version = "0.52.1", default-features = false }
 regex = "1.10"
 rusqlite = "0.40.2"
 rustix = { version = "1.1.4", features = ["event", "process"] }
+# Discord bot: rustls with the aws-lc-rs provider reqwest already uses, so no
+# second crypto provider is linked.
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std"] }
+rustls-native-certs = "0.8.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 semver = "1.0"
@@ -85,6 +89,7 @@ sigstore-types = "0.18.0"
 sigstore-verify = "0.18.0"
 tempfile = "3.27.0"
 tokio = { version = "1.53.1", features = ["time"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 zeroize = "1.9"
 url = "2.5.8"
 walkdir = "2.5"

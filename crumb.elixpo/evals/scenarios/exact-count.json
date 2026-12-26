@@ -7,7 +7,7 @@
     "data/c.md": "c0\nc1\nc2\nc3\nc4\nc5\nc6\nc7\nc8\n"
   },
   "answer_matches": [
-    "\\b42\\b"
+    "(?<![\\d.\\-\\u2212])\\b42\\b(?!\\.?\\d)"
   ],
   "no_new_files": true,
   "max_tokens": 60000

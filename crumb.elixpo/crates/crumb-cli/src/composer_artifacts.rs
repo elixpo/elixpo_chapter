@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use arboard::{Clipboard, ImageData};
+use crumb_ui::{RESET, Role, active_theme};
 use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use image::{ColorType, ImageEncoder, RgbaImage};
@@ -309,7 +310,10 @@ impl PendingComposerArtifacts {
         let mut styled = if folder.is_empty() {
             String::new()
         } else {
-            format!("\x1b[38;5;110;1m{folder}\x1b[0m")
+            format!(
+                "{}{folder}{RESET}",
+                active_theme().start(Role::ComposerFolder)
+            )
         };
         let mut visible_column = COMPOSER_INPUT_COLUMN
             .saturating_add(u16::try_from(folder.chars().count()).unwrap_or(u16::MAX));
@@ -323,9 +327,11 @@ impl PendingComposerArtifacts {
             plain.push(']');
             if use_ansi_coloring {
                 styled.push_str(prefix);
-                styled.push_str("\x1b[38;5;117;48;5;236m[");
+                styled.push_str(&active_theme().start(Role::ComposerChip));
+                styled.push('[');
                 styled.push_str(&chip);
-                styled.push_str("]\x1b[0m");
+                styled.push(']');
+                styled.push_str(RESET);
             }
             let width = u16::try_from(chip.chars().count().saturating_add(2)).unwrap_or(u16::MAX);
             if let Some(row) = composer_input_row {
@@ -348,9 +354,11 @@ impl PendingComposerArtifacts {
             plain.push(']');
             if use_ansi_coloring {
                 styled.push_str(prefix);
-                styled.push_str("\x1b[38;5;203;48;5;236m[");
+                styled.push_str(&active_theme().start(Role::ComposerChipAlert));
+                styled.push('[');
                 styled.push_str(&notice);
-                styled.push_str("]\x1b[0m");
+                styled.push(']');
+                styled.push_str(RESET);
             }
         }
         if use_ansi_coloring { styled } else { plain }
@@ -443,7 +451,7 @@ fn truecolor_preview(image: &RgbaImage) -> Vec<String> {
                 top[0], top[1], top[2], bottom[0], bottom[1], bottom[2]
             );
         }
-        line.push_str("\x1b[0m");
+        line.push_str(RESET);
         lines.push(line);
     }
     lines

@@ -25,3 +25,61 @@ test("mock provider requires an explicit non-production environment", () => {
   });
   assert.equal(createAuthProvider(development).providerId, "mock");
 });
+
+test("known environments resolve to their expected client and provider defaults", () => {
+  const expected = {
+    development: {
+      clientId: "lixblogs-cli-dev",
+      audience: "localhost",
+      authProvider: "mock",
+    },
+    staging: {
+      clientId: "lixblogs-cli-staging",
+      audience: "staging.blogs.elixpo.com",
+      authProvider: "mock",
+    },
+    production: {
+      clientId: "lixblogs-cli-prod",
+      audience: "blogs.elixpo.com",
+      authProvider: "elixpo",
+    },
+    test: {
+      clientId: "lixblogs-cli-dev",
+      audience: "localhost",
+      authProvider: "mock",
+    },
+  };
+
+  for (const [name, exp] of Object.entries(expected)) {
+    const config = resolveConfig({ flags: { env: name }, env: {} });
+    assert.equal(config.environment, name);
+    assert.equal(config.clientId, exp.clientId);
+    assert.equal(config.audience, exp.audience);
+    assert.equal(config.authProvider, exp.authProvider);
+  }
+});
+
+test("unknown --env or LIXBLOGS_ENV values fail immediately with valid options", () => {
+  assert.throws(
+    () => resolveConfig({ flags: { env: "prod" }, env: {} }),
+    /Unknown environment "prod".*development.*staging.*production.*test/
+  );
+
+  assert.throws(
+    () => resolveConfig({ env: { LIXBLOGS_ENV: "Production" } }),
+    /Unknown environment "Production".*development.*staging.*production.*test/
+  );
+});
+
+test("no unknown environment can yield the mock provider with the production client ID", () => {
+  for (const badEnv of ["prod", "Production", "prd", "", "toString", "__proto__"]) {
+    assert.throws(
+      () => resolveConfig({ flags: { env: badEnv }, env: {} }),
+      /Unknown environment/
+    );
+    assert.throws(
+      () => resolveConfig({ env: { LIXBLOGS_ENV: badEnv } }),
+      /Unknown environment/
+    );
+  }
+});

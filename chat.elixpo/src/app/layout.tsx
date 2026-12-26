@@ -1,72 +1,38 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Toaster } from "sonner";
-import { AuthProvider } from "@/components/AuthProvider";
+import { SITE_URL } from "@/lib/site";
 import "./global.css";
 
+const description =
+  "Elixpo Chat is one place to ask, search the web, make images, video and audio, and build documents and small apps.";
+
+export const viewport: Viewport = { themeColor: "#fbfbf8" };
 export const metadata: Metadata = {
-  title: "Elixpo Chat",
-  description:
-    "Your personalized hub for news, weather, podcasts, and more. Stay informed with Elixpo Daily, weather updates, and engaging podcasts.",
-  keywords: [
-    "Elixpo Chat",
-    "news",
-    "weather",
-    "podcasts",
-    "daily updates",
-    "weather forecast",
-    "podcast player",
-  ],
+  metadataBase: new URL(SITE_URL),
+  title: { default: "Elixpo Chat", template: "%s | Elixpo Chat" },
+  description,
+  applicationName: "Elixpo Chat",
+  icons: { icon: "/favicon.ico" },
   openGraph: {
     type: "website",
-    url: "https://chat.elixpo.com/",
-    title: "Elixpo Chat - Connect, Stay Informed, Explore",
-    description:
-      "Your personalized hub for news, weather, podcasts, and more.",
-    images: [
-      "https://github.com/user-attachments/assets/ab767204-588d-4367-8551-7ac43d523e1b",
-    ],
+    siteName: "Elixpo Chat",
+    title: "Elixpo Chat",
+    description,
+    images: [{ url: "/og-image.png", width: 1200, height: 630 }],
   },
-  twitter: {
-    card: "summary_large_image",
-    site: "@elixpo",
-    title: "Elixpo Chat - Connect, Stay Informed, Explore",
-    description:
-      "Your personalized hub for news, weather, podcasts, and more.",
-    images: [
-      "https://github.com/user-attachments/assets/ab767204-588d-4367-8551-7ac43d523e1b",
-    ],
-  },
-  icons: { icon: "/images/logo.png" },
+  twitter: { card: "summary_large_image" },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+// Runs before paint, so a dark theme never flashes light.
+const themeScript = `try{var t=localStorage.getItem("theme")||"light";if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.dataset.theme="dark"}catch(e){}`;
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="antialiased">
-        <AuthProvider>
-          {children}
-        </AuthProvider>
-        <Toaster
-          position="bottom-right"
-          richColors
-          toastOptions={{
-            style: {
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--text-primary)',
-            },
-          }}
-        />
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {children}
+        <Toaster position="top-center" />
       </body>
     </html>
   );

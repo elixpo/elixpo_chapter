@@ -88,11 +88,9 @@ pub(crate) fn known_names() -> String {
 /// Where sign-ins are kept: the keyring, with `~/.crumb/mcp-oauth` files as
 /// the fallback.
 pub(crate) fn token_store() -> Arc<dyn OAuthTokenStore> {
-    match directories::BaseDirs::new() {
-        Some(dirs) => Arc::new(DefaultTokenStore::new(
-            dirs.home_dir().join(".crumb").join("mcp-oauth"),
-        )),
-        None => Arc::new(KeyringTokenStore),
+    match crate::hosted::user_crumb_path("mcp-oauth") {
+        Ok(folder) => Arc::new(DefaultTokenStore::new(folder)),
+        Err(_) => Arc::new(KeyringTokenStore),
     }
 }
 

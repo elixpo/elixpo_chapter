@@ -96,6 +96,8 @@ Then open the pull request on GitHub, fill in the checklist, and post the link i
 | `node -v` shows 18 or older | Install Node.js 20+ (see step 1) and open a new terminal. |
 | `Port 3000 is in use` | Next.js picks the next free port; open the address it prints. |
 | A page shows a broken image | The file is missing from `public/assets/yourname/` or the path in your JSON is wrong. |
+| An image from Google Drive, Dropbox or OneDrive does not show | Those are links to a web page, not to an image file. Download the picture, convert it to WebP, put it in `public/assets/yourname/` and use its path, for example `/assets/yourname/about/photo.webp`. |
+| `package-lock.json` changed in your pull request | `npm install` rewrote it. Undo that change (`git checkout origin/main -- package-lock.json`) so your pull request only adds your own files. |
 | Your name is not on the landing page | Add your slug to `content/portfolio-order.json`. |
 | `JSON.parse` error | A missing comma or quote in one of your JSON files. Paste it into <https://jsonlint.com>. |
 

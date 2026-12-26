@@ -266,6 +266,25 @@ def test_festive_look_comes_from_the_engine():
     assert any("Lumi" in part for part in art.festive_look("birthday"))
 
 
+def _missing_festive_looks(calendar: dict) -> list[str]:
+    expected = set(art.GARLANDS.values()) | set(art.PARTICLES.values()) | {
+        "a garland along the top",
+        "a few gently falling particles",
+    }
+    web_festivals = [f["id"] for f in calendar.get("festivals") or [] if f.get("web") is not False]
+    return [fid for fid in web_festivals if not (set(art.festive_look(fid)) & expected)]
+
+
+def test_every_web_festival_has_a_look_in_engine():
+    missing = _missing_festive_looks(art.load_calendar())
+    assert not missing, f"Web festivals missing a garland or particles in engine.js: {', '.join(missing)}"
+
+
+def test_missing_festive_look_reports_missing_ids():
+    calendar = {"festivals": [{"id": "christmas"}, {"id": "dummy-festival"}, {"id": "social-only", "web": False}]}
+    assert _missing_festive_looks(calendar) == ["dummy-festival"]
+
+
 def test_image_lettering_has_no_dashes():
     from agents.news.trial import _undash
 

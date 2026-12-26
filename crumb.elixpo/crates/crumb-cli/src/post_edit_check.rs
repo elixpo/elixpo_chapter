@@ -4,7 +4,15 @@
 //! `checks.command`) and run when a turn that edited files is about to
 //! finish. Failures go back to the model; a check that cannot give a verdict
 //! (missing tool, timeout, cancellation) is ignored so it never blocks a turn.
+//!
+//! While the agent command sandbox is on, checks run inside it, through the
+//! same `crumb __sandbox-exec` launcher and writable paths as agent shell
+//! commands: a check runs project code the model may have written (build
+//! scripts, proc-macros, `node_modules`, the `Makefile`). A check the sandbox
+//! breaks fails with a note naming the command for the user to run; it is
+//! never retried outside the sandbox.
 
+use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -15,6 +23,7 @@ use crumb_agent::{CancellationToken, CheckSettings};
 use crumb_harness::TurnVerifier;
 
 use crate::shell_command::shell_command;
+use crate::unsandboxed_scripts::{Launch, changed_files};
 
 /// Diagnostics sent back to the model are capped at this many bytes.
 const MAX_REPORT_BYTES: usize = 8 * 1024;
@@ -30,16 +39,25 @@ pub(crate) struct CommandVerifier {
     label: String,
     workspace: PathBuf,
     timeout: Duration,
+    /// Crumb's executable, to start the check inside the agent command
+    /// sandbox; `None` when the sandbox is off.
+    sandbox: Option<PathBuf>,
 }
 
 /// Returns the verifier for `workspace`, or `None` when checks are off or no
-/// check applies.
+/// check applies. With a `sandbox` launcher the check runs inside the agent
+/// command sandbox.
 pub(crate) fn verifier_for(
     workspace: &Path,
     settings: &CheckSettings,
+    sandbox: Option<PathBuf>,
 ) -> Option<Arc<dyn TurnVerifier>> {
-    detect(workspace, settings, &|program| on_path(program))
-        .map(|verifier| Arc::new(verifier) as Arc<dyn TurnVerifier>)
+    detect(workspace, settings, &|program| on_path(program)).map(|verifier| {
+        Arc::new(CommandVerifier {
+            sandbox,
+            ..verifier
+        }) as Arc<dyn TurnVerifier>
+    })
 }
 
 fn detect(
@@ -57,6 +75,7 @@ fn detect(
         label: label.to_owned(),
         workspace: workspace.to_path_buf(),
         timeout,
+        sandbox: None,
     };
     if let Some(command) = settings.command.as_deref().map(str::trim) {
         if command.is_empty() {
@@ -107,12 +126,57 @@ fn on_path(program: &str) -> bool {
 
 impl CommandVerifier {
     fn command(&self) -> Command {
+        if let Some(launcher) = &self.sandbox {
+            let (program, arguments) = self.argv();
+            let mut command = crumb_tools::sandboxed_command(
+                launcher,
+                &self.workspace,
+                Path::new(program),
+                arguments.into_iter().map(OsString::from),
+            );
+            crumb_tools::remove_credential_variables(&mut command);
+            return command;
+        }
         if self.program == SHELL {
             return shell_command(&self.args[0]);
         }
         let mut command = Command::new(&self.program);
         command.args(&self.args);
         command
+    }
+
+    /// The program and arguments to start inside the sandbox. A configured
+    /// command line runs through `sh -c`; the sandbox exists only on Linux
+    /// and macOS.
+    fn argv(&self) -> (&str, Vec<&str>) {
+        if self.program == SHELL {
+            ("sh", vec!["-c", self.args[0].as_str()])
+        } else {
+            (
+                self.program.as_str(),
+                self.args.iter().map(String::as_str).collect(),
+            )
+        }
+    }
+
+    /// Added to a failed check's report when the sandbox may have caused the
+    /// failure.
+    fn sandbox_note(&self, output: &str) -> Option<String> {
+        (self.sandbox.is_some() && crumb_tools::looks_blocked(output)).then(|| {
+            let mut note = format!(
+                "\n\nNote: Crumb ran `{label}` inside the agent command sandbox, which only \
+                 allows writing inside the workspace, temporary folders and toolchain caches. \
+                 If the check failed because a write was refused (for example installing a \
+                 toolchain or a global package), the code may be fine: tell the user to run \
+                 `{label}` in their own shell.",
+                label = self.label
+            );
+            if let Some(hint) = crumb_tools::dependency_cache_hint(output) {
+                note.push(' ');
+                note.push_str(&hint);
+            }
+            note
+        })
     }
 }
 
@@ -122,6 +186,14 @@ impl TurnVerifier for CommandVerifier {
     }
 
     fn verify(&self, cancellation: &CancellationToken) -> Option<String> {
+        // A configured check whose script changed during the turn is not
+        // run, like a check that cannot start; the user is told at the end
+        // of the turn.
+        if self.program == SHELL
+            && !changed_files(Launch::Shell(&self.args[0]), &self.workspace).is_empty()
+        {
+            return None;
+        }
         let mut child = self
             .command()
             .current_dir(&self.workspace)
@@ -166,7 +238,11 @@ impl TurnVerifier for CommandVerifier {
         if output.trim().is_empty() {
             output = format!("`{}` exited with {status}", self.label);
         }
-        Some(cap_report(&output))
+        let mut report = cap_report(&output);
+        if let Some(note) = self.sandbox_note(&output) {
+            report.push_str(&note);
+        }
+        Some(report)
     }
 }
 
@@ -271,7 +347,124 @@ mod tests {
             label: command.to_owned(),
             workspace: root.to_path_buf(),
             timeout,
+            sandbox: None,
         }
+    }
+
+    /// The program and arguments `command` starts, as text.
+    fn command_line(command: &Command) -> (String, Vec<String>) {
+        (
+            command.get_program().to_string_lossy().into_owned(),
+            command
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    /// The arguments after the `--` that ends the sandbox launcher's options.
+    #[cfg(unix)]
+    fn sandboxed_program(arguments: &[String]) -> &[String] {
+        let separator = arguments
+            .iter()
+            .position(|argument| argument == "--")
+            .expect("separator");
+        &arguments[separator + 1..]
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn detected_checks_start_through_the_sandbox_launcher() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(root.path().join("Cargo.toml"), "").expect("write");
+        let verifier = CommandVerifier {
+            sandbox: Some(PathBuf::from("/opt/crumb/crumb")),
+            ..detect(root.path(), &settings(), &|_| true).expect("cargo check")
+        };
+        let (program, arguments) = command_line(&verifier.command());
+        assert_eq!(program, "/opt/crumb/crumb");
+        assert_eq!(arguments[0], crumb_tools::SANDBOX_EXEC_ARG);
+        let workspace = root.path().to_string_lossy().into_owned();
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair[0] == "--write" && pair[1] == workspace),
+            "the workspace is writable: {arguments:?}"
+        );
+        assert!(
+            arguments.windows(2).any(|pair| pair[0] == "--read-only"
+                && Path::new(&pair[1])
+                    .file_name()
+                    .is_some_and(|name| name == ".crumb")),
+            "project settings stay read-only: {arguments:?}"
+        );
+        assert_eq!(
+            sandboxed_program(&arguments),
+            ["cargo", "check", "--quiet", "--message-format", "short"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn configured_checks_run_through_sh_inside_the_sandbox() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let custom = CheckSettings {
+            command: Some("make lint".to_owned()),
+            ..settings()
+        };
+        let verifier = CommandVerifier {
+            sandbox: Some(PathBuf::from("/opt/crumb/crumb")),
+            ..detect(root.path(), &custom, &|_| true).expect("configured check")
+        };
+        let (program, arguments) = command_line(&verifier.command());
+        assert_eq!(program, "/opt/crumb/crumb");
+        assert_eq!(arguments[0], crumb_tools::SANDBOX_EXEC_ARG);
+        assert_eq!(sandboxed_program(&arguments), ["sh", "-c", "make lint"]);
+    }
+
+    #[test]
+    fn checks_run_directly_without_the_sandbox() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(root.path().join("Cargo.toml"), "").expect("write");
+        let verifier = detect(root.path(), &settings(), &|_| true).expect("cargo check");
+        let (program, arguments) = command_line(&verifier.command());
+        assert_eq!(program, "cargo");
+        assert_eq!(arguments[0], "check");
+    }
+
+    #[test]
+    fn refused_writes_in_the_sandbox_name_the_command_for_the_user() {
+        let root = tempfile::tempdir().expect("tempdir");
+        std::fs::write(root.path().join("Cargo.toml"), "").expect("write");
+        let detected = detect(root.path(), &settings(), &|_| true).expect("cargo check");
+        let sandboxed = CommandVerifier {
+            sandbox: Some(PathBuf::from("/opt/crumb/crumb")),
+            ..detected.clone()
+        };
+        let refused = "error: failed to open `/home/me/.rustup/tmp/x`: Permission denied";
+        let note = sandboxed.sandbox_note(refused).expect("note");
+        assert!(
+            note.contains("run `cargo check` in their own shell"),
+            "{note}"
+        );
+        assert_eq!(
+            sandboxed.sandbox_note("error[E0308]: mismatched types"),
+            None
+        );
+        assert_eq!(detected.sandbox_note(refused), None);
+        assert!(!note.contains("New dependencies"), "{note}");
+
+        // A refused write in a dependency cache also names the unpack command.
+        let unpack = "error: failed to open `/home/me/.cargo/registry/src/index.crates.io-1/\
+                      x-1.0.0/.cargo-ok`: Permission denied (os error 13)";
+        let note = sandboxed.sandbox_note(unpack).expect("note");
+        assert!(
+            note.contains("run `cargo check` in their own shell")
+                && note.contains(
+                    "New dependencies must be unpacked outside the sandbox: run `cargo fetch`"
+                ),
+            "{note}"
+        );
     }
 
     #[cfg(unix)]

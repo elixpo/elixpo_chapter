@@ -47,7 +47,7 @@ export default function LandingClient({ profiles }) {
           </div>
           <div className="registry-overview-faces" aria-hidden="true">
             {profiles.slice(0, 4).map((profile) => (
-              <img key={profile.slug} src={`/assets/${profile.slug}/about/landing-card.webp`} alt="" />
+              <img key={profile.slug} src={profile.catalogImage} alt="" />
             ))}
             {profiles.length > 4 && <b>+{profiles.length - 4}</b>}
           </div>
@@ -74,7 +74,7 @@ export default function LandingClient({ profiles }) {
               <div className={`registry-card-art registry-card-art-${index % 4}`}>
                 <span>{String(index + 1).padStart(2, "0")}</span>
                 <i /><i />
-                <img src={`/assets/${profile.slug}/about/landing-card.webp`} alt={`Portrait of ${profile.name || profile.siteName}`} />
+                <img src={profile.catalogImage} alt={`Portrait of ${profile.name || profile.siteName}`} />
               </div>
               <div className="registry-card-copy">
                 <p className="portfolio-eyebrow">{profile.location || "Elixpo community"}</p>

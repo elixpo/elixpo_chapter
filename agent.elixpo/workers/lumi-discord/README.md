@@ -37,7 +37,7 @@ What she reads is fenced as data, never instructions.
 | Asker | What `/ask` can do on GitHub |
 |---|---|
 | Everyone | Open a new issue. Lumi writes a clear title and sections from what they said. |
-| Mentors and admins | Also rename, add to or replace descriptions, comment, add or remove labels, assign, close and reopen any issue or pull request in a public Elixpo repository. |
+| Mentors and admins | Also rename, add to or replace descriptions, comment, add or remove labels, assign, close and reopen any issue or pull request in a public Elixpo repository. Post a message in another channel of the server ("tell Vivek in #mentors: ..."), tagging core team members. |
 
 **Example requests:**
 - *how do I start contributing to Crumb?*
@@ -45,6 +45,12 @@ What she reads is fenced as data, never instructions.
 - *rename crumb.elixpo#12 to "Sandbox: deny network by default", label it security and assign octocat* (mentors and admins)
 
 **Other commands:** `/status`, `/changelog <project>`, `/warmups [project]`, `/ideas`, `/links` and `/help`. Right-click a message → Apps → **Ask Lumi** to have it explained privately.
+
+**Pull request welcome, instantly:** an organisation webhook (pull_request events) calls `POST /github`. Lumi checks GitHub's signature (`GITHUB_WEBHOOK_SECRET`) and posts Elixpoo's welcome comment as `elixpoo` the moment a public PR opens, fork PRs included; no PR code runs anywhere. The text and hidden marker match `agents/elixpoo_v2/welcome.py` word for word (both test suites compare against `test/fixtures/pr-welcome.md`), so the 15-minute sweep in Actions only catches what the webhook missed.
+
+**Passing a message on:** mentors and admins can say "@Lumi tag Vivek in #mentors and pass this on: ...". Lumi posts their words in that channel (matched by name, emoji ignored), tags only core team members, signs it "From <name>, through Lumi" and logs it to #mod-log. Her own replies turn a broken `<@username>` tag for the team into a real one. When a teammate replies "done" to one of her reminders, she checks their queue and says what is still open.
+
+**Long material:** Lumi keeps line breaks, reads earlier thread messages up to 6,000 characters each, and reads attached text files (`.md`, `.txt`, code, logs, and the `message.txt` Discord makes from a long paste). Each piece is labelled (`{{this}}`, `{{m2}}`, `{{file:skill.md}}`). When she writes an issue or comment she puts the label where the material goes, and the exact text is inserted, so long specs are never retyped or cut. An issue opened in the same message can be assigned or labelled straight away (`"number": "new"`).
 
 **Morning digest:** say "@Lumi send me a morning digest" (anyone outside the core team also gives their GitHub username). Lumi opens your own thread, private where the channel allows it, and every day at 09:00 IST posts the PRs waiting for your review, what's assigned to you and your open PRs. A day with nothing waiting stays quiet. "@Lumi digest now" posts one at once; "@Lumi stop my digest" ends it. There is no slash command: it's all @Lumi. Subscriptions live in the `LumiDigest` Durable Object, and the `30 3 * * *` cron sends them. Set `GITHUB_TOKEN` so the morning run can go faster than 10 searches a minute.
 

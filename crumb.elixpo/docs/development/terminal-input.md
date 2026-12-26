@@ -40,6 +40,12 @@ pick a helper or background job and press Enter for its details, Esc to close.
   follow-ups sent earlier, and `Shift+Enter`, `Alt+Enter` or `Ctrl+J` for a
   new line (shown as `↵`). Pasted text, new lines included, goes into the
   follow-up instead of sending it.
+- `Ctrl+Enter` queues a follow-up. `Up` on an empty follow-up line edits the
+  last queued one; `Enter` saves it in place and `Esc` leaves it unchanged.
+- `/queue` during a running or paused turn opens the queue panel: `e` edit,
+  `d` or `Delete` remove, `Alt+Up`/`Alt+Down` reorder, `s` send now, `c`
+  clear all, `Esc` close. Inline mode prints a numbered list instead; use
+  `/queue edit N` and `/queue drop N`.
 - Pasting at the prompt inserts the text whole; a large paste becomes an
   attachment.
 - `Esc` twice within half a second on an empty composer opens `/rewind`
@@ -62,6 +68,30 @@ normal mode and `i` or `a` returns to insert mode. The composer status shows
 works in insert mode. Normal mode keeps the ones that do not type text, such
 as `Tab`, `Ctrl+G`, `Ctrl+O` and transcript scrolling, and leaves the rest of the keys
 to Vim's own commands.
+
+## Model reasoning
+
+`/reasoning on` keeps each step's reasoning in the transcript, and `/reasoning
+off` (the default) only shows the activity label. In full screen it is a dim
+`▶ Reasoning · N lines` block that expands like tool output, by click or the
+tool-output shortcut; inline and plain output print an indented section. The
+reasoning is sanitized like other output and is never logged, saved or sent
+back to the model. The on/off choice is saved in `~/.crumb/settings.json`.
+
+## Themes
+
+`/theme` lists the colour palettes with a preview and `/theme <name>` switches
+at once. The choice is saved as `"theme"` in `~/.crumb/settings.json`;
+`CRUMB_THEME` overrides it at startup.
+
+| Theme | Look |
+| --- | --- |
+| `default` | Crumb's standard colours |
+| `dim` | Softer colours without bold |
+| `high-contrast` | No grey or faint text |
+| `colour-blind` | Blue and orange instead of green and red |
+
+`NO_COLOR` and `CRUMB_PLAIN` remove colour whatever the theme.
 
 ## Accessibility environment
 

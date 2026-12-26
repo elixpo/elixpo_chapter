@@ -18,11 +18,22 @@ through it on Windows, macOS, Linux or in the browser.
    Your slug is lowercase letters only and becomes `me.elixpo.com/yourname`.
 3. Replace every value with your own. `profile.json` is the only required
    file; delete the files you don't need.
-4. Put WebP images in `public/assets/yourname/`. The directory card uses
-   `about/landing-card.webp` (a square portrait).
+4. To use your own artwork, add WebP files under `public/assets/yourname/`.
+   Each of these images is optional. The site uses shared artwork when your
+   image is missing.
 5. Add your slug to the end of `content/portfolio-order.json`.
 6. Open a pull request titled `feat: add yourname's portfolio` and post the
    link in #review-requests on [Discord](https://discord.gg/j22vEqEy4b).
+
+| Where the image appears | Optional file |
+| --- | --- |
+| Portfolio home, header, and directory | `about/landing-card.webp` (a square portrait) |
+| About | `about/sq-11.webp` |
+| Projects | `projects/stamp-2.webp` |
+| Publications | `publication/sq-2.webp` |
+| Writing | `websiteSection/human-think1.webp` |
+| Talks | `punchlineSection/hz-pic1.webp` |
+| Connect | `websiteSection/sq-seal1.webp` |
 
 Only your own details, real links, and images you have the right to publish.
 

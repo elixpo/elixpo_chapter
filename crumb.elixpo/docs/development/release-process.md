@@ -48,7 +48,7 @@ Pin an exact release with `CRUMB_VERSION`, for example:
 ```bash
 curl --proto '=https' --tlsv1.2 -LsSf \
   https://raw.githubusercontent.com/elixpo/crumb.elixpo/main/install.sh |
-  CRUMB_VERSION=v1.9.0 sh
+  CRUMB_VERSION=v2.7.0 sh
 ```
 
 Windows installs into `%LOCALAPPDATA%\Programs\Crumb\bin` and adds that
@@ -72,6 +72,11 @@ workspace version, enable `publish`, type `RELEASE`, and approve the protected
 `production-release` environment. Ordinary pushes and tags cannot publish. The
 workflow creates the tag and GitHub Release only after all target builds,
 checksums, SBOMs, signatures, and attestations succeed.
+
+The workflow's first job fails unless the `CI` workflow (`ci.yml`) has a
+successful run for the exact commit being released, and no build or publish
+job starts without it. Wait for CI on that `main` commit to go green (re-run it
+if it failed for an unrelated reason) before dispatching.
 
 After a release is published, run
 `python3 packaging/package-managers/update.py <version>`. It reads the
@@ -101,7 +106,9 @@ A maintainer may publish only after all of the following are true:
 - clean install, upgrade, rollback, uninstall, PATH, and launcher tests pass on
   every supported platform;
 - the security review and migration/rollback policy are approved;
-- signed updater metadata and its revocation procedure are tested; and
+- signed updater metadata and its revocation procedure are tested;
+- CI (`ci.yml`) passed on the release commit, which the workflow enforces;
+  and
 - a maintainer explicitly approves the protected publish job.
 
 Until native platform credentials and install/upgrade/rollback checks are

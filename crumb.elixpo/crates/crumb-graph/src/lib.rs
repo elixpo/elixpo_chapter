@@ -416,17 +416,25 @@ impl ProjectGraph {
             return self.evidence(&BTreeSet::new(), false);
         }
         let mut selected = BTreeSet::from([id.to_owned()]);
+        let mut truncated = false;
         for edge in self.edges.iter().filter(|edge| {
-            (edge.source == id || edge.target == id)
-                && edge.relation.to_ascii_lowercase().contains("own")
+            (edge.source == id || edge.target == id) && ownership_relation(&edge.relation)
         }) {
-            selected.insert(edge.source.clone());
-            selected.insert(edge.target.clone());
+            let next = if edge.source == id {
+                &edge.target
+            } else {
+                &edge.source
+            };
+            if selected.contains(next) {
+                continue;
+            }
             if selected.len() >= self.limits.max_results {
+                truncated = true;
                 break;
             }
+            selected.insert(next.clone());
         }
-        self.evidence(&selected, false)
+        self.evidence(&selected, truncated)
     }
 
     #[must_use]
@@ -452,13 +460,15 @@ impl ProjectGraph {
                 } else {
                     &edge.source
                 };
+                if selected.contains(next) {
+                    continue;
+                }
                 if selected.len() == self.limits.max_results {
                     truncated = true;
                     break;
                 }
-                if selected.insert(next.clone()) {
-                    queue.push_back((next.clone(), level + 1));
-                }
+                selected.insert(next.clone());
+                queue.push_back((next.clone(), level + 1));
             }
         }
         self.evidence(&selected, truncated)
@@ -529,13 +539,15 @@ impl ProjectGraph {
                 connected && dependency_relation(&edge.relation)
             }) {
                 let next = if reverse { &edge.source } else { &edge.target };
+                if selected.contains(next) {
+                    continue;
+                }
                 if selected.len() == self.limits.max_results {
                     truncated = true;
                     break;
                 }
-                if selected.insert(next.clone()) {
-                    queue.push_back((next.clone(), depth + 1));
-                }
+                selected.insert(next.clone());
+                queue.push_back((next.clone(), depth + 1));
             }
         }
         self.evidence(&selected, truncated)
@@ -677,11 +689,72 @@ fn bounded_preview(line: &str, maximum: usize) -> String {
     format!("{}…", &line[..boundary])
 }
 
-fn dependency_relation(relation: &str) -> bool {
-    let relation = relation.to_ascii_lowercase();
-    ["call", "import", "use", "depend", "inherit", "reference"]
+// Whole-token relation lists matched after splitting on `_`, `-`, spaces,
+// and ASCII case boundaries (e.g. `ownedBy` -> `["owned", "by"]`).
+const OWNERSHIP_RELATION_TOKENS: &[&str] =
+    &["own", "owns", "owned", "owner", "owners", "ownership"];
+
+const DEPENDENCY_RELATION_TOKENS: &[&str] = &[
+    "call",
+    "calls",
+    "called",
+    "import",
+    "imports",
+    "imported",
+    "use",
+    "uses",
+    "used",
+    "depend",
+    "depends",
+    "dependent",
+    "dependency",
+    "dependencies",
+    "inherit",
+    "inherits",
+    "inherited",
+    "reference",
+    "references",
+    "referenced",
+];
+
+fn relation_tokens(relation: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let chars: Vec<char> = relation.chars().collect();
+    for (index, &ch) in chars.iter().enumerate() {
+        if matches!(ch, '_' | '-' | ' ') {
+            if !current.is_empty() {
+                tokens.push(std::mem::take(&mut current));
+            }
+            continue;
+        }
+        let prev = index.checked_sub(1).and_then(|i| chars.get(i)).copied();
+        let next = chars.get(index + 1).copied();
+        let is_case_boundary = ch.is_ascii_uppercase()
+            && (prev.is_some_and(|p| p.is_ascii_lowercase())
+                || (prev.is_some_and(|p| p.is_ascii_uppercase())
+                    && next.is_some_and(|n| n.is_ascii_lowercase())));
+        if is_case_boundary && !current.is_empty() {
+            tokens.push(std::mem::take(&mut current));
+        }
+        current.push(ch.to_ascii_lowercase());
+    }
+    if !current.is_empty() {
+        tokens.push(current);
+    }
+    tokens
+}
+
+fn ownership_relation(relation: &str) -> bool {
+    relation_tokens(relation)
         .iter()
-        .any(|candidate| relation.contains(candidate))
+        .any(|token| OWNERSHIP_RELATION_TOKENS.contains(&token.as_str()))
+}
+
+fn dependency_relation(relation: &str) -> bool {
+    relation_tokens(relation)
+        .iter()
+        .any(|token| DEPENDENCY_RELATION_TOKENS.contains(&token.as_str()))
 }
 
 fn validate_text(value: &str, maximum: usize, label: &str) -> Result<()> {
@@ -759,6 +832,28 @@ mod tests {
         assert_eq!(graph.shortest_path("a", "b").nodes.len(), 2);
         assert_eq!(graph.dependencies("a").nodes.len(), 2);
         assert_eq!(graph.impact("b").nodes.len(), 2);
+    }
+
+    #[test]
+    fn repeated_edges_at_the_limit_are_not_truncation() {
+        let (workspace, graph_path) = fixture();
+        fs::write(
+            &graph_path,
+            br#"{"graph":{"schema_version":1,"graphify_version":"0.9.92"},
+                "nodes":[{"id":"a","label":"a"},{"id":"b","label":"b"}],
+                "links":[{"source":"a","target":"b","relation":"calls"},
+                         {"source":"a","target":"b","relation":"imports"},
+                         {"source":"b","target":"a","relation":"calls"}]}"#,
+        )
+        .expect("cycle fixture");
+        let limits = GraphLimits {
+            max_results: 2,
+            ..GraphLimits::default()
+        };
+        let graph = ProjectGraph::load(workspace.path(), &graph_path, limits).expect("graph");
+        assert!(!graph.neighborhood("a", 2).truncated);
+        assert!(!graph.dependencies("a").truncated);
+        assert!(!graph.impact("a").truncated);
     }
 
     #[test]
@@ -854,5 +949,193 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn ten_node_fixture() -> (tempfile::TempDir, PathBuf) {
+        let workspace = tempfile::tempdir().expect("workspace");
+        let node_ids = [
+            "app", "auth", "db", "cache", "logger", "team", "lead", "docs", "legacy", "sink",
+        ];
+        let nodes = node_ids
+            .iter()
+            .map(|id| {
+                let file = format!("{id}.rs");
+                fs::write(workspace.path().join(&file), format!("fn {id}() {{}}\n"))
+                    .expect("source");
+                serde_json::json!({
+                    "id": id,
+                    "label": id,
+                    "file_type": "code",
+                    "source_file": file,
+                    "source_location": "L1"
+                })
+            })
+            .collect::<Vec<_>>();
+        let links = serde_json::json!([
+            {"source": "app", "target": "auth", "relation": "calls", "confidence": "EXTRACTED"},
+            {"source": "auth", "target": "db", "relation": "depends_on", "confidence": "EXTRACTED"},
+            {"source": "db", "target": "cache", "relation": "uses", "confidence": "EXTRACTED"},
+            {"source": "cache", "target": "logger", "relation": "references", "confidence": "EXTRACTED"},
+            {"source": "team", "target": "auth", "relation": "owns", "confidence": "EXTRACTED"},
+            {"source": "auth", "target": "lead", "relation": "ownedBy", "confidence": "EXTRACTED"},
+            {"source": "docs", "target": "auth", "relation": "unknown", "confidence": "EXTRACTED"},
+            {"source": "legacy", "target": "auth", "relation": "shown_in", "confidence": "EXTRACTED"},
+            {"source": "app", "target": "team", "relation": "breakdown_of", "confidence": "EXTRACTED"},
+            {"source": "auth", "target": "sink", "relation": "caused_by", "confidence": "EXTRACTED"},
+            {"source": "sink", "target": "docs", "relation": "user_of", "confidence": "EXTRACTED"},
+            {"source": "cache", "target": "sink", "relation": "recalls", "confidence": "EXTRACTED"},
+            {"source": "db", "target": "docs", "relation": "reused_text", "confidence": "EXTRACTED"}
+        ]);
+        let graph = workspace.path().join("graph.json");
+        fs::write(
+            &graph,
+            serde_json::to_vec(&serde_json::json!({
+                "directed": true,
+                "multigraph": false,
+                "graph": {"schema_version": 1, "graphify_version": "0.9.92"},
+                "nodes": nodes,
+                "links": links
+            }))
+            .expect("JSON"),
+        )
+        .expect("graph");
+        (workspace, graph)
+    }
+
+    #[test]
+    fn relation_classification_matches_whole_tokens_only() {
+        let (workspace, graph_path) = ten_node_fixture();
+        let graph = ProjectGraph::load(workspace.path(), &graph_path, GraphLimits::default())
+            .expect("valid graph");
+
+        let owner_ids: BTreeSet<_> = graph
+            .owners("auth")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert_eq!(
+            owner_ids,
+            BTreeSet::from(["auth".to_owned(), "team".to_owned(), "lead".to_owned()])
+        );
+
+        let dep_ids: BTreeSet<_> = graph
+            .dependencies("auth")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert_eq!(
+            dep_ids,
+            BTreeSet::from([
+                "auth".to_owned(),
+                "db".to_owned(),
+                "cache".to_owned(),
+                "logger".to_owned(),
+            ])
+        );
+
+        let impact_ids: BTreeSet<_> = graph
+            .impact("db")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert_eq!(
+            impact_ids,
+            BTreeSet::from(["db".to_owned(), "auth".to_owned(), "app".to_owned()])
+        );
+    }
+
+    #[test]
+    fn neighborhood_and_shortest_path_respect_depth_limits() {
+        let (workspace, graph_path) = ten_node_fixture();
+        let graph = ProjectGraph::load(
+            workspace.path(),
+            &graph_path,
+            GraphLimits {
+                max_depth: 3,
+                ..GraphLimits::default()
+            },
+        )
+        .expect("valid graph");
+
+        let depth_two: BTreeSet<_> = graph
+            .neighborhood("app", 2)
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert!(depth_two.contains("db"));
+        assert!(!depth_two.contains("cache"));
+        assert!(!depth_two.contains("logger"));
+
+        let depth_three: BTreeSet<_> = graph
+            .neighborhood("app", 3)
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert!(depth_three.contains("cache"));
+        assert!(!depth_three.contains("logger"));
+
+        assert_eq!(graph.shortest_path("app", "logger").nodes.len(), 0);
+
+        let deeper_graph = ProjectGraph::load(
+            workspace.path(),
+            &graph_path,
+            GraphLimits {
+                max_depth: 4,
+                ..GraphLimits::default()
+            },
+        )
+        .expect("valid graph");
+        let path_ids: BTreeSet<_> = deeper_graph
+            .shortest_path("app", "logger")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        assert_eq!(
+            path_ids,
+            BTreeSet::from([
+                "app".to_owned(),
+                "auth".to_owned(),
+                "db".to_owned(),
+                "cache".to_owned(),
+                "logger".to_owned(),
+            ])
+        );
+    }
+
+    #[test]
+    fn queries_report_truncation_at_max_results() {
+        let (workspace, graph_path) = ten_node_fixture();
+        let graph = ProjectGraph::load(
+            workspace.path(),
+            &graph_path,
+            GraphLimits {
+                max_results: 2,
+                max_depth: 4,
+                ..GraphLimits::default()
+            },
+        )
+        .expect("valid graph");
+
+        let owners = graph.owners("auth");
+        assert_eq!(owners.nodes.len(), 2);
+        assert!(owners.truncated);
+
+        let neighborhood = graph.neighborhood("auth", 2);
+        assert_eq!(neighborhood.nodes.len(), 2);
+        assert!(neighborhood.truncated);
+
+        let deps = graph.dependencies("auth");
+        assert_eq!(deps.nodes.len(), 2);
+        assert!(deps.truncated);
+
+        let impact = graph.impact("db");
+        assert_eq!(impact.nodes.len(), 2);
+        assert!(impact.truncated);
     }
 }

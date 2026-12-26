@@ -17,7 +17,7 @@ use serde_json::Value;
 
 const CONVERSATION: &str = "conversation.json";
 const INTERRUPTED: &str = "interrupted.json";
-const MAX_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const MAX_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_REQUEST_CHARS: usize = 2_000;
 
 /// A turn that started but never recorded its end.
@@ -28,7 +28,7 @@ pub(crate) struct InterruptedTurn {
 }
 
 /// Redacts secret-looking lines, keeping the text's own line endings.
-fn redact(text: &str) -> String {
+pub(crate) fn redact(text: &str) -> String {
     let mut redacted = redact_sensitive_text(text).0;
     if !text.ends_with('\n') && redacted.ends_with('\n') {
         redacted.pop();

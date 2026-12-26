@@ -781,8 +781,10 @@ With `--repo`, `update` also takes:
 ### `falera logs`: console output
 
 ```sh
-falera logs              # follow what FaleraOS prints; Ctrl-C to stop
-falera logs --restart    # restart FaleraOS first, to see the boot log
+falera logs                    # follow what FaleraOS prints; Ctrl-C to stop
+falera logs --restart          # restart FaleraOS first, to see the boot log
+falera logs --crashes          # print /crash.log entries, newest first
+falera logs --crashes --clear  # read /crash.log and remove it (asks, or -y)
 ```
 
 `logs` does not stop FaleraOS. It keeps following when the badge restarts, or

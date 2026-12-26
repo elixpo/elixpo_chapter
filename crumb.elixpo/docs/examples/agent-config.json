@@ -10,6 +10,8 @@
   "limits": {
     "max_steps": 60,
     "max_tool_calls": 120,
+    "max_subagent_steps": 24,
+    "max_subagent_tool_calls": 48,
     "max_wall_time_seconds": 900,
     "max_context_tokens": 64000,
     "max_output_bytes": 1048576,

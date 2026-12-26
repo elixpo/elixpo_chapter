@@ -28,6 +28,7 @@ use crumb_ui::FooterItem;
 use serde::Serialize;
 
 use crate::shell_command::shell_command;
+use crate::unsandboxed_scripts::{Launch, changed_files};
 
 /// How long the command may run before it is killed.
 pub(crate) const TIMEOUT: Duration = Duration::from_millis(500);
@@ -216,9 +217,14 @@ fn finish_refresh(command: &str, payload: &Payload) {
 }
 
 /// Runs `command` with `payload` on stdin and returns its stdout, or `None`
-/// if it cannot start, exits unsuccessfully, or outlives `timeout` (it is
-/// then killed).
+/// if it cannot start, exits unsuccessfully, outlives `timeout` (it is
+/// then killed), or runs a script that changed during an agent turn.
 pub(crate) fn run_command(command: &str, payload: &Payload, timeout: Duration) -> Option<String> {
+    // Not run while a script it runs changed during an agent turn and waits
+    // for the user; the default footer shows instead.
+    if !changed_files(Launch::Shell(command), &payload.cwd).is_empty() {
+        return None;
+    }
     let mut child = shell_command(command)
         .current_dir(&payload.cwd)
         .stdin(Stdio::piped())

@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -74,5 +77,25 @@ describe('canvasToBlob', () => {
     await expect(canvasToBlob(fakeCanvas, 'image/jpeg', 0.8)).rejects.toThrow(
       'Failed to encode image as image/jpeg',
     )
+  })
+})
+
+function findFilesNamed(dir, pattern) {
+  const matches = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      matches.push(...findFilesNamed(fullPath, pattern))
+    } else if (pattern.test(entry.name)) {
+      matches.push(fullPath)
+    }
+  }
+  return matches
+}
+
+describe('single image compressor source of truth', () => {
+  it('does not keep a duplicate imageCompressor module under src/', () => {
+    const appSrcDir = fileURLToPath(new URL('../../../../src', import.meta.url))
+    expect(findFilesNamed(appSrcDir, /^imageCompressor\./)).toEqual([])
   })
 })

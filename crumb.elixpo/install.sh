@@ -79,12 +79,18 @@ case ":${PATH}:" in
   *":${install_dir}:"*) launch_command=crumb ;;
   *)
     launch_command="$install_dir/crumb"
+    case "$launch_command" in
+      *[!a-zA-Z0-9_./-]*)
+        escaped=$(printf '%s\n' "$launch_command" | sed "s/'/'\\\\''/g")
+        launch_command="'$escaped'"
+        ;;
+    esac
     echo
     echo "  Add $install_dir to PATH when you are ready."
     ;;
 esac
 echo
-echo "  Start Crumb:  $launch_command"
+printf '  Start Crumb:  %s\n' "$launch_command"
 echo "  Then try:"
 echo "    /auth login"
 echo "    explain this workspace and show me where to start"

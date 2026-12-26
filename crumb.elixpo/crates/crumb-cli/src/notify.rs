@@ -9,28 +9,55 @@
 //! through `notify-send`, because many terminals (VS Code, GNOME Terminal,
 //! Konsole) only play a sound for it.
 //! Set `CRUMB_NOTIFICATIONS=off` to disable.
+//!
+//! Configured `notification` hooks are told about every notification Crumb
+//! decides to raise, in the background, even when the terminal cannot show
+//! it or `CRUMB_NOTIFICATIONS` turns it off.
 
 use std::io::{IsTerminal, Write};
+use std::path::Path;
 use std::time::Duration;
+
+use crumb_agent::AgentConfig;
+
+use crate::hooks::CommandHooks;
 
 /// Turns shorter than this never notify: the user is still watching.
 pub(crate) const NOTIFY_AFTER: Duration = Duration::from_secs(10);
 
 /// Notifies that a turn ended, if it ran long enough to be worth it.
-pub(crate) fn turn_finished(started: std::time::Instant, succeeded: bool) {
-    if started.elapsed() >= NOTIFY_AFTER {
-        notify(if succeeded {
-            "Crumb finished the task"
-        } else {
-            "Crumb stopped before finishing"
-        });
+pub(crate) fn turn_finished(
+    started: std::time::Instant,
+    succeeded: bool,
+    config: &AgentConfig,
+    workspace: &Path,
+) {
+    if started.elapsed() < NOTIFY_AFTER {
+        return;
+    }
+    let (kind, message) = if succeeded {
+        ("turn_finished", "Crumb finished the task")
+    } else {
+        ("turn_stopped", "Crumb stopped before finishing")
+    };
+    let hooks = crate::hooks::for_config(config, workspace);
+    raise(kind, message, hooks.as_deref());
+}
+
+/// Raises a notification and tells the `notification` hooks about it. The
+/// hooks run on their own thread, so this returns at once.
+pub(crate) fn raise(kind: &str, message: &str, hooks: Option<&CommandHooks>) {
+    notify(message);
+    if let Some(hooks) = hooks {
+        // Best effort: a hook that cannot start changes nothing.
+        let _ = hooks.notification(kind, message);
     }
 }
 
 /// Raises a notification if enabled and stdout is a terminal.
 pub(crate) fn notify(message: &str) {
     let stdout = std::io::stdout();
-    if !stdout.is_terminal() {
+    if crate::hosted::active() || !stdout.is_terminal() {
         return;
     }
     let Some(sequence) = sequence(&|name| std::env::var(name).ok(), message) else {
@@ -72,12 +99,7 @@ fn send_desktop_notification(message: &str) {
 /// Returns the escape sequence for the current terminal, or `None` when
 /// notifications are disabled.
 fn sequence(env: &dyn Fn(&str) -> Option<String>, message: &str) -> Option<String> {
-    if env("CRUMB_NOTIFICATIONS").is_some_and(|value| {
-        matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "0" | "off" | "false" | "no"
-        )
-    }) {
+    if !crumb_ui::env_flag_enabled(env("CRUMB_NOTIFICATIONS").as_deref(), true) {
         return None;
     }
     let message = sanitize(message);

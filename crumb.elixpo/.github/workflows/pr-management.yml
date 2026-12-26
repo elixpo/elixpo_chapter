@@ -153,13 +153,19 @@ jobs:
               }
             }
 
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              labels: [...labelsToAdd],
-            });
-            console.log('Labels applied successfully.');
+            // Fork PRs get a read-only token.
+            try {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: [...labelsToAdd],
+              });
+              console.log('Labels applied successfully.');
+            } catch (error) {
+              if (error.status !== 403) throw error;
+              core.warning(`Could not apply labels: ${error.message}`);
+            }
 
       - name: Link to issue from branch name
         uses: actions/github-script@v9
@@ -198,10 +204,15 @@ jobs:
               return;
             }
 
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              body: closingComment,
-            });
-            console.log(`Added comment: ${closingComment}`);
+            try {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body: closingComment,
+              });
+              console.log(`Added comment: ${closingComment}`);
+            } catch (error) {
+              if (error.status !== 403) throw error;
+              core.warning(`Could not comment: ${error.message}`);
+            }

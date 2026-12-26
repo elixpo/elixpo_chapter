@@ -1,5 +1,6 @@
 const vscode = require('vscode');
 const path = require('path');
+const { createEditSyncTracker, escapeHtml } = require('./syncHelpers');
 
 class LixSketchEditorProvider {
     constructor(context) {
@@ -19,54 +20,64 @@ class LixSketchEditorProvider {
 
         webviewPanel.webview.html = this._getWebviewContent(webviewPanel.webview, fileName);
 
-        let isApplyingEdit = false;
+        const syncTracker = createEditSyncTracker();
+
+        const applyDocumentContent = (nextContent, afterApply) => {
+            if (typeof nextContent !== 'string') return;
+            if (nextContent === document.getText()) {
+                if (afterApply) afterApply();
+                return;
+            }
+            syncTracker.beginEdit(nextContent);
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(
+                document.uri,
+                new vscode.Range(0, 0, document.lineCount, 0),
+                nextContent
+            );
+            vscode.workspace.applyEdit(edit).then(
+                () => {
+                    syncTracker.endEdit();
+                    if (afterApply) afterApply();
+                },
+                () => {
+                    syncTracker.endEdit();
+                }
+            );
+        };
 
         webviewPanel.webview.onDidReceiveMessage((msg) => {
             switch (msg.type) {
-                case 'ready':
+                case 'ready': {
                     const text = document.getText();
+                    syncTracker.resetWrittenContent();
                     webviewPanel.webview.postMessage({
                         type: 'load',
                         content: text || '{}',
                     });
                     break;
+                }
 
                 case 'update':
-                    if (msg.content) {
-                        isApplyingEdit = true;
-                        const edit = new vscode.WorkspaceEdit();
-                        edit.replace(
-                            document.uri,
-                            new vscode.Range(0, 0, document.lineCount, 0),
-                            msg.content
-                        );
-                        vscode.workspace.applyEdit(edit).then(() => {
-                            isApplyingEdit = false;
-                        });
-                    }
+                    applyDocumentContent(msg.content);
                     break;
 
                 case 'manual-save':
                     // Ctrl+S explicit save
-                    if (msg.content) {
-                        isApplyingEdit = true;
-                        const edit = new vscode.WorkspaceEdit();
-                        edit.replace(
-                            document.uri,
-                            new vscode.Range(0, 0, document.lineCount, 0),
-                            msg.content
-                        );
-                        vscode.workspace.applyEdit(edit).then(() => {
-                            isApplyingEdit = false;
-                            document.save();
-                        });
-                    }
+                    applyDocumentContent(msg.content, () => {
+                        document.save();
+                    });
                     break;
             }
         });
 
         const changeSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
-            if (e.document.uri.toString() === document.uri.toString() && !isApplyingEdit) {
+            const shouldReload = syncTracker.shouldReloadDocument({
+                isSameDocument: e.document.uri.toString() === document.uri.toString(),
+                hasContentChanges: !Array.isArray(e.contentChanges) || e.contentChanges.length > 0,
+                documentText: document.getText(),
+            });
+            if (shouldReload) {
                 webviewPanel.webview.postMessage({
                     type: 'load',
                     content: document.getText(),
@@ -89,6 +100,7 @@ class LixSketchEditorProvider {
         const fontsUri = mediaUri('fonts.css');
         const toolbarCssUri = mediaUri('toolbar.css');
         const logoUri = mediaUri('icon.png');
+        const escapedCanvasName = escapeHtml(canvasName);
         const nonce = getNonce();
 
         return /* html */ `<!DOCTYPE html>
@@ -114,7 +126,7 @@ class LixSketchEditorProvider {
         <div class="header-left">
             <div class="header-logo" style="background-image:url('${logoUri}')"></div>
             <div class="header-divider-v"></div>
-            <input type="text" id="canvas-name" value="${canvasName}" spellcheck="false" placeholder="Untitled" />
+            <input type="text" id="canvas-name" value="${escapedCanvasName}" spellcheck="false" placeholder="Untitled" />
         </div>
         <div class="header-right">
             <div id="save-status" class="save-dot" title="Saved to disk"></div>
@@ -542,7 +554,7 @@ class LixSketchEditorProvider {
                 <!-- File info -->
                 <div class="props-section">
                     <div class="props-section-title">File</div>
-                    <div class="props-row"><span class="props-label">Name</span><span class="props-value" id="prop-name">${canvasName}</span></div>
+                    <div class="props-row"><span class="props-label">Name</span><span class="props-value" id="prop-name">${escapedCanvasName}</span></div>
                     <div class="props-row"><span class="props-label">Format</span><span class="props-value">.lixsketch</span></div>
                     <div class="props-row"><span class="props-label">Storage</span><span class="props-value">Local disk</span></div>
                 </div>

@@ -1,10 +1,9 @@
 /**
- * Blog content compression/decompression.
- * Uses LZ-based compression (browser-native CompressionStream where available,
- * fallback to simple LZ77 for edge runtime).
+ * Blog content compression/decompression using LZW over the UTF-8 byte stream.
+ * Edge-runtime safe (no CompressionStream dependency).
  *
- * Content is stored as: "lz:" + base64(compressed)
- * Uncompressed content (legacy) is stored as raw JSON string.
+ * Content is stored as: "lz1:" + base64(big-endian 16-bit LZW codes).
+ * Legacy content may be "lz:" (char-based LZW) or a raw JSON string.
  */
 
 /**
@@ -58,7 +57,8 @@ export function decompressBlogContent(stored) {
  * Check if content is compressed.
  */
 export function isCompressed(stored) {
-  return typeof stored === 'string' && stored.startsWith('lz:');
+  return typeof stored === 'string'
+    && (stored.startsWith('lz1:') || stored.startsWith('lz:'));
 }
 
 // ── UTF-8 <-> binary-string (each char = one byte, 0–255) ──
@@ -79,11 +79,11 @@ function binaryStringToUtf8(binary) {
   return new TextDecoder().decode(bytes);
 }
 
-// ── LZ77-style compression (works in edge runtime, no dependencies) ──
+// ── LZW compression (works in edge runtime, no dependencies) ──
 
 function lzCompress(input) {
   if (!input) return '';
-  const dict = {};
+  const dict = new Map();
   let dictSize = 256;
   let w = '';
   const result = [];
@@ -91,18 +91,18 @@ function lzCompress(input) {
   for (let i = 0; i < input.length; i++) {
     const c = input[i];
     const wc = w + c;
-    if (dict[wc] !== undefined || wc.length === 1) {
+    if (dict.has(wc) || wc.length === 1) {
       w = wc;
     } else {
       // Output the code for w
       if (w.length === 1) {
         result.push(w.charCodeAt(0));
       } else {
-        result.push(dict[w]);
+        result.push(dict.get(w));
       }
       // Add wc to dictionary
       if (dictSize < 65536) {
-        dict[wc] = dictSize++;
+        dict.set(wc, dictSize++);
       }
       w = c;
     }
@@ -113,7 +113,7 @@ function lzCompress(input) {
     if (w.length === 1) {
       result.push(w.charCodeAt(0));
     } else {
-      result.push(dict[w]);
+      result.push(dict.get(w));
     }
   }
 
@@ -136,7 +136,7 @@ function lzDecompress(compressed) {
 
   if (codes.length === 0) return '';
 
-  const dict = {};
+  const dict = new Map();
   let dictSize = 256;
   let w = String.fromCharCode(codes[0]);
   const result = [w];
@@ -146,8 +146,8 @@ function lzDecompress(compressed) {
     let entry;
     if (code < 256) {
       entry = String.fromCharCode(code);
-    } else if (dict[code] !== undefined) {
-      entry = dict[code];
+    } else if (dict.has(code)) {
+      entry = dict.get(code);
     } else if (code === dictSize) {
       entry = w + w[0];
     } else {
@@ -157,7 +157,7 @@ function lzDecompress(compressed) {
     result.push(entry);
 
     if (dictSize < 65536) {
-      dict[dictSize++] = w + entry[0];
+      dict.set(dictSize++, w + entry[0]);
     }
     w = entry;
   }

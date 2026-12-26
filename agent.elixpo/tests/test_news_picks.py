@@ -1,3 +1,4 @@
+import httpx
 from agents.news import picks
 
 
@@ -44,7 +45,8 @@ def test_parse_ref():
     assert picks.parse_ref("elixpo/crumb.elixpo#522") == ("elixpo", "crumb.elixpo", 522)
 
 
-def test_describe_roundup_thanks_everyone():
+def test_describe_roundup_thanks_everyone(monkeypatch):
+    monkeypatch.setattr(picks.httpx, "get", lambda *a, **k: httpx.Response(404))
     prs = [{"repo": "elixpo/a", "number": 1, "title": "feat: x", "author": "ann", "merged": True,
             "url": "https://github.com/elixpo/a/pull/1", "files": ["x.py"], "body": "b" * 2000},
            {"repo": "elixpo/b", "number": 2, "title": "fix: y", "author": "bob", "merged": True,
@@ -53,3 +55,42 @@ def test_describe_roundup_thanks_everyone():
     assert text.startswith("Roundup of 2 merged PRs from 2 repositories, by @ann, @bob.")
     assert "b" * 901 not in text  # bodies trimmed in a roundup
     assert text.count("<<<") == 2
+
+
+def _pr(repo: str, number: int, author: str = "ann") -> dict:
+    return {"repo": repo, "number": number, "title": f"feat: item {number}", "author": author, "merged": True,
+            "url": f"https://github.com/{repo}/pull/{number}", "files": ["a.py"], "body": "details"}
+
+
+def test_describe_includes_repo_description_once_per_repo(monkeypatch):
+    calls: list[str] = []
+    descriptions = {
+        f"{picks.GITHUB}/repos/elixpo/crumb.elixpo": "A local-first notes app",
+        f"{picks.GITHUB}/repos/elixpo/sketch.elixpo": "  Collaborative whiteboard  ",
+    }
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        return httpx.Response(200, json={"description": descriptions[url]})
+
+    monkeypatch.setattr(picks.httpx, "get", fake_get)
+    prs = [_pr("elixpo/crumb.elixpo", 1), _pr("elixpo/crumb.elixpo", 2, "bob"), _pr("elixpo/sketch.elixpo", 3)]
+    text = picks.describe(prs)
+    assert calls == [f"{picks.GITHUB}/repos/elixpo/crumb.elixpo", f"{picks.GITHUB}/repos/elixpo/sketch.elixpo"]
+    assert text.count("What the project is (its own description): A local-first notes app") == 2
+    assert "What the project is (its own description): Collaborative whiteboard" in text
+
+
+def test_describe_skips_missing_or_failed_repo_description(monkeypatch):
+    def fake_get(url, **kwargs):
+        if url.endswith("/empty"):
+            return httpx.Response(200, json={"description": None})
+        if url.endswith("/notfound"):
+            return httpx.Response(404)
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(picks.httpx, "get", fake_get)
+    prs = [_pr("elixpo/empty", 1), _pr("elixpo/notfound", 2), _pr("elixpo/down", 3)]
+    text = picks.describe(prs)
+    assert "What the project is (its own description):" not in text
+    assert text.count("<<<") == 3

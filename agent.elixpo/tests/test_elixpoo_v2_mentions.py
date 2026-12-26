@@ -175,3 +175,60 @@ def test_safety_rules_are_precise() -> None:
     phrases = ("Answer UNSAFE only if", "Reveals a secret", "rewrote, edited, labelled", "naming it (GITHUB_TOKEN)")
     for phrase in phrases:
         assert phrase in SAFETY_SYSTEM
+
+
+def _subject_event(
+    *,
+    author: str,
+    author_association: str,
+    sender: str,
+    title: str = "Title",
+    body: str = "@elixpoo retitle this",
+    pull: bool = False,
+) -> dict:
+    key = "pull_request" if pull else "issue"
+    subject = {
+        "number": 9,
+        "title": title,
+        "body": body,
+        "user": {"login": author},
+        "author_association": author_association,
+        "labels": [],
+    }
+    return {
+        "repository": {"full_name": "elixpo/demo"},
+        key: subject,
+        "sender": {"login": sender},
+    }
+
+
+@pytest.mark.parametrize("pull", [False, True])
+def test_member_editing_outsider_title_or_body_is_ignored(planned, pull: bool) -> None:
+    api = FakeApi(members={"Circuit-Overtime"})
+    event = _subject_event(author="outsider", author_association="CONTRIBUTOR", sender="Circuit-Overtime", pull=pull)
+    result = _mention(api, event)
+    assert result["status"] == "ignored"
+    assert planned["calls"] == 0
+    assert api.updates == []
+    assert api.comments == []
+
+
+def test_member_editing_member_body_still_works(planned) -> None:
+    planned["action"] = MetadataAction(kind="update", response="Updated.", title="feat: better title")
+    api = FakeApi(members={"Circuit-Overtime", "ez-vivek"})
+    event = _subject_event(author="ez-vivek", author_association="MEMBER", sender="Circuit-Overtime", pull=False)
+    result = _mention(api, event)
+    assert result["status"] == "complete"
+    assert planned["calls"] == 1
+    assert {"title": "feat: better title"} in api.updates
+
+
+def test_non_member_sender_on_body_still_gets_guest_reply(planned) -> None:
+    api = FakeApi()
+    event = _subject_event(author="outsider", author_association="NONE", sender="outsider", pull=False)
+    result = _mention(api, event)
+    assert result["status"] == "guest"
+    assert planned["calls"] == 0
+    assert api.updates == []
+    assert len(api.comments) == 1
+    assert "@outsider" in api.comments[0]["body"]

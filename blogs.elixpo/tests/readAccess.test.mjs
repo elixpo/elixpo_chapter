@@ -92,3 +92,71 @@ test('secret blog rows redact every author identity field', () => {
     title: 'Anonymous post',
   });
 });
+
+test('redactSecretBlogAuthor returns null and undefined rows unchanged', () => {
+  assert.equal(redactSecretBlogAuthor(null), null);
+  assert.equal(redactSecretBlogAuthor(undefined), undefined);
+});
+
+test('redactSecretBlogAuthor keeps author fields on rows that are not secret', () => {
+  const authorFields = {
+    author_id: 'user-2',
+    author_username: 'publicwriter',
+    author_name: 'Public Writer',
+    author_avatar: 'public.webp',
+  };
+  const cases = [
+    ['secret: false', { id: 'blog-2', secret: false, ...authorFields, title: 'Public post' }],
+    ['secret: 0', { id: 'blog-2', secret: 0, ...authorFields, title: 'Public post' }],
+    ['no secret field', { id: 'blog-2', ...authorFields, title: 'Public post' }],
+  ];
+
+  for (const [label, row] of cases) {
+    const result = redactSecretBlogAuthor(row);
+    assert.strictEqual(result, row, label);
+    for (const field of Object.keys(authorFields)) {
+      assert.ok(Object.hasOwn(result, field), `${label} keeps ${field}`);
+    }
+  }
+});
+
+test('redactSecretBlogAuthor does not modify the secret row it is given', () => {
+  const secretRow = {
+    id: 'blog-3',
+    secret: true,
+    author_id: 'user-3',
+    author_username: 'ghostwriter',
+    author_name: 'Ghost Writer',
+    author_avatar: 'ghost.webp',
+    title: 'Still anonymous',
+  };
+  const snapshot = { ...secretRow };
+  const result = redactSecretBlogAuthor(secretRow);
+
+  assert.deepEqual(secretRow, snapshot);
+  assert.notStrictEqual(result, secretRow);
+  assert.deepEqual(result, {
+    id: 'blog-3',
+    secret: true,
+    title: 'Still anonymous',
+  });
+});
+
+test('redactSecretBlogAuthor removes partial author fields from secret rows without errors', () => {
+  const authorFields = ['author_id', 'author_username', 'author_name', 'author_avatar'];
+
+  for (const field of authorFields) {
+    const row = { id: 'blog-4', secret: 1, [field]: 'only-one', title: 'Partial author' };
+    assert.deepEqual(redactSecretBlogAuthor(row), {
+      id: 'blog-4',
+      secret: 1,
+      title: 'Partial author',
+    }, field);
+  }
+
+  assert.deepEqual(redactSecretBlogAuthor({ id: 'blog-5', secret: 1, title: 'No author fields' }), {
+    id: 'blog-5',
+    secret: 1,
+    title: 'No author fields',
+  });
+});

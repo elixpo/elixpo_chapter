@@ -458,7 +458,10 @@ export function parseFlowchart(src) {
         }
     }
     for (const e of edges) e.style = {};
-    for (const { which, props } of linkStyles) {
+    // As in Mermaid, an edge's own linkStyle goes over `linkStyle default`,
+    // whichever of the two is written first.
+    const defaultFirst = [...linkStyles].sort((a, b) => (b.which === 'default') - (a.which === 'default'));
+    for (const { which, props } of defaultFirst) {
         const targets = which === 'default' ? edges : which.map(i => edges[i]).filter(Boolean);
         for (const e of targets) Object.assign(e.style, props);
     }

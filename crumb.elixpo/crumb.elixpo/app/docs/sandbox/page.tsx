@@ -14,6 +14,7 @@ export default function SandboxPage() {
     <h2 id="writable">Where agent commands may write</h2>
     <OptionTable head={['Location', 'Why']} rows={[
       ['Your project folder', 'Where the work happens.'],
+      [<span key="0">Folders you added with <code>/add-dir</code></span>, <>The same rights as the project. See <Link key="l" href="/docs/permissions#add-dir">Extra directories</Link>.</>],
       [<span key="1">The system temp folder, <code>/tmp</code>, <code>/var/tmp</code></span>, 'Scratch space for builds and tools.'],
       [<code key="2">/dev</code>, 'Devices such as /dev/null.'],
       [<span key="3"><code>~/.cargo</code>, <code>~/.rustup</code>, <code>~/.cache</code>, <code>~/.npm</code>, <code>~/go</code></span>, 'Toolchain caches, when they exist.'],

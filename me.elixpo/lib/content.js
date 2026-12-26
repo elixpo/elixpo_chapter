@@ -8,6 +8,15 @@ const buildTime = new Date();
 const lastModifiedCache = new Map();
 let memberSeoCache;
 
+const memberSectionImages = {
+  about: ["about/sq-11.webp", "about.webp"],
+  blogs: ["websiteSection/human-think1.webp", "blogs.webp"],
+  connect: ["websiteSection/sq-seal1.webp", "connect.webp"],
+  projects: ["projects/stamp-2.webp", "projects.webp"],
+  publications: ["publication/sq-2.webp", "publications.webp"],
+  talks: ["punchlineSection/hz-pic1.webp", "talks.webp"],
+};
+
 export function getPersonContent(person, file) {
   const filePath = path.join(contentDir, person, `${file}.json`);
   const raw = fs.readFileSync(filePath, "utf-8");
@@ -42,6 +51,33 @@ export function getMemberSeo(person) {
 
 export function publicAssetExists(assetPath) {
   return fs.existsSync(path.join(publicDir, assetPath));
+}
+
+function availableImage(image) {
+  if (typeof image !== "string" || !image) return false;
+  if (!image.startsWith("/") || image.startsWith("//")) return true;
+  return publicAssetExists(image.split(/[?#]/, 1)[0]);
+}
+
+export function getMemberImagePath(person, image) {
+  if (availableImage(image)) return image;
+  const portrait = `/assets/${person}/about/landing-card.webp`;
+  return publicAssetExists(portrait) ? portrait : "/assets/shared/landing-card.webp";
+}
+
+export function getMemberSectionImagePath(person, section, image) {
+  if (availableImage(image)) return image;
+  const sectionImages = memberSectionImages[section];
+  if (!sectionImages) return getMemberImagePath(person);
+
+  if (section === "about" && person === "bhumika") {
+    const avatar = "/assets/bhumika/bhumika-avatar.jpg";
+    if (publicAssetExists(avatar)) return avatar;
+  }
+
+  const [memberFile, sharedFile] = sectionImages;
+  const memberImage = `/assets/${person}/${memberFile}`;
+  return publicAssetExists(memberImage) ? memberImage : `/assets/shared/${sharedFile}`;
 }
 
 // Last commit date touching any of the given repo-relative paths. Needs full

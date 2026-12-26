@@ -286,6 +286,14 @@ graph TB
 You need Node.js 22 (see [`.nvmrc`](.nvmrc)) on Linux, macOS, or Windows via
 WSL. No Elixpo keys, accounts or `.env.local` are needed.
 
+Running the full test suite also requires Python 3 to be available through the `python` command.
+
+On Ubuntu (including WSL), if `python3` is available but `python` is not, install the compatibility package:
+
+```bash
+sudo apt install python-is-python3
+```
+
 ```bash
 npm ci
 npm test

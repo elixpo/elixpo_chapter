@@ -14,12 +14,15 @@
  */
 
 import { aboutReply, plan } from "./ai.ts";
+import { readThread } from "./sources.ts";
+import { onGitHub } from "./welcome.ts";
 import { DIGEST_CRON, digestAction, runDigests } from "./digest.ts";
+import { runPlanned } from "./post.ts";
 import { THREAD_FOR, THREAD_TYPES, answerCard, bot, confirmMessage, threadHistory } from "./discord.ts";
 import { IDEAS, IDEA_FACTS, LOOK, PROJECTS } from "./data.ts";
 import type { Env, Json } from "./env.ts";
-import { type Tier, actionsFrom, applyActions, asker, audit, canEdit, check, run, tier } from "./github.ts";
-import { COLOR, ELIXPO_ICON, EPHEMERAL, NO_PINGS, UA, ago, buttons, card, clip, errorReply, hideLinkPreviews, notice } from "./ui.ts";
+import { type Tier, actionsFrom, asker, audit, canEdit, check, run, tier } from "./github.ts";
+import { COLOR, ELIXPO_ICON, EPHEMERAL, NO_PINGS, UA, UserError, ago, buttons, card, clip, errorReply, hideLinkPreviews, notice } from "./ui.ts";
 
 export { IDEAS, IDEA_FACTS, LOOK, PROJECTS } from "./data.ts";
 export { ago, buttons, card } from "./ui.ts";
@@ -256,10 +259,13 @@ async function ask(env: Env, interaction: Json, question: string, t: Tier, priva
   let thread = "";
   try {
     const inThread = THREAD_TYPES.includes(channel.type);
-    const history = inThread ? await threadHistory(env, String(channel.id || interaction.channel_id || ""), appId) : "";
-    const p = await plan(env, question, t, history, who.id);
+    const here = String(channel.id || interaction.channel_id || "");
+    const convo = inThread
+      ? await readThread(env, here, appId, "", { parent: String(channel.parent_id || "") })
+      : await readThread(env, here, appId, "", { limit: 10 });
+    const p = await plan(env, question, t, convo.history, who.id);
     // GitHub changes run straight away (no confirmation); the results go under her reply.
-    const done = p.actions.length ? await applyActions(env, p.actions, t, who) : [];
+    const done = p.actions.length ? await runPlanned(env, p.actions, t, who, String(interaction.guild_id || ""), { ...convo.sources, this: question }) : [];
     const outcome = p.digest ? await digestAction(env, p.digest.do, who, channel.id ? channel : { id: interaction.channel_id }, p.digest.github) : "";
     const answer = answerCard([p.reply, outcome, ...done].filter(Boolean).join("\n"), []);
     const threadType = THREAD_FOR[channel.type];
@@ -280,7 +286,8 @@ async function ask(env: Env, interaction: Json, question: string, t: Tier, priva
       await patchOriginal(appId, token, answer);
     }
   } catch (err) {
-    await patchOriginal(appId, token, errorReply((err as Error).message));
+    console.error("ask failed:", err);
+    await patchOriginal(appId, token, errorReply(err));
     return;
   }
 }
@@ -301,7 +308,8 @@ async function confirm(env: Env, appId: string, token: string, raws: Json[], t: 
       done.push({ text: r.done, url: r.url });
       await audit(env, who, t, r.done, r.url);
     } catch (err) {
-      lines.push(`⚠️ ${(err as Error).message}`);
+      console.error("confirm action failed:", err);
+      lines.push(`⚠️ ${err instanceof UserError ? err.message : "couldn't finish that on GitHub right now"}`);
     }
   }
   const ok = done.length === raws.length;
@@ -343,7 +351,8 @@ async function followUp(appId: string, token: string, make: () => Promise<Json>)
   try {
     body = await make();
   } catch (err) {
-    body = errorReply((err as Error).message);
+    console.error("followUp failed:", err);
+    body = errorReply(err);
   }
   await patchOriginal(appId, token, body);
 }
@@ -389,6 +398,8 @@ export default {
       return new Response("Lumi is running.", { status: 200 });
     }
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+    // GitHub's organisation webhook: welcome each pull request the moment it opens.
+    if (new URL(request.url).pathname === "/github") return onGitHub(request, env);
     const body = await request.text();
     if (!(await verify(request, body, env.DISCORD_PUBLIC_KEY))) return new Response("Bad signature", { status: 401 });
 

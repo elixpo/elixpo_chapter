@@ -68,6 +68,9 @@ export async function POST(request: Request) {
     await env.DB.batch([
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(body.elixpo_id),
       env.DB.prepare('DELETE FROM terminal_devices WHERE user_id = ?').bind(body.elixpo_id),
+      env.DB.prepare('DELETE FROM discord_links WHERE user_id = ?').bind(body.elixpo_id),
+      // Bots this account registered with the relay (#574, migration 0006).
+      env.DB.prepare('DELETE FROM discord_bots WHERE user_id = ?').bind(body.elixpo_id),
     ])
   }
   if (dedupeKey) await env.KV.put(dedupeKey, '1', { expirationTtl: 1800 })

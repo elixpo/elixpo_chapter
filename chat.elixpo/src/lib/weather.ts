@@ -31,15 +31,11 @@ const WEATHER_CODES: Record<number, string> = {
   99: "Thunderstorm with heavy hail",
 };
 
-export async function getStructuredWeather(
-  lat: number,
-  lon: number,
-  city: string
-): Promise<StructuredWeather | null> {
+export async function getStructuredWeather(lat: number, lon: number, city: string): Promise<StructuredWeather | null> {
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&daily=temperature_2m_max,temperature_2m_min,weathercode&current_weather=true&timezone=auto`;
     const res = await fetch(url);
-    const data = await res.json() as {
+    const data = (await res.json()) as {
       current_weather: any;
       daily: any;
     };
@@ -73,62 +69,4 @@ export async function getStructuredWeather(
     console.error("Error fetching weather data:", err);
     return null;
   }
-}
-
-export async function generateAISummary(
-  structuredWeather: StructuredWeather,
-  token: string
-): Promise<string> {
-  if (!structuredWeather) return "Weather data is unavailable.";
-
-  const { current, location, forecast } = structuredWeather;
-  const forecastLines = forecast
-    .map((f) => `${f.day} (${f.date}): ${f.condition}, High: ${f.high}°C, Low: ${f.low}°C`)
-    .join("\n");
-
-  const prompt = `The current weather in ${location} is ${current.condition} at ${current.temperature}°C with wind speed ${current.wind_speed} km/h.\n\nHere's the 7-day forecast:\n${forecastLines}\n\nWrite a short, friendly summary.`;
-
-  const res = await fetch("https://text.pollinations.ai/openai", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "openai",
-      messages: [
-        {
-          role: "system",
-          content:
-            "You're a weather reporter. Respond in proper markdown formatting with the weather summary, and a fun fact about the weather and the day!",
-        },
-        { role: "user", content: prompt },
-      ],
-      token,
-      referrer: "elixpoart",
-      seed: 42,
-    }),
-  });
-
-  const result = await res.json() as {
-    choices?: {
-      message?: {
-        content?: string;
-      };
-    }[];
-  };
-
-return result.choices?.[0]?.message?.content ?? "No summary available.";
-}
-
-export function generateAIImage(condition: string, token: string): string {
-  const prompt = `A watercolor illustration of ${condition} weather, 16:9 aspect ratio, max 512x512 pixels`;
-  const params = new URLSearchParams({
-    width: "512",
-    height: "288",
-    nologo: "true",
-    private: "true",
-    seed: "42",
-    token,
-    referrer: "elixpoart",
-    model: "turbo",
-  });
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params.toString()}`;
 }

@@ -63,6 +63,47 @@ describe("runKnowledge", () => {
     assert.match(await runKnowledge(ENV, { tool: "web", url: "https://elixpo.com/" }), /didn't answer/);
     assert.match(await runKnowledge(ENV, { tool: "search_code", query: "x" }), /isn't available/);
   });
+
+  test("web reads pages on elixpo.com and subdomains", async () => {
+    mock.method(globalThis, "fetch", async () => {
+      const res = new Response("<h1>Ideas</h1><p>Welcome</p>");
+      Object.defineProperty(res, "url", { value: "https://gsoc.elixpo.com/ideas/" });
+      return res;
+    });
+    assert.equal(
+      await runKnowledge(ENV, { tool: "web", url: "https://elixpo.com/gsoc" }),
+      "https://elixpo.com/gsoc:\nIdeas\nWelcome",
+    );
+
+    mock.restoreAll();
+    mock.method(globalThis, "fetch", async () => new Response("<p>Mocked without url</p>"));
+    assert.equal(
+      await runKnowledge(ENV, { tool: "web", url: "https://elixpo.com/" }),
+      "https://elixpo.com/:\nMocked without url",
+    );
+  });
+
+  test("web rejects redirects off elixpo.com, non-https, and invalid res.url", async () => {
+    for (const redirectedTo of [
+      "https://evil.example/phish",
+      "https://notelixpo.com/",
+      "https://elixpo.com.evil.test/",
+      "http://elixpo.com/",
+      "not a valid url",
+    ]) {
+      mock.restoreAll();
+      mock.method(globalThis, "fetch", async () => {
+        const res = new Response("<p>Secret off-site content</p>");
+        Object.defineProperty(res, "url", { value: redirectedTo });
+        return res;
+      });
+      assert.equal(
+        await runKnowledge(ENV, { tool: "web", url: "https://elixpo.com/redirect" }),
+        "https://elixpo.com/redirect leads off elixpo.com, so I didn't read it.",
+        `expected rejection for ${redirectedTo}`,
+      );
+    }
+  });
 });
 
 describe("the loop", () => {

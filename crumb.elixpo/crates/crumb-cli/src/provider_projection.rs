@@ -201,6 +201,20 @@ fn resolve_credential(reference: &CredentialReference) -> Result<(String, Secret
 }
 
 pub(crate) fn resolve_credential_secret(reference: &CredentialReference) -> Result<SecretString> {
+    // Hosted mode without a trusted workspace: only the launcher's own key,
+    // and only from the environment, so a repository cannot route another
+    // secret anywhere.
+    if crate::hosted::providers_locked() {
+        return match reference {
+            CredentialReference::Environment { name } if name == crate::EXEC_API_KEY_ENV => {
+                environment_secret(name, "credential")
+            }
+            _ => anyhow::bail!(
+                "hosted mode only reads the launcher's {} credential",
+                crate::EXEC_API_KEY_ENV
+            ),
+        };
+    }
     match reference {
         CredentialReference::Environment { name } => resolve_environment_credential(name),
         CredentialReference::Keyring { service, account } => {
@@ -253,8 +267,8 @@ fn resolve_environment_credential(name: &str) -> Result<SecretString> {
 const HARNESS_KEY_FILE: &str = ".crumb/pollinations.key";
 
 pub(crate) fn harness_key() -> Result<Option<SecretString>> {
-    match directories::BaseDirs::new() {
-        Some(dirs) => harness_key_at(&dirs.home_dir().join(HARNESS_KEY_FILE)),
+    match crate::hosted::user_home() {
+        Some(home) => harness_key_at(&home.join(HARNESS_KEY_FILE)),
         None => Ok(None),
     }
 }

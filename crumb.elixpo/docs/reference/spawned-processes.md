@@ -12,10 +12,15 @@ again; those are named in the entry. Sandbox entries refer to the Landlock (Linu
 macOS) confinement applied through `crumb __sandbox-exec` (see
 `crates/crumb-tools/src/sandbox.rs`): the launcher restricts itself (or
 execs `/usr/bin/sandbox-exec` on macOS) so it can
-only write inside the workspace, temporary directories, `/dev`, and toolchain
-caches, then replaces itself with the real program. The sandbox is best
+only write inside the workspace, directories the user added with `/add-dir`,
+temporary directories, `/dev`, and toolchain caches, then replaces itself with the real program. The sandbox is best
 effort: on kernels without Landlock, on macOS without `sandbox-exec`, and on
-other platforms, the command runs unconfined.
+other platforms, the command runs unconfined. With `permissions.network` set to
+`none` or `allowlist`, the launcher also limits outgoing connections
+(`--no-network`, or `--network-proxy <port>` for the session's loopback
+allowlist proxy, whose variables `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and
+an empty `NO_PROXY` are set on the command); see
+[Limiting the network for agent commands](../guides/agent-network.md).
 
 | Crate | File | What it runs | Environment cleared | In the sandbox | User approves first |
 | --- | --- | --- | --- | --- | --- |
@@ -30,6 +35,9 @@ other platforms, the command runs unconfined.
 | crumb-cli | `src/main.rs:13700` | `xdg-open <path>` (Linux), same function | No | No | Yes; direct response to the user's `o` keypress in the artifact view |
 | crumb-cli | `src/notify.rs:59` | `notify-send` raises a desktop notification when a long turn finishes | No | No | No; automatic, and disabled by `CRUMB_NOTIFICATIONS=off` |
 | crumb-cli | `src/post_edit_check.rs:112` | The project's post-edit check: a detected tool (`cargo check`, `tsc --noEmit`, `go vet`, `ruff check`) or the configured `checks.command` through `sh -c` / `cmd /C` | No | No | No; runs automatically at the end of an editing turn when checks are enabled in settings |
+| crumb-cli | `src/session_file.rs:702` | `git -C <workspace> rev-parse` reading the branch and commit for `crumb session export` and `crumb --teleport` | No | No | No; read-only, part of a command the user ran |
+| crumb-cli | `src/session_teleport.rs:427` | `git -C <workspace> fetch origin <branch>`, then `git -C <workspace> switch <branch>`, for the branch a teleported session names. The name is checked to hold only letters, digits, `-`, `_`, `.` and `/` and not to start with `-` | No | No | Yes; only after the user answers `y` to the question `crumb --teleport` asks, never when standard input is not a terminal |
+| crumb-cli | `src/session_teleport.rs:497` | `code --open-url vscode://elixpo.crumb-agent/session?…` opens a session in the VS Code extension; when `code` is missing the browser opener in `device_auth.rs` opens the same link | No | No | Yes; direct response to `crumb session open --vscode` or `/session vscode` |
 | crumb-graph | `src/graphify.rs:207` | The configured Graphify executable, running an extraction build over the workspace | Yes; only `PYTHONHASHSEED=0` plus `PATH`, `SYSTEMROOT`, `WINDIR` are set afterwards | No | Yes; runs from the user's `/graph build` or `/graph refresh` command |
 | crumb-graph | `src/graphify.rs:272` | The Graphify executable (or `graphify-mcp`) with `--version` or `--help`, probing availability and version | Yes; `PATH`, `SYSTEMROOT`, `WINDIR` are re-added | No | No; automatic probes behind status checks |
 | crumb-harness-cli | `src/lib.rs:82` | The explicitly selected external coding CLI (the Codex or Claude backend executable), with the prompt on stdin | No; the backend inherits Crumb's environment and uses its own credentials | No; runs in its own process group | No per-launch prompt in this path; the backend is explicitly selected by the user |

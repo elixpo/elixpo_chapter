@@ -108,11 +108,24 @@ impl PermissionMode {
         arguments: &serde_json::Value,
         workspace: &Path,
     ) -> Option<ApprovalDecision> {
+        self.decide_in(request, arguments, workspace, &[])
+    }
+
+    /// [`Self::decide`] where `additional` are the directories the user
+    /// added with `/add-dir`: in accept-edits mode an edit there is treated
+    /// like a workspace edit, and nothing else changes.
+    #[must_use]
+    pub fn decide_in(
+        self,
+        request: &ApprovalRequest,
+        arguments: &serde_json::Value,
+        workspace: &Path,
+        additional: &[PathBuf],
+    ) -> Option<ApprovalDecision> {
         match self {
             Self::Default => None,
-            Self::AcceptEdits => {
-                workspace_edit(request, arguments, workspace).then_some(ApprovalDecision::AllowOnce)
-            }
+            Self::AcceptEdits => workspace_edit(request, arguments, workspace, additional)
+                .then_some(ApprovalDecision::AllowOnce),
             Self::Plan => match request.risk {
                 RiskClass::ReadOnly => None,
                 RiskClass::NetworkAccess if PLAN_NETWORK_READS.contains(&request.tool.as_str()) => {
@@ -130,13 +143,21 @@ fn workspace_edit(
     request: &ApprovalRequest,
     arguments: &serde_json::Value,
     workspace: &Path,
+    additional: &[PathBuf],
 ) -> bool {
     request.risk == RiskClass::WriteWorkspace
         && !request.tool.starts_with("mcp__")
         && arguments
             .get("path")
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|path| inside_workspace(Path::new(path), workspace))
+            .is_some_and(|path| {
+                let path = Path::new(path);
+                inside_workspace(path, workspace)
+                    || (path.is_absolute()
+                        && additional
+                            .iter()
+                            .any(|directory| inside_workspace(path, directory)))
+            })
 }
 
 /// Lexical containment check. Parent components are refused outright, so a
@@ -188,6 +209,7 @@ pub struct ModeApprovals {
     inner: Arc<dyn ApprovalBroker>,
     mode: PermissionModeCell,
     workspace: PathBuf,
+    additional: Vec<PathBuf>,
 }
 
 impl ModeApprovals {
@@ -201,7 +223,16 @@ impl ModeApprovals {
             inner,
             mode,
             workspace,
+            additional: Vec::new(),
         }
+    }
+
+    /// Adds the directories the user added with `/add-dir`, so accept-edits
+    /// mode treats edits there like workspace edits.
+    #[must_use]
+    pub fn with_additional_directories(mut self, additional: Vec<PathBuf>) -> Self {
+        self.additional = additional;
+        self
     }
 }
 
@@ -214,7 +245,7 @@ impl ApprovalBroker for ModeApprovals {
     ) -> ApprovalDecision {
         self.mode
             .get()
-            .decide(request, arguments, &self.workspace)
+            .decide_in(request, arguments, &self.workspace, &self.additional)
             .unwrap_or_else(|| self.inner.decide(request, arguments, cancellation))
     }
 }
@@ -413,6 +444,57 @@ mod tests {
             deny_inner.0.load(Ordering::Relaxed),
             0,
             "edits skip the prompt"
+        );
+    }
+
+    #[test]
+    fn accept_edits_treats_added_directories_like_the_workspace_and_nothing_more() {
+        #[cfg(not(windows))]
+        let (library, sibling) = ("/work/library", "/work/sibling");
+        #[cfg(windows)]
+        let (library, sibling) = (r"C:\work\library", r"C:\work\sibling");
+        let added = vec![std::path::PathBuf::from(library)];
+        let decide = |tool: &str, risk: RiskClass, path: String| {
+            PermissionMode::AcceptEdits.decide_in(
+                &request(tool, risk),
+                &json!({ "path": path }),
+                Path::new(ROOT),
+                &added,
+            )
+        };
+        let inside = Path::new(library).join("src").join("lib.rs");
+        let inside = inside.display().to_string();
+        assert_eq!(
+            decide("edit_file", RiskClass::WriteWorkspace, inside.clone()),
+            Some(ApprovalDecision::AllowOnce)
+        );
+        let outside = Path::new(sibling).join("x.rs").display().to_string();
+        assert_eq!(
+            decide("edit_file", RiskClass::WriteWorkspace, outside),
+            None
+        );
+        let climbing = Path::new(library).join("..").join("sibling").join("x.rs");
+        assert_eq!(
+            decide(
+                "edit_file",
+                RiskClass::WriteWorkspace,
+                climbing.display().to_string()
+            ),
+            None
+        );
+        assert_eq!(
+            decide("run_shell", RiskClass::ProcessExecution, inside),
+            None,
+            "only edits are affected"
+        );
+        assert_eq!(
+            PermissionMode::AcceptEdits.decide(
+                &request("edit_file", RiskClass::WriteWorkspace),
+                &json!({ "path": Path::new(library).join("a.rs") }),
+                Path::new(ROOT),
+            ),
+            None,
+            "without added directories nothing changes"
         );
     }
 }

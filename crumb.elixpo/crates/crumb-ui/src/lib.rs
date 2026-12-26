@@ -18,8 +18,11 @@ mod streaming;
 pub use streaming::{LiveUpdate, StreamingResponse};
 
 mod diff;
+mod highlight;
+mod theme;
 
 pub use diff::{DiffRow, change_counts, unified_diff};
+pub use theme::{BARE_RESET, RESET, Role, Theme, active_theme, set_active_theme};
 
 const WORDMARK: &str = r"░█████╗░██████╗░██╗░░░██╗███╗░░░███╗██████╗░
 ██╔══██╗██╔══██╗██║░░░██║████╗░████║██╔══██╗
@@ -158,8 +161,13 @@ impl UiSettings {
     /// Resolves UI settings from terminal capability and environment flags.
     #[must_use]
     pub fn from_environment(is_terminal: bool) -> Self {
-        let screen_reader = env_flag("CRUMB_SCREEN_READER");
-        let plain = !is_terminal || screen_reader || env_flag("CRUMB_PLAIN");
+        Self::resolve(is_terminal, &|name| env::var(name).ok())
+    }
+
+    fn resolve(is_terminal: bool, var: &dyn Fn(&str) -> Option<String>) -> Self {
+        let flag = |name: &str| env_flag_enabled(var(name).as_deref(), false);
+        let screen_reader = flag("CRUMB_SCREEN_READER");
+        let plain = !is_terminal || screen_reader || flag("CRUMB_PLAIN");
         let color = is_terminal && !plain && env::var_os("NO_COLOR").is_none();
         let branding = match (
             is_terminal && !screen_reader,
@@ -178,7 +186,7 @@ impl UiSettings {
             } else {
                 OutputMode::Rich
             },
-            motion: if screen_reader || env_flag("CRUMB_REDUCED_MOTION") {
+            motion: if screen_reader || flag("CRUMB_REDUCED_MOTION") {
                 MotionMode::Reduced
             } else {
                 MotionMode::Full
@@ -249,6 +257,12 @@ impl Renderer {
         Self { settings }
     }
 
+    /// Whether this renderer emits colour.
+    #[must_use]
+    pub const fn has_color(&self) -> bool {
+        self.settings.color
+    }
+
     #[must_use]
     pub fn branding(&self) -> String {
         self.branding_for_width(120)
@@ -262,14 +276,17 @@ impl Renderer {
             BrandingMode::Full => format!(
                 "{}\n  {}\n  {}",
                 self.brand_art(terminal_width),
-                self.paint(punchline, "1"),
-                self.paint("Try: explain this workspace · /help shows commands", "2",)
+                self.paint(punchline, Role::Strong),
+                self.paint(
+                    "Try: explain this workspace · /help shows commands",
+                    Role::Muted
+                )
             ),
             BrandingMode::Compact => {
                 format!(
                     "{}  {}",
-                    self.paint("crumb", "36;1"),
-                    self.paint(punchline, "2")
+                    self.paint("crumb", Role::Prompt),
+                    self.paint(punchline, Role::Muted)
                 )
             }
             BrandingMode::Disabled => String::new(),
@@ -315,30 +332,33 @@ impl Renderer {
         let inner = width.saturating_sub(4);
         let row = |text: &str| format!("│ {:<inner$} │", fit_terminal_text(text, inner));
         let yes_line = if allow_selected {
-            self.paint(&row(&yes_line), "30;44;1")
+            self.paint(&row(&yes_line), Role::Selection)
         } else {
             row(&yes_line)
         };
         let no_line = if allow_selected {
             row(&no_line)
         } else {
-            self.paint(&row(&no_line), "30;44;1")
+            self.paint(&row(&no_line), Role::Selection)
         };
         [
-            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), "2"),
-            self.paint(&row("Confirm folder trust"), "1"),
-            self.paint(&row(""), "2"),
-            self.paint(&row(&workspace.display().to_string()), "2"),
+            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), Role::Muted),
+            self.paint(&row("Confirm folder trust"), Role::Strong),
+            self.paint(&row(""), Role::Muted),
+            self.paint(&row(&workspace.display().to_string()), Role::Muted),
             self.paint(
                 &row("Crumb may read, edit, and run commands here with your permission."),
-                "2",
+                Role::Muted,
             ),
-            self.paint(&row(""), "2"),
+            self.paint(&row(""), Role::Muted),
             yes_line,
             no_line,
-            self.paint(&row(""), "2"),
-            self.paint(&row("↑/↓ navigate · Enter select · Esc cancel"), "2"),
-            self.paint(&format!("╰{}╯", "─".repeat(width - 2)), "2"),
+            self.paint(&row(""), Role::Muted),
+            self.paint(
+                &row("↑/↓ navigate · Enter select · Esc cancel"),
+                Role::Muted,
+            ),
+            self.paint(&format!("╰{}╯", "─".repeat(width - 2)), Role::Muted),
         ]
         .join("\n")
     }
@@ -364,11 +384,11 @@ impl Renderer {
                 ),
                 width,
             ),
-            "1",
+            Role::Strong,
         )];
         lines.push(format!(
             "  {} {}",
-            self.paint("●", "36;1"),
+            self.paint("●", Role::Prompt),
             fit_terminal_text(&view.main, width.saturating_sub(4))
         ));
         for (index, helper) in view.helpers.iter().enumerate() {
@@ -378,9 +398,9 @@ impl Renderer {
                 "├─"
             };
             let (marker, color) = match helper.state {
-                AgentMapState::Working => ("●", "35;1"),
-                AgentMapState::Done => ("✓", "32"),
-                AgentMapState::Failed => ("✗", "31"),
+                AgentMapState::Working => ("●", Role::AccentStrong),
+                AgentMapState::Done => ("✓", Role::Success),
+                AgentMapState::Failed => ("✗", Role::Error),
             };
             let access = if helper.write { " · edits" } else { "" };
             let head = format!(
@@ -406,18 +426,18 @@ impl Renderer {
                     "  {rail}     {}",
                     fit_terminal_text(&helper.activity, width.saturating_sub(10))
                 ),
-                "2",
+                Role::Muted,
             ));
         }
         if !view.jobs.is_empty() {
-            lines.push(self.paint("  Background jobs", "1"));
+            lines.push(self.paint("  Background jobs", Role::Strong));
             for job in &view.jobs {
                 let (marker, color) = if job.running {
-                    ("●", "32;1")
+                    ("●", Role::SuccessStrong)
                 } else if job.failed {
-                    ("✗", "31")
+                    ("✗", Role::Error)
                 } else {
-                    ("✓", "32")
+                    ("✓", Role::Success)
                 };
                 let text = format!(
                     "job {} · {} · {} · {}",
@@ -435,7 +455,7 @@ impl Renderer {
         }
         lines.push(self.paint(
             "  /agents N for a helper's details · /agents job N for a job's output",
-            "2",
+            Role::Muted,
         ));
         lines.join("\n")
     }
@@ -450,13 +470,13 @@ impl Renderer {
         let inner = width.saturating_sub(4);
         let row = |text: &str| format!("│ {:<inner$} │", fit_terminal_text(text, inner));
         let mut lines = vec![
-            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), "2"),
-            self.paint(&row(dialog.title), "1"),
+            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), Role::Muted),
+            self.paint(&row(dialog.title), Role::Strong),
         ];
         for note in dialog.notes {
-            lines.push(self.paint(&row(note), "2"));
+            lines.push(self.paint(&row(note), Role::Muted));
         }
-        lines.push(self.paint(&row(""), "2"));
+        lines.push(self.paint(&row(""), Role::Muted));
         let visible = dialog.visible_rows.max(1);
         let selected = dialog.selected.min(dialog.rows.len().saturating_sub(1));
         let first = selected
@@ -464,7 +484,7 @@ impl Renderer {
             .saturating_sub(visible)
             .min(dialog.rows.len().saturating_sub(visible));
         if first > 0 {
-            lines.push(self.paint(&row(&format!("  ↑ {first} more")), "2"));
+            lines.push(self.paint(&row(&format!("  ↑ {first} more")), Role::Muted));
         }
         for (index, choice) in dialog.rows.iter().enumerate().skip(first).take(visible) {
             let cursor = if index == selected { "›" } else { " " };
@@ -479,18 +499,18 @@ impl Renderer {
                 format!("{cursor} {checkbox}{} · {}", choice.label, choice.detail)
             };
             lines.push(if index == selected {
-                self.paint(&row(&text), "30;44;1")
+                self.paint(&row(&text), Role::Selection)
             } else {
                 row(&text)
             });
         }
         let below = dialog.rows.len().saturating_sub(first + visible);
         if below > 0 {
-            lines.push(self.paint(&row(&format!("  ↓ {below} more")), "2"));
+            lines.push(self.paint(&row(&format!("  ↓ {below} more")), Role::Muted));
         }
-        lines.push(self.paint(&row(""), "2"));
-        lines.push(self.paint(&row(dialog.hint), "2"));
-        lines.push(self.paint(&format!("╰{}╯", "─".repeat(width - 2)), "2"));
+        lines.push(self.paint(&row(""), Role::Muted));
+        lines.push(self.paint(&row(dialog.hint), Role::Muted));
+        lines.push(self.paint(&format!("╰{}╯", "─".repeat(width - 2)), Role::Muted));
         lines.join("\n")
     }
 
@@ -507,13 +527,13 @@ impl Renderer {
         let inner = width.saturating_sub(4);
         let row = |text: &str| format!("│ {:<inner$} │", fit_terminal_text(text, inner));
         [
-            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), "2"),
-            self.paint(&row(title), "1"),
-            self.paint(&row(""), "2"),
-            self.paint(&row(&format!("› {value}▏")), "1"),
-            self.paint(&row(""), "2"),
-            self.paint(&row(hint), "2"),
-            self.paint(&format!("╰{}╯", "─".repeat(width - 2)), "2"),
+            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), Role::Muted),
+            self.paint(&row(title), Role::Strong),
+            self.paint(&row(""), Role::Muted),
+            self.paint(&row(&format!("› {value}▏")), Role::Strong),
+            self.paint(&row(""), Role::Muted),
+            self.paint(&row(hint), Role::Muted),
+            self.paint(&format!("╰{}╯", "─".repeat(width - 2)), Role::Muted),
         ]
         .join("\n")
     }
@@ -529,7 +549,7 @@ impl Renderer {
             "Enter send · Shift+Enter newline · Ctrl+Enter queue · PgUp/PgDn · F9 select · / · ?"
         };
         let guide = fit_terminal_text(guide, usize::from(terminal_width.saturating_sub(2)));
-        self.paint(&format!("  {guide}"), "2")
+        self.paint(&format!("  {guide}"), Role::Muted)
     }
 
     /// Replaces the keyboard guide while the terminal, not Crumb, owns the
@@ -542,7 +562,7 @@ impl Renderer {
             "Selecting text · drag to select, copy with your terminal · F9 back to scrolling"
         };
         let guide = fit_terminal_text(guide, usize::from(terminal_width.saturating_sub(2)));
-        format!("  {}", self.paint(&guide, "33"))
+        format!("  {}", self.paint(&guide, Role::Warning))
     }
 
     /// Renders the persistent keyboard guide when the composer owns artifacts.
@@ -554,7 +574,7 @@ impl Renderer {
             "Ctrl+V attach · Alt+P preview · Alt+X remove · Enter send"
         };
         let guide = fit_terminal_text(guide, usize::from(terminal_width.saturating_sub(2)));
-        self.paint(&format!("  {guide}"), "2")
+        self.paint(&format!("  {guide}"), Role::Muted)
     }
 
     /// Renders the fixed keyboard guide while an agent turn is active.
@@ -571,15 +591,18 @@ impl Renderer {
         agents: usize,
     ) -> String {
         let guide = if terminal_width < 52 {
-            "↵ steer · ^↵ queue · Esc stop"
+            "↵ steer · ^B bg · Esc stop"
         } else if terminal_width < 80 {
-            "Enter steer · PgUp/PgDn scroll · Esc stop"
+            "Enter steer · Ctrl+B bg · PgUp/PgDn scroll · Esc stop"
         } else {
-            "Type a follow-up · Enter steer · Ctrl+Enter queue · PgUp/PgDn scroll · /pause · Esc stop"
+            "Type a follow-up · Enter steer · Ctrl+Enter queue · Ctrl+B background · PgUp/PgDn scroll · /pause · Esc stop"
         };
         let available = usize::from(terminal_width.saturating_sub(2));
         if agents == 0 {
-            return self.paint(&format!("  {}", fit_terminal_text(guide, available)), "2");
+            return self.paint(
+                &format!("  {}", fit_terminal_text(guide, available)),
+                Role::Muted,
+            );
         }
         let count = format!(
             "◆ {agents} agent{} working · /agents",
@@ -588,8 +611,8 @@ impl Renderer {
         let guide = fit_terminal_text(guide, available.saturating_sub(count.chars().count() + 3));
         format!(
             "  {} {}",
-            self.paint(&count, "35;1"),
-            self.paint(&format!("· {guide}"), "2")
+            self.paint(&count, Role::AccentStrong),
+            self.paint(&format!("· {guide}"), Role::Muted)
         )
     }
 
@@ -600,10 +623,20 @@ impl Renderer {
         self.settings.output == OutputMode::ScreenReader
     }
 
+    /// Whether output is plain text or screen-reader mode (no drawn panels).
+    #[must_use]
+    pub fn is_plain_or_screen_reader(&self) -> bool {
+        self.settings.output != OutputMode::Rich
+    }
+
     /// Renders the persistent state row immediately below the composer.
     #[must_use]
     pub fn composer_idle_status(&self) -> String {
-        format!("  {} {}", self.paint("●", "36"), self.paint("Ready", "2"))
+        format!(
+            "  {} {}",
+            self.paint("●", Role::Info),
+            self.paint("Ready", Role::Muted)
+        )
     }
 
     /// Renders compact, non-secret model and context state for the fixed footer.
@@ -624,7 +657,7 @@ impl Renderer {
             .map(|(item, text)| match item {
                 // The user's own colours show undimmed; the rest stays dim.
                 FooterItem::StatusLine if self.settings.color => {
-                    format!("\x1b[0m{text}\x1b[0;2m")
+                    format!("{RESET}{text}{}", active_theme().resume(Role::Muted))
                 }
                 FooterItem::StatusLine => strip_sgr(text),
                 _ => text.clone(),
@@ -632,7 +665,7 @@ impl Renderer {
             .collect::<Vec<_>>()
             .join(FOOTER_SEPARATOR);
         let text = fit_styled_text(&text, usize::from(terminal_width.saturating_sub(2)));
-        self.paint(&format!("  {text}"), "2")
+        self.paint(&format!("  {text}"), Role::Muted)
     }
 
     /// Renders the tip shown when a footer item is clicked: what it is and
@@ -648,8 +681,8 @@ impl Renderer {
         let inner = width.saturating_sub(4);
         let row = |text: &str| format!("│ {:<inner$} │", fit_terminal_text(text, inner));
         let mut lines = vec![
-            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), "35"),
-            self.paint(&row(&format!("{title} · {value}")), "1"),
+            self.paint(&format!("╭{}╮", "─".repeat(width - 2)), Role::Accent),
+            self.paint(&row(&format!("{title} · {value}")), Role::Strong),
         ];
         let mut pending = body.to_owned();
         while !pending.is_empty() {
@@ -657,8 +690,8 @@ impl Renderer {
             lines.push(row(&line));
             pending = remainder;
         }
-        lines.push(self.paint(&row("Press any key to close"), "2"));
-        lines.push(self.paint(&format!("╰{}╯", "─".repeat(width - 2)), "35"));
+        lines.push(self.paint(&row("Press any key to close"), Role::Muted));
+        lines.push(self.paint(&format!("╰{}╯", "─".repeat(width - 2)), Role::Accent));
         lines
             .into_iter()
             .map(|line| format!("  {line}"))
@@ -670,19 +703,19 @@ impl Renderer {
     #[must_use]
     pub fn composer_bottom_border(&self, terminal_width: u16) -> String {
         let inner = usize::from(terminal_width.saturating_sub(6));
-        self.paint(&format!("  ╰{}╯", "─".repeat(inner)), "2")
+        self.paint(&format!("  ╰{}╯", "─".repeat(inner)), Role::Muted)
     }
 
     /// Renders the fixed divider between startup context and the transcript.
     #[must_use]
     pub fn transcript_divider(&self, available_width: u16) -> String {
-        self.paint(&"─".repeat(usize::from(available_width)), "2")
+        self.paint(&"─".repeat(usize::from(available_width)), Role::Muted)
     }
 
     /// Renders one vertical composer edge.
     #[must_use]
     pub fn composer_side_border(&self) -> String {
-        self.paint("│", "2")
+        self.paint("│", Role::Muted)
     }
 
     /// Renders the inactive prompt hint while a submitted turn is running.
@@ -692,20 +725,20 @@ impl Renderer {
             &format!("{folder} $ Ask Crumb anything or type a command · @ context · / commands"),
             usize::from(available_width),
         );
-        self.paint(&placeholder, "2;1")
+        self.paint(&placeholder, Role::Placeholder)
     }
 
     /// Renders bounded follow-up text inside the active composer.
     #[must_use]
     pub fn composer_follow_up(&self, input: &str, available_width: u16) -> String {
         let input = fit_terminal_text(input, usize::from(available_width));
-        self.paint(&input, "1")
+        self.paint(&input, Role::Strong)
     }
 
     /// Renders right-aligned, non-secret composer status.
     #[must_use]
     pub fn composer_status(&self, status: &str) -> String {
-        self.paint(status, "35")
+        self.paint(status, Role::Accent)
     }
 
     /// Renders a submitted line as part of the scrolling transcript.
@@ -775,22 +808,19 @@ impl Renderer {
         // One thin row per line, like a shell prompt, after a plain spacer.
         let card = body
             .into_iter()
-            .map(|line| self.transcript_card_line(&line, card_width, "1"))
+            .map(|line| self.transcript_card_line(&line, card_width))
             .collect::<Vec<_>>()
             .join("\n");
         format!("\n{card}")
     }
 
-    fn transcript_card_line(self, line: &str, width: usize, style: &str) -> String {
+    fn transcript_card_line(self, line: &str, width: usize) -> String {
         if width == 0 {
-            return format!("  {}", self.paint(line, style));
+            return format!("  {}", self.paint(line, Role::Strong));
         }
         let line = fit_terminal_text(line, width);
         let padded = format!("{line:<width$}");
-        format!(
-            "  {}",
-            self.paint(&padded, &format!("{style};48;2;85;85;85"))
-        )
+        format!("  {}", self.paint(&padded, Role::InputCard))
     }
 
     /// Starts raw native output with a shell-specific transcript branch.
@@ -799,7 +829,7 @@ impl Renderer {
         if self.settings.output == OutputMode::ScreenReader {
             return "Shell output: ".to_owned();
         }
-        format!("  {} ", self.paint("╰──▶", "35;1"))
+        format!("  {} ", self.paint("╰──▶", Role::AccentStrong))
     }
 
     /// Renders a compact, non-blocking startup readiness summary.
@@ -820,10 +850,10 @@ impl Renderer {
         }
         format!(
             "{}  {}\n{}  {}",
-            self.paint(" SESSION ", "30;46;1"),
+            self.paint(" SESSION ", Role::SessionBadge),
             self.paint(
                 &format!("crumb {} · {}", context.version, context.platform),
-                "2"
+                Role::Muted
             ),
             self.paint(
                 if context.agent_configured {
@@ -831,14 +861,14 @@ impl Renderer {
                 } else {
                     "○"
                 },
-                "36;1"
+                Role::Prompt
             ),
             self.paint(
                 &format!(
                     "{state} · instance {instance} · pack {pack} · {}",
                     context.mode
                 ),
-                "2"
+                Role::Muted
             )
         )
     }
@@ -875,10 +905,7 @@ impl Renderer {
         if self.settings.output == OutputMode::ScreenReader {
             format!("Crumb agent\n{}", details.join(", "))
         } else {
-            let prefix = format!(
-                "  {}  ",
-                self.paint(CRUMB_BADGE, "38;2;255;255;204;48;5;53;1")
-            );
+            let prefix = format!("  {}  ", self.paint(CRUMB_BADGE, Role::Badge));
             let prefix_width = 2 + CRUMB_BADGE.chars().count() + 2;
             let content_width = usize::from(terminal_width.saturating_sub(2))
                 .saturating_sub(prefix_width)
@@ -892,7 +919,7 @@ impl Renderer {
                     } else {
                         " ".repeat(prefix_width)
                     };
-                    format!("{prefix}{}", self.paint(&line, "2"))
+                    format!("{prefix}{}", self.paint(&line, Role::Muted))
                 })
                 .collect::<Vec<_>>()
                 .join("\n")
@@ -916,9 +943,9 @@ impl Renderer {
         }
         let mut lines = response.lines();
         let Some(first) = lines.next() else {
-            return format!("\n  {}", self.paint("╰──▶", "35"));
+            return format!("\n  {}", self.paint("╰──▶", Role::Accent));
         };
-        let mut body = format!("\n  {} {first}", self.paint("╰──▶", "35;1"));
+        let mut body = format!("\n  {} {first}", self.paint("╰──▶", Role::AccentStrong));
         for line in lines {
             body.push_str("\n        ");
             body.push_str(line);
@@ -940,8 +967,8 @@ impl Renderer {
         }
         let mut output = format!(
             "  {}  {}",
-            self.paint("[ CRUMB ]", "38;2;255;255;204;48;5;53;1"),
-            self.paint("Command failed", "31;1")
+            self.paint("[ CRUMB ]", Role::Badge),
+            self.paint("Command failed", Role::ErrorStrong)
         );
         let content_width = usize::from(terminal_width.saturating_sub(9)).max(1);
         for (index, line) in wrap_terminal_line(message, content_width)
@@ -949,7 +976,11 @@ impl Renderer {
             .enumerate()
         {
             if index == 0 {
-                let _ = write!(output, "\n  {} {line}", self.paint("╰──▶", "31;1"));
+                let _ = write!(
+                    output,
+                    "\n  {} {line}",
+                    self.paint("╰──▶", Role::ErrorStrong)
+                );
             } else {
                 let _ = write!(output, "\n        {line}");
             }
@@ -971,11 +1002,11 @@ impl Renderer {
             return format!("{label}: {message}");
         }
         let (marker, marker_style, message_style) = match tone {
-            StatusTone::Info => ("◆", "36;1", ""),
-            StatusTone::Action => ("›", "35;1", "36"),
-            StatusTone::Waiting => ("◌", "33;1", "2"),
-            StatusTone::Success => ("●", "32;1", "32"),
-            StatusTone::Warning => ("!", "33;1", "33"),
+            StatusTone::Info => ("◆", Role::Prompt, Role::Plain),
+            StatusTone::Action => ("›", Role::AccentStrong, Role::Info),
+            StatusTone::Waiting => ("◌", Role::WarningStrong, Role::Muted),
+            StatusTone::Success => ("●", Role::SuccessStrong, Role::Success),
+            StatusTone::Warning => ("!", Role::WarningStrong, Role::Warning),
         };
         format!(
             "  {} {}",
@@ -1023,8 +1054,8 @@ impl Renderer {
                     .map_or("", String::as_str);
                 format!(
                     "  {}   {}",
-                    self.paint(&format!("{line:<art_width$}"), "38;2;128;128;128"),
-                    self.paint(detail, "2")
+                    self.paint(&format!("{line:<art_width$}"), Role::ArtGray),
+                    self.paint(detail, Role::Muted)
                 )
             })
             .collect::<Vec<_>>()
@@ -1055,20 +1086,27 @@ impl Renderer {
         }
         let mut output = format!(
             "  {} {} {}",
-            self.paint("│", "35"),
-            self.paint(marker, if cancelled { "33;1" } else { "31;1" }),
-            self.paint(title, "1")
+            self.paint("│", Role::Accent),
+            self.paint(
+                marker,
+                if cancelled {
+                    Role::WarningStrong
+                } else {
+                    Role::ErrorStrong
+                }
+            ),
+            self.paint(title, Role::Strong)
         );
         let content_width = usize::from(terminal_width.saturating_sub(6)).max(1);
         for line in wrap_terminal_line(message, content_width) {
             let _ = write!(
                 output,
                 "\n  {} {}",
-                self.paint("│", "35"),
-                self.paint(&line, "2")
+                self.paint("│", Role::Accent),
+                self.paint(&line, Role::Muted)
             );
         }
-        let _ = write!(output, "\n  {}", self.paint("╰─", "35"));
+        let _ = write!(output, "\n  {}", self.paint("╰─", Role::Accent));
         output
     }
 
@@ -1080,8 +1118,8 @@ impl Renderer {
         } else {
             format!(
                 "  {}  ↳ {}",
-                self.paint("│", "35"),
-                self.paint(label, "38;5;245")
+                self.paint("│", Role::Accent),
+                self.paint(label, Role::Secondary)
             )
         }
     }
@@ -1098,9 +1136,9 @@ impl Renderer {
         }
         format!(
             "  {}  {} {}",
-            self.paint("│", "35"),
-            self.paint("✗", "31;1"),
-            self.paint(label, "31")
+            self.paint("│", Role::Accent),
+            self.paint("✗", Role::ErrorStrong),
+            self.paint(label, Role::Error)
         )
     }
 
@@ -1130,19 +1168,19 @@ impl Renderer {
                 .split_once(FOOTER_SEPARATOR)
                 .map_or((header, None), |(title, details)| (title, Some(details)));
             let details = details.map_or_else(String::new, |details| {
-                self.paint(&format!("{FOOTER_SEPARATOR}{details}"), "2")
+                self.paint(&format!("{FOOTER_SEPARATOR}{details}"), Role::Muted)
             });
             return format!(
                 "  {} {}{details}",
-                self.paint("◆", "36;1"),
-                self.paint(title, "1")
+                self.paint("◆", Role::Prompt),
+                self.paint(title, Role::Strong)
             );
         }
         if let Some(notice) = line.strip_prefix("◇ ") {
             return format!(
                 "  {} {}",
-                self.paint("◇", "36;1"),
-                self.paint(notice, "38;5;250")
+                self.paint("◇", Role::Prompt),
+                self.paint(notice, Role::Notice)
             );
         }
         // The body sits under the title; a bare message keeps the gutter.
@@ -1153,7 +1191,7 @@ impl Renderer {
     }
 
     fn command_body(self, body: &str) -> String {
-        for (marker, style) in [("● ", "32;1"), ("○ ", "2")] {
+        for (marker, style) in [("● ", Role::SuccessStrong), ("○ ", Role::Muted)] {
             if let Some(rest) = body.strip_prefix(marker) {
                 return format!(
                     "{} {}",
@@ -1172,7 +1210,7 @@ impl Renderer {
                 .map_or(body.len(), |offset| split + offset);
             return format!(
                 "{}{}",
-                self.paint(&body[..value_start], "2"),
+                self.paint(&body[..value_start], Role::Muted),
                 self.inline_code(&body[value_start..])
             );
         }
@@ -1189,12 +1227,27 @@ impl Renderer {
             .enumerate()
             .map(|(index, part)| {
                 if index % 2 == 1 {
-                    self.paint(part, "36")
+                    self.paint(part, Role::Code)
                 } else {
                     part.to_owned()
                 }
             })
             .collect()
+    }
+
+    /// One row of the queued follow-ups shown just above the composer,
+    /// cut to the terminal width.
+    #[must_use]
+    pub fn queued_follow_up_row(&self, text: &str, terminal_width: u16) -> String {
+        let text = fit_terminal_text(text, usize::from(terminal_width.saturating_sub(5)));
+        if self.settings.output == OutputMode::ScreenReader {
+            return format!("Queued: {text}");
+        }
+        format!(
+            "  {} {}",
+            self.paint("◇", Role::Info),
+            self.paint(&text, Role::Muted)
+        )
     }
 
     /// Renders a turn notice, such as a queued follow-up or a pause, on the
@@ -1206,9 +1259,9 @@ impl Renderer {
         }
         format!(
             "  {}  {} {}",
-            self.paint("│", "35"),
-            self.paint("◇", "36;1"),
-            self.paint(message, "38;5;250")
+            self.paint("│", Role::Accent),
+            self.paint("◇", Role::Prompt),
+            self.paint(message, Role::Notice)
         )
     }
 
@@ -1233,9 +1286,9 @@ impl Renderer {
             let _ = write!(
                 output,
                 "\n    {}  {} {}",
-                self.paint(path, "38;5;245"),
-                self.paint(&format!("+{added}"), "32"),
-                self.paint(&format!("-{deleted}"), "31")
+                self.paint(path, Role::Secondary),
+                self.paint(&format!("+{added}"), Role::DiffAdd),
+                self.paint(&format!("-{deleted}"), Role::DiffRemove)
             );
         }
         output
@@ -1248,10 +1301,10 @@ impl Renderer {
         }
         format!(
             "  {}  ↳ {} · {} {}",
-            self.paint("│", "35"),
-            self.paint(label, "38;5;245"),
-            self.paint(&format!("+{additions}"), "32"),
-            self.paint(&format!("-{deletions}"), "31")
+            self.paint("│", Role::Accent),
+            self.paint(label, Role::Secondary),
+            self.paint(&format!("+{additions}"), Role::DiffAdd),
+            self.paint(&format!("-{deletions}"), Role::DiffRemove)
         )
     }
 
@@ -1278,8 +1331,8 @@ impl Renderer {
         } else {
             format!(
                 "  {}  ⇄ {}",
-                self.paint("│", "38;5;245"),
-                self.paint(&label, "38;5;245")
+                self.paint("│", Role::Secondary),
+                self.paint(&label, Role::Secondary)
             )
         }
     }
@@ -1303,15 +1356,15 @@ impl Renderer {
         }
         let mut output = format!(
             "  {}  {}",
-            self.paint("│", "38;5;245"),
-            self.paint("peer delivery details", "38;5;245")
+            self.paint("│", Role::Secondary),
+            self.paint("peer delivery details", Role::Secondary)
         );
         for line in lines {
             let _ = write!(
                 output,
                 "\n  {}    {}",
-                self.paint("│", "38;5;245"),
-                self.paint(&line, "38;5;245")
+                self.paint("│", Role::Secondary),
+                self.paint(&line, Role::Secondary)
             );
         }
         output
@@ -1327,16 +1380,16 @@ impl Renderer {
         let content_width = usize::from(terminal_width.saturating_sub(10)).max(1);
         let mut output = format!(
             "  {}    {}",
-            self.paint("│", "35"),
-            self.paint("tool output", "38;5;245")
+            self.paint("│", Role::Accent),
+            self.paint("tool output", Role::Secondary)
         );
         for source_line in content.lines() {
             for line in wrap_terminal_line(&expand_tabs(source_line), content_width) {
                 let _ = write!(
                     output,
                     "\n  {}    {}",
-                    self.paint("│", "35"),
-                    self.paint(&line, "2")
+                    self.paint("│", Role::Accent),
+                    self.paint(&line, Role::Muted)
                 );
             }
         }
@@ -1353,8 +1406,8 @@ impl Renderer {
         }
         format!(
             "  {}    {}",
-            self.paint("│", "35"),
-            self.paint(&label, "38;5;245")
+            self.paint("│", Role::Accent),
+            self.paint(&label, Role::Secondary)
         )
     }
 
@@ -1374,7 +1427,11 @@ impl Renderer {
                 if self.settings.output == OutputMode::ScreenReader {
                     line
                 } else {
-                    format!("  {}    {}", self.paint("│", "35"), self.paint(&line, "2"))
+                    format!(
+                        "  {}    {}",
+                        self.paint("│", Role::Accent),
+                        self.paint(&line, Role::Muted)
+                    )
                 }
             })
             .collect()
@@ -1410,13 +1467,24 @@ impl Renderer {
                 format!("Tool {name} {state}")
             };
         }
-        let color = if success { "38;5;245" } else { "31;1" };
+        let color = if success {
+            Role::Secondary
+        } else {
+            Role::ErrorStrong
+        };
         format!(
             "  {}  {} {} {}",
-            self.paint(CRUMB_BADGE, "38;2;255;255;204;48;5;53;1"),
+            self.paint(CRUMB_BADGE, Role::Badge),
             self.paint(title, color),
-            self.paint("·", "2"),
-            self.paint(detail, if success { "38;5;245" } else { "1" })
+            self.paint("·", Role::Muted),
+            self.paint(
+                detail,
+                if success {
+                    Role::Secondary
+                } else {
+                    Role::Strong
+                }
+            )
         )
     }
 
@@ -1433,17 +1501,17 @@ impl Renderer {
         };
         format!(
             "  {}  {}\n  {} {}",
-            self.paint(CRUMB_BADGE, "38;2;255;255;204;48;5;53;1"),
+            self.paint(CRUMB_BADGE, Role::Badge),
             self.paint(
                 if name == PARALLEL_TOOL {
                     "Allow a parallel agent team?"
                 } else {
                     "Approval required"
                 },
-                "33;1",
+                Role::WarningStrong,
             ),
-            self.paint("╰──▶", "33;1"),
-            self.paint(&detail, "1")
+            self.paint("╰──▶", Role::WarningStrong),
+            self.paint(&detail, Role::Strong)
         )
     }
 
@@ -1500,23 +1568,27 @@ impl Renderer {
     fn approval_header(self, question: &str, name: &str, meta: &str) -> String {
         format!(
             "  {}  {} {} {}",
-            self.paint("│", "33"),
-            self.paint("?", "33;1"),
-            self.paint(&format!("{question} {name}"), "1"),
-            self.paint(&format!("· {meta}"), "2")
+            self.paint("│", Role::Warning),
+            self.paint("?", Role::WarningStrong),
+            self.paint(&format!("{question} {name}"), Role::Strong),
+            self.paint(&format!("· {meta}"), Role::Muted)
         )
     }
 
     fn approval_detail(self, detail: &str) -> String {
         format!(
             "\n  {}    {}",
-            self.paint("│", "33"),
-            self.paint(detail, "36;1")
+            self.paint("│", Role::Warning),
+            self.paint(detail, Role::Prompt)
         )
     }
 
     fn approval_keys(self, keys: &str) -> String {
-        format!("\n  {}    {}", self.paint("│", "33"), self.paint(keys, "2"))
+        format!(
+            "\n  {}    {}",
+            self.paint("│", Role::Warning),
+            self.paint(keys, Role::Muted)
+        )
     }
 
     /// The fixed bottom row while an approval waits: every choice and its
@@ -1560,12 +1632,18 @@ impl Renderer {
         else {
             let last = tiers.last().copied().unwrap_or_default();
             let text = fit_terminal_text(&approval_choices_text(last), available);
-            return format!("  {}", self.paint(&text, "33"));
+            return format!("  {}", self.paint(&text, Role::Warning));
         };
-        let separator = self.paint(FOOTER_SEPARATOR, "2");
+        let separator = self.paint(FOOTER_SEPARATOR, Role::Muted);
         let choices = tier
             .iter()
-            .map(|(key, label)| format!("{} {}", self.paint(key, "33;1"), self.paint(label, "2")))
+            .map(|(key, label)| {
+                format!(
+                    "{} {}",
+                    self.paint(key, Role::WarningStrong),
+                    self.paint(label, Role::Muted)
+                )
+            })
             .collect::<Vec<_>>()
             .join(&separator);
         format!("  {choices}")
@@ -1652,7 +1730,7 @@ impl Renderer {
         }
 
         let mut context_line = if context.show_location {
-            self.paint(&format!("  {cwd}"), "34;1")
+            self.paint(&format!("  {cwd}"), Role::Path)
         } else {
             String::from("  ")
         };
@@ -1660,24 +1738,25 @@ impl Renderer {
             && let Some(git) = context.git
         {
             let dirty = if git.dirty { " *" } else { "" };
-            context_line.push_str(&self.paint(&format!("  git:{}{dirty}", git.branch), "2"));
+            context_line
+                .push_str(&self.paint(&format!("  git:{}{dirty}", git.branch), Role::Muted));
         }
         if let Some(exit_code) = context.last_exit_code
             && exit_code != 0
         {
-            context_line.push_str(&self.paint(&format!("  exit:{exit_code}"), "31"));
+            context_line.push_str(&self.paint(&format!("  exit:{exit_code}"), Role::Error));
         }
         let rule_width = usize::from(context.terminal_width.saturating_sub(6));
         format!(
             "{context_line}\n  {}\n  {} ",
-            self.paint(&format!("╭{}╮", "─".repeat(rule_width)), "2"),
-            self.paint("│", "36;1")
+            self.paint(&format!("╭{}╮", "─".repeat(rule_width)), Role::Muted),
+            self.paint("│", Role::Prompt)
         )
     }
 
-    fn paint(self, text: &str, color: &str) -> String {
+    fn paint(self, text: &str, role: Role) -> String {
         if self.settings.color {
-            format!("\x1b[{color}m{text}\x1b[0m")
+            active_theme().paint(text, role)
         } else {
             text.to_owned()
         }
@@ -1694,7 +1773,7 @@ impl Renderer {
             return format!(
                 "{}\n{}",
                 self.paint_panda(trim_art(panda)),
-                self.paint(wordmark, "38;2;255;255;204;1")
+                self.paint(wordmark, Role::Wordmark)
             );
         }
         compose_styled_art(self, trim_art(panda), WORDMARK, 4)
@@ -1729,16 +1808,16 @@ fn paint_panda_line(renderer: Renderer, line: &str) -> String {
     let mut painted = String::new();
     for character in line.chars() {
         let color = match character {
-            '╭' | '╮' | '╯' | '╰' | '─' | '│' => "38;2;255;253;241",
-            '█' | '═' => "38;2;96;80;122",
-            '▛' | '▀' | '▜' => "38;2;151;119;188",
-            '▌' | '▐' => "38;2;119;93;154",
-            '▙' | '▄' | '▟' => "38;2;76;61;99",
-            '●' => "38;2;157;128;193;1",
-            '░' => "38;2;255;190;195",
-            '▒' => "38;2;255;125;139",
-            '▓' => "38;2;255;88;110",
-            '▆' | '▃' | '▂' => "38;2;255;154;171",
+            '╭' | '╮' | '╯' | '╰' | '─' | '│' => Role::ArtOutline,
+            '█' | '═' => Role::ArtBody,
+            '▛' | '▀' | '▜' => Role::ArtLight,
+            '▌' | '▐' => Role::ArtMid,
+            '▙' | '▄' | '▟' => Role::ArtShadow,
+            '●' => Role::ArtEye,
+            '░' => Role::ArtBlushLight,
+            '▒' => Role::ArtBlush,
+            '▓' => Role::ArtBlushDeep,
+            '▆' | '▃' | '▂' => Role::ArtPink,
             _ => {
                 painted.push(character);
                 continue;
@@ -1848,7 +1927,7 @@ impl FooterItem {
         match self {
             Self::Context => (
                 "Model context",
-                "How much of the model's context window this conversation uses; the cached share was served from the provider's prompt cache and costs less. Older tool output is shortened automatically as it fills.",
+                "How much of the model's context window this conversation uses; the cached share was served from the provider's prompt cache and costs less, and \"cache 4m\" is how long that cache stays warm for a cheap follow-up (see /cache). Older tool output is shortened automatically as it fills.",
             ),
             Self::Git => (
                 "Git branch",
@@ -2061,7 +2140,7 @@ fn render_pieces(pieces: &[StyledPiece], width: usize) -> String {
         text.push('…');
     }
     if styled {
-        text.push_str("\x1b[0m");
+        text.push_str(RESET);
     }
     text
 }
@@ -2101,7 +2180,6 @@ fn visible_width(text: &str) -> usize {
 /// wrapped lines. A line that already fits is returned unchanged.
 #[must_use]
 pub fn wrap_styled_line(text: &str, width: usize) -> Vec<String> {
-    const RESET: &str = "\x1b[0m";
     if width == 0 || visible_width(text) <= width {
         return vec![text.to_owned()];
     }
@@ -2112,7 +2190,7 @@ pub fn wrap_styled_line(text: &str, width: usize) -> Vec<String> {
     for piece in styled_pieces(text) {
         match piece {
             StyledPiece::Sgr(code) => {
-                if code == RESET || code == "\x1b[m" {
+                if code == RESET || code == BARE_RESET {
                     active.clear();
                 } else {
                     active.push(code.clone());
@@ -2228,7 +2306,7 @@ fn compose_styled_art(renderer: Renderer, left: &str, right: &str, gap: usize) -
                 "{}{}{}",
                 renderer.paint_panda(&format!("{left_line:<left_width$}")),
                 " ".repeat(gap),
-                renderer.paint(right_line, "38;2;255;255;204;1")
+                renderer.paint(right_line, Role::Wordmark)
             )
         })
         .collect::<Vec<_>>()
@@ -2271,8 +2349,8 @@ fn paint_welcome_copy(renderer: Renderer, copy: &str, gutter: &str, width: usize
         .join("\n")
 }
 
-const fn welcome_copy_style(_row: usize) -> &'static str {
-    "38;2;255;255;204;1"
+const fn welcome_copy_style(_row: usize) -> Role {
+    Role::Wordmark
 }
 
 fn startup_punchline() -> &'static str {
@@ -2386,7 +2464,7 @@ impl ActivityIndicator {
         if self.visible && self.row.is_none() {
             let elapsed = self.started.elapsed().as_secs_f32();
             let summary = if self.color {
-                format!("\x1b[90m. Worked for {elapsed:.1}s\x1b[0m")
+                active_theme().paint(&format!(". Worked for {elapsed:.1}s"), Role::Spinner)
             } else {
                 format!(". Worked for {elapsed:.1}s")
             };
@@ -2424,7 +2502,12 @@ fn animate_activity(
         let cookie = COOKIE_SPINNER[frame];
         let elapsed = started.elapsed().as_secs_f32();
         let line = if color {
-            format!("\x1b[35;1m{cookie}\x1b[0m \x1b[90m{label} · {elapsed:.1}s\x1b[0m")
+            let theme = active_theme();
+            format!(
+                "{} {}",
+                theme.paint(cookie, Role::AccentStrong),
+                theme.paint(&format!("{label} · {elapsed:.1}s"), Role::Spinner)
+            )
         } else {
             format!("{cookie} {label} · {elapsed:.1}s")
         };
@@ -2518,6 +2601,7 @@ fn render_terminal_markdown(ui: Renderer, markdown: &str, content_width: usize) 
 struct MarkdownState {
     fence: Option<String>,
     mermaid_source: Vec<String>,
+    highlighter: highlight::Highlighter,
 }
 
 impl MarkdownState {
@@ -2535,7 +2619,7 @@ impl MarkdownState {
                     render_mermaid_block(ui, &self.mermaid_source, content_width, output_lines);
                     self.mermaid_source.clear();
                 } else {
-                    output_lines.push(ui.paint("└─", "2"));
+                    output_lines.push(ui.paint("└─", Role::Muted));
                 }
             } else {
                 let language = info.trim();
@@ -2547,10 +2631,11 @@ impl MarkdownState {
                     };
                     output_lines.push(format!(
                         "{} {}",
-                        ui.paint("┌─", "2"),
-                        ui.paint(&label, "35;1")
+                        ui.paint("┌─", Role::Muted),
+                        ui.paint(&label, Role::AccentStrong)
                     ));
                 }
+                self.highlighter = highlight::Highlighter::new(language);
                 self.fence = Some(language.to_owned());
             }
             return;
@@ -2567,8 +2652,15 @@ impl MarkdownState {
 
         if self.fence.is_some() {
             for chunk in wrap_terminal_line(line, content_width.saturating_sub(2).max(1)) {
-                output_lines.push(format!("{} {chunk}", ui.paint("│", "2")));
+                // Colour only adds SGR codes, so widths stay as wrapped.
+                let chunk = if ui.settings.color {
+                    self.highlighter.chunk(&chunk)
+                } else {
+                    chunk
+                };
+                output_lines.push(format!("{} {chunk}", ui.paint("│", Role::Muted)));
             }
+            self.highlighter.end_line();
             return;
         }
 
@@ -2583,7 +2675,7 @@ impl MarkdownState {
             if language.eq_ignore_ascii_case("mermaid") {
                 render_mermaid_block(ui, &self.mermaid_source, content_width, output_lines);
             } else {
-                output_lines.push(ui.paint("└─", "2"));
+                output_lines.push(ui.paint("└─", Role::Muted));
             }
         }
     }
@@ -2597,33 +2689,33 @@ fn render_mermaid_block(
 ) {
     output.push(format!(
         "{} {}",
-        ui.paint("┌─", "2"),
-        ui.paint("mermaid diagram · preview", "35;1")
+        ui.paint("┌─", Role::Muted),
+        ui.paint("mermaid diagram · preview", Role::AccentStrong)
     ));
     if let Some(preview) = mermaid_terminal_preview(source) {
         for line in preview {
             for chunk in wrap_terminal_line(&line, content_width.saturating_sub(2).max(1)) {
-                output.push(format!("{} {chunk}", ui.paint("│", "2")));
+                output.push(format!("{} {chunk}", ui.paint("│", Role::Muted)));
             }
         }
     } else {
         output.push(format!(
             "{} {}",
-            ui.paint("│", "2"),
-            ui.paint("Preview unavailable for this Mermaid syntax", "2")
+            ui.paint("│", Role::Muted),
+            ui.paint("Preview unavailable for this Mermaid syntax", Role::Muted)
         ));
     }
     output.push(format!(
         "{} {}",
-        ui.paint("├─", "2"),
-        ui.paint("source", "35;1")
+        ui.paint("├─", Role::Muted),
+        ui.paint("source", Role::AccentStrong)
     ));
     for line in source {
         for chunk in wrap_terminal_line(line, content_width.saturating_sub(2).max(1)) {
-            output.push(format!("{} {chunk}", ui.paint("│", "2")));
+            output.push(format!("{} {chunk}", ui.paint("│", Role::Muted)));
         }
     }
-    output.push(ui.paint("└─", "2"));
+    output.push(ui.paint("└─", Role::Muted));
 }
 
 fn mermaid_terminal_preview(source: &[String]) -> Option<Vec<String>> {
@@ -2865,16 +2957,16 @@ fn render_markdown_line(renderer: Renderer, line: &str) -> String {
 
     if let Some((level, heading)) = markdown_heading(trimmed) {
         let color = if level <= 2 {
-            "38;2;255;255;204;1"
+            Role::Wordmark
         } else {
-            "1"
+            Role::Strong
         };
         return format!("{indent}{}", renderer.paint(heading, color));
     }
     if let Some(quote) = trimmed.strip_prefix("> ") {
         return format!(
             "{indent}{} {}",
-            renderer.paint("│", "2"),
+            renderer.paint("│", Role::Muted),
             render_inline_markdown(renderer, quote)
         );
     }
@@ -2885,12 +2977,15 @@ fn render_markdown_line(renderer: Renderer, line: &str) -> String {
     {
         return format!(
             "{indent}{} {}",
-            renderer.paint("•", "35;1"),
+            renderer.paint("•", Role::AccentStrong),
             render_inline_markdown(renderer, item)
         );
     }
     if matches!(trimmed, "---" | "***" | "___") {
-        return format!("{indent}{}", renderer.paint("────────────────", "2"));
+        return format!(
+            "{indent}{}",
+            renderer.paint("────────────────", Role::Muted)
+        );
     }
     format!("{indent}{}", render_inline_markdown(renderer, trimmed))
 }
@@ -2912,14 +3007,14 @@ fn render_inline_markdown(renderer: Renderer, text: &str) -> String {
         if let Some(code) = rest.strip_prefix('`')
             && let Some(end) = code.find('`')
         {
-            output.push_str(&renderer.paint(&code[..end], "36"));
+            output.push_str(&renderer.paint(&code[..end], Role::Code));
             rest = &code[end + 1..];
             continue;
         }
         if let Some(bold) = rest.strip_prefix("**")
             && let Some(end) = bold.find("**")
         {
-            output.push_str(&renderer.paint(&bold[..end], "1"));
+            output.push_str(&renderer.paint(&bold[..end], Role::Strong));
             rest = &bold[end + 2..];
             continue;
         }
@@ -2929,7 +3024,7 @@ fn render_inline_markdown(renderer: Renderer, text: &str) -> String {
         {
             let url_start = label_end + 2;
             let url_end = url_start + url_end;
-            output.push_str(&renderer.paint(&label[..label_end], "36;4"));
+            output.push_str(&renderer.paint(&label[..label_end], Role::Link));
             output.push_str(" (");
             output.push_str(&label[url_start..url_end]);
             output.push(')');
@@ -2986,8 +3081,20 @@ fn home_variable() -> &'static str {
     if cfg!(windows) { "USERPROFILE" } else { "HOME" }
 }
 
-fn env_flag(name: &str) -> bool {
-    env::var(name).is_ok_and(|value| !matches!(value.as_str(), "" | "0" | "false" | "no"))
+/// Parses an on/off `CRUMB_*` environment variable value, falling back to
+/// `default` when unset or blank.
+///
+/// `"0"`, `"off"`, `"false"`, and `"no"` (case-insensitive, surrounding
+/// whitespace ignored) return `false`; any other non-empty value returns `true`.
+#[must_use]
+pub fn env_flag_enabled(value: Option<&str>, default: bool) -> bool {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return default;
+    };
+    !(value.eq_ignore_ascii_case("0")
+        || value.eq_ignore_ascii_case("off")
+        || value.eq_ignore_ascii_case("false")
+        || value.eq_ignore_ascii_case("no"))
 }
 
 fn git_output(cwd: &Path, args: &[&str]) -> Option<String> {
@@ -3015,9 +3122,122 @@ mod tests {
     use super::{
         BrandingMode, COOKIE_SPINNER, FooterItem, GitSegment, MotionMode, OutputMode, PUNCHLINES,
         PeerActivity, PeerActivityState, PromptContext, Renderer, StartupContext, StatusTone,
-        UiSettings, apply_status_line, footer_item_at, footer_items, sanitize_status_line,
-        strip_sgr,
+        UiSettings, apply_status_line, footer_item_at, footer_items, render_terminal_markdown,
+        sanitize_status_line, strip_sgr,
     };
+
+    #[test]
+    fn off_values_leave_screen_reader_and_plain_modes_off() {
+        for (name, value) in [("CRUMB_SCREEN_READER", "off"), ("CRUMB_PLAIN", "OFF")] {
+            let settings =
+                UiSettings::resolve(true, &|wanted| (wanted == name).then(|| value.to_owned()));
+            assert_eq!(settings.output, OutputMode::Rich, "{name}={value}");
+        }
+    }
+
+    #[test]
+    fn every_crumb_variable_read_by_the_code_is_documented() {
+        fn scan(dir: &Path, names: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).expect("source folder is readable") {
+                let path = entry.expect("source entry is readable").path();
+                if path.is_dir() {
+                    scan(&path, names);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    let source = std::fs::read_to_string(&path).expect("source is UTF-8");
+                    for marker in ["var(", "var_os(", "env(", "flag(", ": &str ="] {
+                        for tail in source.split(marker).skip(1) {
+                            let Some(tail) = tail.trim_start().strip_prefix("\"CRUMB_") else {
+                                continue;
+                            };
+                            if let Some((name, _)) = tail.split_once('"') {
+                                names.push(format!("CRUMB_{name}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let docs = std::fs::read_to_string(root.join("docs/reference/environment.md"))
+            .expect("environment reference is readable");
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(root.join("crates")).expect("crates folder is readable") {
+            let source = entry.expect("crate entry is readable").path().join("src");
+            if source.is_dir() {
+                scan(&source, &mut names);
+            }
+        }
+        assert!(
+            names.iter().any(|name| name == "CRUMB_PLAIN"),
+            "scan found nothing"
+        );
+        names.retain(|name| !name.contains("TEST") && !docs.contains(&format!("`{name}`")));
+        names.sort();
+        names.dedup();
+        assert!(names.is_empty(), "not in environment.md: {names:?}");
+    }
+
+    fn markdown_renderer(color: bool, output: OutputMode) -> Renderer {
+        Renderer::new(UiSettings {
+            color,
+            output,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        })
+    }
+
+    const HIGHLIGHT_SAMPLE: &str = "Run this:\n```rust\nfn main() {\n    let greeting = \"hello, world\"; // a fairly long comment that has to wrap\n}\n```\nDone.";
+
+    #[test]
+    fn code_blocks_are_highlighted_only_with_colour() {
+        let coloured = render_terminal_markdown(
+            markdown_renderer(true, OutputMode::Rich),
+            HIGHLIGHT_SAMPLE,
+            40,
+        );
+        assert!(coloured.contains("\x1b[35mfn\x1b[0m"));
+        assert!(coloured.contains("\x1b[35mlet\x1b[0m"));
+        for output in [
+            OutputMode::Plain,
+            OutputMode::ScreenReader,
+            OutputMode::Rich,
+        ] {
+            let plain =
+                render_terminal_markdown(markdown_renderer(false, output), HIGHLIGHT_SAMPLE, 40);
+            assert!(!plain.contains('\x1b'), "{output:?}");
+        }
+    }
+
+    #[test]
+    fn highlighting_keeps_widths_and_wrapping() {
+        let coloured = render_terminal_markdown(
+            markdown_renderer(true, OutputMode::Rich),
+            HIGHLIGHT_SAMPLE,
+            40,
+        );
+        let plain = render_terminal_markdown(
+            markdown_renderer(false, OutputMode::Rich),
+            HIGHLIGHT_SAMPLE,
+            40,
+        );
+        // `strip_sgr` also drops control characters such as newlines, so
+        // compare row by row.
+        let coloured_rows = coloured.lines().map(strip_sgr).collect::<Vec<_>>();
+        let plain_rows = plain.lines().collect::<Vec<_>>();
+        assert_eq!(coloured_rows, plain_rows);
+    }
+
+    #[test]
+    fn a_half_received_code_block_highlights() {
+        let partial = render_terminal_markdown(
+            markdown_renderer(true, OutputMode::Rich),
+            "```python\ndef f():\n    return \"unfinished",
+            40,
+        );
+        assert!(partial.contains("\x1b[35mdef\x1b[0m"));
+        assert!(partial.contains("\x1b[32munfinished\x1b[0m"));
+    }
 
     #[test]
     fn plain_prompt_is_deterministic() {
@@ -3403,6 +3623,34 @@ mod tests {
     }
 
     #[test]
+    fn queued_follow_up_rows_fit_the_terminal() {
+        let plain = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::Plain,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert_eq!(
+            plain.queued_follow_up_row("1 ▸ run the tests", 80),
+            "  ◇ 1 ▸ run the tests"
+        );
+        let narrow = plain.queued_follow_up_row(&"x".repeat(100), 30);
+        assert_eq!(narrow.chars().count(), 29);
+        assert!(narrow.ends_with('…'));
+
+        let reader = Renderer::new(UiSettings {
+            color: false,
+            output: OutputMode::ScreenReader,
+            motion: MotionMode::Reduced,
+            branding: BrandingMode::Disabled,
+        });
+        assert_eq!(
+            reader.queued_follow_up_row("1 ▸ run the tests", 80),
+            "Queued: 1 ▸ run the tests"
+        );
+    }
+
+    #[test]
     fn active_footer_keeps_steering_controls_visible() {
         let renderer = Renderer::new(UiSettings {
             color: false,
@@ -3414,11 +3662,13 @@ mod tests {
         let wide = renderer.composer_active_hotkeys(120);
         assert!(wide.contains("Enter steer"));
         assert!(wide.contains("Ctrl+Enter queue"));
+        assert!(wide.contains("Ctrl+B background"));
         assert!(wide.contains("PgUp/PgDn scroll"));
         assert!(wide.contains("/pause"));
         assert!(wide.contains("Esc stop"));
         let narrow = renderer.composer_active_hotkeys(60);
         assert!(narrow.contains("Enter steer"));
+        assert!(narrow.contains("Ctrl+B bg"));
         assert!(narrow.contains("Esc stop"));
 
         let team = renderer.composer_active_hotkeys_with_agents(120, 4);
@@ -4161,5 +4411,21 @@ mod tests {
             "Agent cancelled: stopped"
         );
         assert_eq!(renderer.branding(), "");
+    }
+
+    #[test]
+    fn env_flag_enabled_parses_off_values_case_insensitively_and_trimmed() {
+        for off in ["off", "OFF", "Off", " false ", "\tFalse\n", "0", "no", "NO"] {
+            assert!(!super::env_flag_enabled(Some(off), true), "value={off:?}");
+            assert!(!super::env_flag_enabled(Some(off), false), "value={off:?}");
+        }
+        for on in ["1", "on", "ON", "true", "yes", "model", " anything "] {
+            assert!(super::env_flag_enabled(Some(on), true), "value={on:?}");
+            assert!(super::env_flag_enabled(Some(on), false), "value={on:?}");
+        }
+        for unset in [None, Some(""), Some("   \t ")] {
+            assert!(super::env_flag_enabled(unset, true), "value={unset:?}");
+            assert!(!super::env_flag_enabled(unset, false), "value={unset:?}");
+        }
     }
 }

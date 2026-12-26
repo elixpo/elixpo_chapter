@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const routeFor = (person, item) =>
   item.toLowerCase() === "home" ? `/${person}` : `/${person}/${item.toLowerCase()}`;
 
-export default function MemberHeader({ person, profile }) {
+export default function MemberHeader({ person, profile, image }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const navRef = useRef(null);
@@ -35,7 +35,7 @@ export default function MemberHeader({ person, profile }) {
         <a className="portfolio-brand" href={`/${person}`}>
           <span className="portfolio-brand-mark">
             <img
-              src={`/assets/${person}/about/landing-card.webp`}
+              src={image || `/assets/${person}/about/landing-card.webp`}
               alt=""
               width="38"
               height="38"

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
-import { clearSessionCookie } from "@/lib/auth";
+import { endSession } from "@/lib/auth/session";
+import { withUser } from "@/lib/server/http";
 
-export async function GET(request: Request) {
-  const response = NextResponse.redirect(new URL("/", request.url));
-  response.headers.append("Set-Cookie", clearSessionCookie());
-  return response;
-}
+export const POST = withUser(async (request) => {
+  return new Response(null, {
+    status: 204,
+    headers: { "Set-Cookie": await endSession(request.headers.get("cookie")) },
+  });
+});

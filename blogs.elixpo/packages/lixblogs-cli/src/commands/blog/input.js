@@ -18,7 +18,13 @@ async function editText(initial = '', editor = process.env.EDITOR || process.env
   await fs.writeFile(filename, initial, { mode: 0o600 });
   try {
     await new Promise((resolve, reject) => {
-      const child = spawn(editor, [filename], { stdio: 'inherit', shell: true });
+      // Keep editor flags intact and pass the draft path as one quoted argument.
+      const draft = process.platform === 'win32' ? '"%LIXBLOGS_DRAFT%"' : '"$LIXBLOGS_DRAFT"';
+      const child = spawn(`${editor} ${draft}`, {
+        stdio: 'inherit',
+        shell: true,
+        env: { ...process.env, LIXBLOGS_DRAFT: filename },
+      });
       child.once('error', reject);
       child.once('exit', (code) => code === 0 ? resolve() : reject(new Error(`Editor exited with code ${code}.`)));
     });
