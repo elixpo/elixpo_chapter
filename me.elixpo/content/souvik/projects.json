@@ -1,0 +1,25 @@
+{
+  "heading": "PROJECTS",
+  "description": "Selected web development and applied machine learning projects, with source repositories and live demos where available.",
+  "heroImage": "/assets/souvik/spotlight/scam_shield.webp",
+  "allProjectsUrl": "https://github.com/dasouvik122005?tab=repositories",
+  "projects": [
+     {
+      "name": "ScamShield",
+      "description": "An AI-powered job scam detector that audits listings, validates URL safety, checks company registrations, and analyzes recruiter signals to calculate a real-time trust score.",
+      "stars": null,
+      "url": "https://github.com/dasouvik122005/ScamShield",
+      "owner": "dasouvik122005",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/149811195?v=4",
+      "topics": ["python", "machine-learning", "nlp", "flask"],
+      "language": "Python"
+    },
+    {
+      "name": "Notes Nexus",
+      "description": "A note-taking application for students with organized note management and a clean interface.",
+      "url": "https://github.com/dasouvik122005/Notes_Nexus",
+      "topics": ["html", "css", "javascript"],
+      "language": "JavaScript"
+    }
+  ]
+}

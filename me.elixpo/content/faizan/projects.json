@@ -1,0 +1,151 @@
+{
+  "heading": "PROJECTS",
+  "description": "Selected full-stack applications, client websites, team projects, and open-source contributions, each linked to its source code on GitHub.",
+  "heroImage": "/assets/faizan/projects/stamp-2.webp",
+  "allProjectsUrl": "https://github.com/FaiziNerd?tab=repositories",
+  "projects": [
+    {
+      "name": "HackScout",
+      "displayName": "HackScout",
+      "description": "An event discovery platform for Pakistan's hackathons, conferences, workshops, and meetups, organized by city. Daily scrapers on GitHub Actions collect events, and Resend sends deadline reminders. Built with Next.js 16, TypeScript, Prisma, and Supabase.",
+      "stars": 1,
+      "url": "https://github.com/FaiziNerd/HackScout",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["nextjs", "typescript", "prisma", "supabase", "events"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "Hostel-Hub",
+      "displayName": "Hostel Hub",
+      "description": "A map-based hostel finder for students in Pakistan, built with a teammate. Students search and contact hostels without an account, owners manage listings, and moderators review them. I built the core API, including nearby search, photo uploads, and moderation, and the first version of the web app. Built with Next.js 16, Express 5, TypeScript, Prisma, and PostgreSQL.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/Hostel-Hub",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["nextjs", "typescript", "express", "prisma", "postgis"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "Invoice-and-Payroll-Management-System",
+      "displayName": "Invoice & Payroll Management System",
+      "description": "A team-built application for managing company invoices and payroll, with authentication and row-level security that keeps each company's data separate. Built with Next.js 15, TypeScript, and Supabase PostgreSQL.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/Invoice-and-Payroll-Management-System",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["nextjs", "typescript", "supabase", "postgresql", "payroll"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "Real-Estate-Project",
+      "displayName": "Havenlane",
+      "description": "A property platform for homes for sale and rent. Visitors search, filter, and save homes; owners publish and manage their own listings. Built with React 19, Redux Toolkit, Express 5, MongoDB, Firebase, and Cloudinary.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/Real-Estate-Project",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["react", "vite", "express", "mongodb", "real-estate"],
+      "language": "JavaScript"
+    },
+    {
+      "name": "rk-legal",
+      "displayName": "RK Legal",
+      "description": "A law firm website built from the client's Figma designs, with practice-area pages, case-review and referral forms, and a blog managed in Contentful. Built with Next.js 16, TypeScript, Tailwind CSS, and Resend.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/rk-legal",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["nextjs", "typescript", "contentful", "tailwindcss", "client-work"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "Maritime-Crisis-Management-System",
+      "displayName": "Maritime Crisis Management System",
+      "description": "A team project: a real-time dashboard that tracks a simulated fleet on a live map, with restricted zones, proximity alerts, and AI-assisted triage of distress messages. Built with React, Leaflet, Express, and Socket.IO.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/Maritime-Crisis-Management-System",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["react", "socketio", "leaflet", "express", "realtime"],
+      "language": "JavaScript"
+    },
+    {
+      "name": "Technoverse-Webathon",
+      "displayName": "ExamCore",
+      "description": "An online examination platform for creating, monitoring, and grading exams, built with a teammate for the Technoverse 5.0 Web-e-Thon at COMSATS Lahore. I created the initial Figma designs and contributed to the frontend, including the login and verification pages and landing page motion. Built with Next.js, TypeScript, and Supabase.",
+      "stars": 0,
+      "url": "https://github.com/AhmadHassanz/Technoverse-Webathon",
+      "owner": "AhmadHassanz",
+      "ownerLogo": "https://github.com/AhmadHassanz.png",
+      "topics": ["nextjs", "typescript", "supabase", "figma", "hackathon"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "mustaqbil-round2-landing",
+      "displayName": "Mustaqbil — Landing Page",
+      "description": "A responsive landing page for Mustaqbil, built with TanStack Start, React 19, Tailwind CSS v4, and Radix UI.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/mustaqbil-round2-landing",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["tanstack-start", "react", "vite", "tailwindcss", "landing-page"],
+      "language": "TypeScript"
+    },
+    {
+      "name": "DabaKrShipKaro",
+      "displayName": "Shipped — ShipKaro Community Directory",
+      "description": "A searchable directory of 71 products shipped by the ShipKaro community, with filters and sorting. Built for the ShipKaro Scholarship Challenge in plain HTML, CSS, and JavaScript.",
+      "stars": 0,
+      "url": "https://github.com/FaiziNerd/DabaKrShipKaro",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["html", "css", "javascript", "directory", "shipkaro"],
+      "language": "CSS"
+    },
+    {
+      "name": "URL-Shortner",
+      "displayName": "URL Shortener",
+      "description": "A URL shortening service with user accounts, built with Express 5, EJS, MongoDB, and JWT authentication.",
+      "stars": 1,
+      "url": "https://github.com/FaiziNerd/URL-Shortner",
+      "owner": "FaiziNerd",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/206377103?v=4",
+      "topics": ["javascript", "express", "mongodb", "ejs", "url-shortener"],
+      "language": "JavaScript"
+    },
+    {
+      "name": "sketch.elixpo",
+      "displayName": "LixSketch (contributor)",
+      "description": "Elixpo's open-source, end-to-end encrypted canvas for sketches, diagrams, and docs. I contributed 15 merged pull requests covering copy-paste and undo fixes, accessibility, SEO, and new pages.",
+      "stars": 21,
+      "url": "https://github.com/elixpo/sketch.elixpo",
+      "owner": "elixpo",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/161109909?v=4",
+      "topics": ["open-source", "javascript", "canvas", "accessibility"],
+      "language": "JavaScript"
+    },
+    {
+      "name": "CreativeWorkshop-for-Agents",
+      "displayName": "CreativeWorkshop for Agents (contributor)",
+      "description": "An open-source, offline toolbox for graphics, video, audio, and documents. I contributed 12 merged pull requests improving PDF, document, video, and image conversion.",
+      "stars": 97,
+      "url": "https://github.com/imagine-art/CreativeWorkshop-for-Agents",
+      "owner": "imagine-art",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/365986395?v=4",
+      "topics": ["open-source", "python", "pdf", "media"],
+      "language": "Python"
+    },
+    {
+      "name": "konpal",
+      "displayName": "Konpal (contributor)",
+      "description": "The official Konpal website. I contributed 9 merged pull requests, including the site redesign, internationalized routing, and a component refactor.",
+      "stars": 2,
+      "url": "https://github.com/8sami/konpal",
+      "owner": "8sami",
+      "ownerLogo": "https://avatars.githubusercontent.com/u/178286727?v=4",
+      "topics": ["open-source", "typescript", "nextjs", "i18n"],
+      "language": "TypeScript"
+    }
+  ]
+}
