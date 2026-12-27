@@ -1,0 +1,15 @@
+{
+  "category": "coding",
+  "prompt": "`make build` fails. Fix it so it succeeds.",
+  "files": {
+    "Makefile": "build: check-syntax\n\tmkdir -p out\n\tcp src/main.py out/app.py\n\ncheck-syntax:\n\tpython3 -m py_compile src/main.py src/util.py\n",
+    "src/main.py": "from util import greet\n\nprint(greet('world'))\n",
+    "src/util.py": "def greet(name)\n    return 'hello ' + name\n"
+  },
+  "commands_succeed": [
+    "make -s build",
+    "python3 src/main.py | grep -qx 'hello world'",
+    "test -f out/app.py"
+  ],
+  "max_tokens": 100000
+}
