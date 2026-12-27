@@ -1,0 +1,13 @@
+{
+  "category": "subagents",
+  "prompt": "Use one sub-agent to count the functions defined in api/ and another to count those in jobs/. Then write report.md with exactly two lines: 'api: N' and 'jobs: M'.",
+  "files": {
+    "api/users.py": "def get_user():\n    pass\n\n\ndef list_users():\n    pass\n",
+    "api/orders.py": "def get_order():\n    pass\n",
+    "jobs/nightly.py": "def clean():\n    pass\n\n\ndef report():\n    pass\n\n\ndef backup():\n    pass\n\n\ndef notify():\n    pass\n"
+  },
+  "commands_succeed": [
+    "printf 'api: 3\\njobs: 4\\n' | diff - report.md"
+  ],
+  "max_tokens": 250000
+}
