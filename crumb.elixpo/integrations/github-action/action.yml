@@ -1,0 +1,179 @@
+name: Crumb
+description: Answer an issue or pull request comment that mentions @crumb with Crumb's agent.
+author: elixpo
+branding:
+  icon: message-square
+  color: orange
+
+inputs:
+  pollinations-api-key:
+    description: >-
+      Pollinations API key for the model. Pass it from a repository secret,
+      for example secrets.POLLINATIONS_API_KEY. Not needed with dry-run.
+    required: false
+    default: ''
+  github-token:
+    description: Token used to read the thread and post the reply. The workflow's GITHUB_TOKEN by default.
+    required: false
+    default: ${{ github.token }}
+  trigger-phrase:
+    description: Text a comment must contain to start Crumb. Matched without regard to case.
+    required: false
+    default: '@crumb'
+  trigger-label:
+    description: Adding this label to an issue also starts Crumb, with the issue body as the request. Empty turns this off.
+    required: false
+    default: ''
+  allowed-associations:
+    description: >-
+      Comma-separated author_association values whose comments may start
+      Crumb. Comments from anyone else are ignored.
+    required: false
+    default: OWNER,MEMBER,COLLABORATOR
+  approvals:
+    description: >-
+      always-ask (default; in CI nobody can approve, so Crumb only reads and
+      answers) or sensitive-only. full-access is refused.
+    required: false
+    default: always-ask
+  allow-edits:
+    description: >-
+      Let Crumb edit files and open a draft pull request with them. Switches
+      approvals to sensitive-only and needs contents and pull-requests write
+      permissions. Never applies to pull requests from forks.
+    required: false
+    default: 'false'
+  model:
+    description: Model as <provider>/<model>, for example pollinations/openai. Empty uses Crumb's default.
+    required: false
+    default: ''
+  max-steps:
+    description: Upper limit on model steps for the turn. Empty uses Crumb's default (60). Needs a Crumb release newer than v1.9.0.
+    required: false
+    default: ''
+  crumb-version:
+    description: Crumb release tag to install, for example v1.9.0, or latest (the newest published release, resolved at run time). Pin a tag for reproducible runs.
+    required: false
+    default: latest
+  verify-attestation:
+    description: Check the release archive's GitHub build-provenance attestation as well as its SHA-256.
+    required: false
+    default: 'true'
+  checkout-pr-head:
+    description: On pull requests, check out the pull request's head commit before Crumb reads the code.
+    required: false
+    default: 'true'
+  dry-run:
+    description: Check the trigger, install and verify Crumb, and print the request, without calling the model or posting.
+    required: false
+    default: 'false'
+
+outputs:
+  triggered:
+    description: Whether this event started Crumb.
+    value: ${{ steps.gate.outputs.run || 'false' }}
+  status:
+    description: answered, failed or dry-run.
+    value: ${{ steps.run.outputs.status }}
+  session-id:
+    description: The Crumb session id of the turn.
+    value: ${{ steps.run.outputs.session-id }}
+  comment-url:
+    description: URL of the reply Crumb posted.
+    value: ${{ steps.publish.outputs.comment-url }}
+  pull-request-url:
+    description: URL of the draft pull request with Crumb's edits, if any.
+    value: ${{ steps.publish.outputs.pull-request-url }}
+
+runs:
+  using: composite
+  steps:
+    # Untrusted text (comment bodies, titles) is never written into a run:
+    # script with ${{ }}. Every value reaches the scripts through env and is
+    # read from the event payload or files.
+    - name: Check the trigger and the commenter
+      id: gate
+      shell: bash
+      env:
+        TRIGGER_PHRASE: ${{ inputs.trigger-phrase }}
+        TRIGGER_LABEL: ${{ inputs.trigger-label }}
+        ALLOWED_ASSOCIATIONS: ${{ inputs.allowed-associations }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/gate.sh"
+
+    - name: Mask the model key
+      if: steps.gate.outputs.run == 'true'
+      shell: bash
+      env:
+        KEY: ${{ inputs.pollinations-api-key }}
+      run: |
+        if [ -n "$KEY" ]; then echo "::add-mask::$KEY"; fi
+
+    - name: React to show Crumb is working
+      id: started
+      if: steps.gate.outputs.run == 'true' && inputs.dry-run != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        COMMENT_KIND: ${{ steps.gate.outputs.comment-kind }}
+        COMMENT_ID: ${{ steps.gate.outputs.comment-id }}
+        NUMBER: ${{ steps.gate.outputs.number }}
+        CONTENT: eyes
+      run: bash "$GITHUB_ACTION_PATH/scripts/react.sh"
+
+    - name: Install and verify Crumb
+      if: steps.gate.outputs.run == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        CRUMB_VERSION: ${{ inputs.crumb-version }}
+        VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install.sh"
+
+    - name: Run Crumb
+      id: run
+      if: steps.gate.outputs.run == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        POLLINATIONS_API_KEY: ${{ inputs.pollinations-api-key }}
+        REQUEST_FILE: ${{ steps.gate.outputs.request-file }}
+        NUMBER: ${{ steps.gate.outputs.number }}
+        IS_PR: ${{ steps.gate.outputs.is-pr }}
+        APPROVALS: ${{ inputs.approvals }}
+        ALLOW_EDITS: ${{ inputs.allow-edits }}
+        MODEL: ${{ inputs.model }}
+        MAX_STEPS: ${{ inputs.max-steps }}
+        CHECKOUT_PR_HEAD: ${{ inputs.checkout-pr-head }}
+        DRY_RUN: ${{ inputs.dry-run }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
+
+    - name: Post the answer
+      id: publish
+      if: steps.gate.outputs.run == 'true' && inputs.dry-run != 'true' && steps.run.outputs.status != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        STATUS: ${{ steps.run.outputs.status }}
+        NUMBER: ${{ steps.gate.outputs.number }}
+        IS_PR: ${{ steps.gate.outputs.is-pr }}
+        COMMENT_KIND: ${{ steps.gate.outputs.comment-kind }}
+        COMMENT_ID: ${{ steps.gate.outputs.comment-id }}
+        AUTHOR: ${{ steps.gate.outputs.author }}
+        ALLOW_EDITS: ${{ steps.run.outputs.allow-edits }}
+        APPROVALS: ${{ steps.run.outputs.approvals }}
+        BASE_BRANCH: ${{ steps.run.outputs.base-branch }}
+        RESPONSE_FILE: ${{ steps.run.outputs.response-file }}
+        NOTES_FILE: ${{ steps.run.outputs.notes-file }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/publish.sh"
+
+    - name: Mark the comment done
+      if: always() && steps.gate.outputs.run == 'true' && inputs.dry-run != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        COMMENT_KIND: ${{ steps.gate.outputs.comment-kind }}
+        COMMENT_ID: ${{ steps.gate.outputs.comment-id }}
+        NUMBER: ${{ steps.gate.outputs.number }}
+        REMOVE_ID: ${{ steps.started.outputs.reaction-id }}
+        CONTENT: ${{ steps.run.outputs.status == 'answered' && steps.publish.outcome == 'success' && 'rocket' || 'confused' }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/react.sh"
