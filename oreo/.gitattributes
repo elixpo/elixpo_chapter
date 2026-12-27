@@ -1,0 +1,4 @@
+# The App Store index records file sizes, so these files are checked out
+# with LF line endings on every platform, Windows included.
+*.py   text eol=lf
+*.json text eol=lf
