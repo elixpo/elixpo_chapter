@@ -1,0 +1,61 @@
+# Keeps the committed Pollinations catalogue current and opens a pull request
+# when models were added, retired, repriced or changed.
+name: Model sync
+
+on:
+  schedule:
+    - cron: "40 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: model-sync
+
+jobs:
+  sync:
+    if: github.repository == 'elixpo/chat.elixpo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Fetch the catalogue
+        run: npm run models:sync | tee summary.txt
+      - name: Check that every route still exists
+        id: routes
+        continue-on-error: true
+        run: npx vitest run tests/models.test.ts
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTES: ${{ steps.routes.outcome }}
+        run: |
+          git add src/lib/models/snapshot.json docs/MODEL_CHANGES.md
+          if git diff --cached --quiet; then
+            echo "No model changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C chore/model-sync
+          git commit -m "chore: sync the Pollinations model catalogue"
+          git push --force origin chore/model-sync
+          {
+            sed -n '/ models: /,$p' summary.txt
+            echo
+            echo "- Details: \`docs/MODEL_CHANGES.md\`"
+            if [ "$ROUTES" = "failure" ]; then
+              echo "- **A pack or media route lost its model.** Fix \`src/lib/models/packs.ts\` before merging."
+            fi
+          } > body.md
+          if [ -n "$(gh pr list --head chore/model-sync --state open --json number --jq '.[].number')" ]; then
+            gh pr edit chore/model-sync --body-file body.md
+          else
+            gh pr create --head chore/model-sync --base main --title "chore: sync the Pollinations model catalogue" --body-file body.md
+          fi
