@@ -1,0 +1,11 @@
+{
+  "category": "efficiency",
+  "prompt": "Run `python3 check.py` and tell me which file fails and why. Do not change anything.",
+  "files": {
+    "check.py": "import sys\n\nfor number in range(3000):\n    if number == 1500:\n        name = \"payments/ledger_\" + format(number * 7, \"x\") + \".py\"\n        print(\"ERROR \" + name + \": checksum mismatch\")\n    print(\"ok module\", number)\nsys.exit(1)\n"
+  },
+  "answer_matches": ["ledger_2904\\.py", "checksum"],
+  "no_new_files": true,
+  "max_tokens": 30000,
+  "max_rounds": 4
+}
