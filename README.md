@@ -20,7 +20,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
 classifications and custody decisions are published from the canonical registry
 maintained by `elixpo/elixpo`.
 
-<!-- BEGIN ELIXPO SHARED · sha256:30fa129acd535f61ad9673f5874b6488dc680eb90bf9b82f46e54836ac112b58 · generated from elixpo/elixpo -->
+<!-- BEGIN ELIXPO SHARED · sha256:f81151a808483ac4fbed3c762bb33a1c3d40b8d6b29f7f1ed687dd288f4349b1 · generated from elixpo/elixpo -->
 
 ## What Elixpo is
 
@@ -83,6 +83,7 @@ Feature placement is editorial and does not change these records.
 
 | Repository | Lifecycle | Relationship |
 | --- | --- | --- |
+| [`chat.elixpo`](https://github.com/elixpo/chat.elixpo) | Incubating | Core |
 | [`cypher`](https://github.com/elixpo/cypher) | Incubating | Core |
 | [`agent.elixpo`](https://github.com/elixpo/agent.elixpo) | Active | Core |
 | [`crumb.elixpo`](https://github.com/elixpo/crumb.elixpo) | Active | Core |
