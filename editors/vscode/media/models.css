@@ -1,0 +1,89 @@
+body {
+  padding: 16px;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+header {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+#search {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+header button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+}
+header button.secondary {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--vscode-widget-border, transparent);
+  text-align: left;
+}
+th {
+  background: var(--vscode-keybindingTable-headerBackground, transparent);
+}
+tbody tr:not(.provider):hover {
+  background: var(--vscode-list-hoverBackground);
+}
+tr.off td:not(:first-child) {
+  opacity: 0.5;
+}
+td button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.provider td {
+  font-weight: 600;
+}
+.eye {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+.cost {
+  white-space: pre-wrap;
+}
+.tag,
+.chip {
+  display: inline-block;
+  margin: 0 0 0 6px;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-widget-border, currentColor);
+  border-radius: 4px;
+  font-size: 0.8em;
+  color: var(--vscode-descriptionForeground);
+}
+.chip {
+  margin: 0 4px 0 0;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

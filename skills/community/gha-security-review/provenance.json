@@ -1,0 +1,50 @@
+{
+  "id": "gha-security-review",
+  "upstream": {
+    "repository": "https://github.com/getsentry/skills",
+    "path": "skills/gha-security-review",
+    "revision": "6bc9c0e69772c3511c424a063e78f396566927dd",
+    "name": "gha-security-review",
+    "license": "Apache-2.0",
+    "license_file": "LICENSE",
+    "copyright": "Copyright 2025 Functional Software, Inc. dba Sentry"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/gha-security-review/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ],
+    "references/ai-prompt-injection-via-ci.md": [
+      "skills/gha-security-review/references/ai-prompt-injection-via-ci.md"
+    ],
+    "references/comment-triggered-commands.md": [
+      "skills/gha-security-review/references/comment-triggered-commands.md"
+    ],
+    "references/credential-escalation.md": [
+      "skills/gha-security-review/references/credential-escalation.md"
+    ],
+    "references/expression-injection.md": [
+      "skills/gha-security-review/references/expression-injection.md"
+    ],
+    "references/permissions-and-secrets.md": [
+      "skills/gha-security-review/references/permissions-and-secrets.md"
+    ],
+    "references/pwn-request.md": [
+      "skills/gha-security-review/references/pwn-request.md"
+    ],
+    "references/real-world-attacks.md": [
+      "skills/gha-security-review/references/real-world-attacks.md"
+    ],
+    "references/runner-infrastructure.md": [
+      "skills/gha-security-review/references/runner-infrastructure.md"
+    ],
+    "references/supply-chain.md": [
+      "skills/gha-security-review/references/supply-chain.md"
+    ]
+  },
+  "not_imported": []
+}
