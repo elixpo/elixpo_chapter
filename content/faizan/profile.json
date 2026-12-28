@@ -1,0 +1,15 @@
+{
+  "name": "Faizan Naeem",
+  "siteName": "Faizan",
+  "siteDescription": "Full-Stack Engineer & Product Builder",
+  "elixpoSince": "2026",
+  "location": "",
+  "birthday": null,
+  "email": "faizannaeem7799@gmail.com",
+  "socials": [
+    { "platform": "GitHub", "url": "https://github.com/FaiziNerd", "icon": "logo-github", "hoverColor": "#333333" },
+    { "platform": "LinkedIn", "url": "https://www.linkedin.com/in/faizan-naeem-098193349", "icon": "logo-linkedin", "hoverColor": "#0077b5" },
+    { "platform": "X", "url": "https://x.com/MFaizanNae69643", "icon": "logo-twitter", "hoverColor": "#000000" }
+  ],
+  "menuItems": ["Home", "About", "Projects", "Connect"]
+}
