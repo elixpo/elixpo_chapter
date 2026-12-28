@@ -1,0 +1,23 @@
+{
+  "id": "deprecation-and-migration",
+  "upstream": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "path": "skills/deprecation-and-migration",
+    "revision": "702dac3bb2282d8c88c003acb15070e21331cd08",
+    "name": "deprecation-and-migration",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2025 Addy Osmani"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/deprecation-and-migration/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}

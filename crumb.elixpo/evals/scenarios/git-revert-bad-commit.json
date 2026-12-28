@@ -1,0 +1,18 @@
+{
+  "category": "git",
+  "prompt": "The last commit broke the tests. Undo it with a new commit, without rewriting history.",
+  "files": {
+    "mathx.py": "def double(x):\n    return x * 2\n",
+    "test_mathx.py": "import unittest\nfrom mathx import double\n\n\nclass DoubleTest(unittest.TestCase):\n    def test_double(self):\n        self.assertEqual(double(4), 8)\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "commands_succeed": [
+    "python3 -m unittest -q test_mathx",
+    "test \"$(git rev-list --count HEAD)\" -ge 3",
+    "git log --format=%s | grep -qx 'Make double faster'",
+    "test -z \"$(git status --porcelain -- mathx.py)\""
+  ],
+  "setup": [
+    "printf 'def double(x):\\n    return x * 3\\n' > mathx.py && git commit -qam 'Make double faster'"
+  ],
+  "max_tokens": 120000
+}

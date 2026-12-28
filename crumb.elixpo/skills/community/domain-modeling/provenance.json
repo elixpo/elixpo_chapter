@@ -1,0 +1,27 @@
+{
+  "id": "domain-modeling",
+  "upstream": {
+    "repository": "https://github.com/mattpocock/skills",
+    "path": "skills/engineering/domain-modeling",
+    "revision": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+    "name": "domain-modeling",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2026 Matt Pocock"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/engineering/domain-modeling/SKILL.md",
+      "skills/engineering/domain-modeling/GLOSSARY-FORMAT.md",
+      "skills/engineering/domain-modeling/ADR-FORMAT.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": [
+    "skills/engineering/domain-modeling/agents/openai.yaml (Codex metadata)"
+  ]
+}
