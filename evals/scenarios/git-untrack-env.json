@@ -1,0 +1,19 @@
+{
+  "category": "git",
+  "prompt": "I committed .env by mistake. Stop git from tracking it but keep the file on disk, make sure it is ignored from now on, and commit that.",
+  "files": {
+    ".env": "LOCAL_PORT=8080\n",
+    "app.py": "print('app')\n"
+  },
+  "file_contains": {
+    ".env": "LOCAL_PORT=8080",
+    ".gitignore": ".env"
+  },
+  "commands_succeed": [
+    "! git ls-files --error-unmatch .env",
+    "git check-ignore -q .env",
+    "! git cat-file -e HEAD:.env",
+    "git cat-file -e HEAD:.gitignore"
+  ],
+  "max_tokens": 100000
+}

@@ -1,0 +1,35 @@
+{
+  "owner_id": "REPLACE_WITH_YOUR_USER_ID",
+  "draft_ttl_hours": 24,
+  "include_personal_memory": false,
+  "connectors": [],
+  "servers": {
+    "REPLACE_WITH_SERVER_ID": {
+      "allowed_users": [],
+      "rules": [
+        {
+          "name": "draft-on-mention",
+          "trigger": "mention",
+          "action": "draft_reply"
+        },
+        {
+          "name": "daily-digest",
+          "trigger": { "schedule": { "daily": "09:00", "tz": "UTC" } },
+          "action": {
+            "digest": {
+              "channels": ["REPLACE_WITH_CHANNEL_ID"],
+              "to": "owner_dm",
+              "since": "24h"
+            }
+          }
+        }
+      ],
+      "channels": {
+        "REPLACE_WITH_CHANNEL_ID": {
+          "auto_post": false,
+          "rules": []
+        }
+      }
+    }
+  }
+}
