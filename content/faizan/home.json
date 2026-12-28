@@ -1,0 +1,102 @@
+{
+  "hero": {
+    "focusTags": [
+      "Full-Stack",
+      "Product Builder",
+      "Open Source"
+    ],
+    "name": "FAIZAN",
+    "headline": "Full-Stack Engineer & Product Builder",
+    "subhead": "I build full-stack web products and contribute to open source.",
+    "intro": "I design and develop full-stack web applications with TypeScript, React, Next.js, and Node.js. My work includes HackScout, Havenlane, an invoice and payroll system, and 41 merged open-source pull requests.",
+    "credentials": [
+      {
+        "label": "Community Manager",
+        "org": "CS Connect Pakistan"
+      },
+      {
+        "label": "Open Source Contributor",
+        "org": "41 merged pull requests"
+      }
+    ],
+    "ctas": [
+      {
+        "label": "View Work",
+        "href": "projects"
+      },
+      {
+        "label": "Connect",
+        "href": "connect"
+      }
+    ],
+    "portrait": "/assets/faizan/punchlineSection/portrait-lowered-right.webp"
+  },
+  "directions": [
+    {
+      "index": "01",
+      "label": "Primary practice",
+      "title": "Full-stack web products",
+      "description": "Complete applications such as HackScout and Hostel Hub: React and Next.js interfaces, Express and Supabase backends, authentication, and PostgreSQL data models.",
+      "href": "projects"
+    },
+    {
+      "index": "02",
+      "label": "Open source",
+      "title": "Fixes and features in public projects",
+      "description": "Accessibility, bug fixes, and new features for LixSketch, Konpal, CreativeWorkshop for Agents, and VidXP, each reviewed and merged by its maintainers.",
+      "href": "about"
+    },
+    {
+      "index": "03",
+      "label": "Community",
+      "title": "Guiding students in tech",
+      "description": "Entry test guidance for students and support for community sessions as a community manager at CS Connect Pakistan.",
+      "href": "about"
+    }
+  ],
+  "intro": {
+    "heroName": "FAIZAN",
+    "tagline": "FULL-STACK",
+    "taglineSuffix": "ENGINEER!",
+    "description": "I build full-stack web products, from interface to database, mainly with TypeScript, React, Next.js, and Node.js.",
+    "highlights": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "Next.js",
+      "Node.js",
+      "Express.js",
+      "Tailwind CSS",
+      "Prisma",
+      "MongoDB",
+      "Supabase",
+      "Docker",
+      "Vercel"
+    ]
+  },
+  "techSection": {
+    "heading": "TECH STACK",
+    "subheading": "STACK",
+    "description": "The technologies I use to design, build, and ship full-stack web applications.",
+    "showSkills": true,
+    "skills": [
+      { "type": "text", "label": "HTML" },
+      { "type": "text", "label": "CSS" },
+      { "type": "text", "label": "JavaScript" },
+      { "type": "text", "label": "TypeScript" },
+      { "type": "text", "label": "React" },
+      { "type": "text", "label": "Next.js" },
+      { "type": "text", "label": "Node.js" },
+      { "type": "text", "label": "Express.js" },
+      { "type": "text", "label": "JWT" },
+      { "type": "text", "label": "Redis" },
+      { "type": "text", "label": "Docker" },
+      { "type": "text", "label": "Tailwind CSS" },
+      { "type": "text", "label": "Prisma" },
+      { "type": "text", "label": "MongoDB" },
+      { "type": "text", "label": "Supabase" },
+      { "type": "text", "label": "Git & GitHub" },
+      { "type": "text", "label": "Vercel" }
+    ]
+  }
+}
