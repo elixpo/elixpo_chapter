@@ -1,0 +1,53 @@
+name: Install tests
+
+# Installs the released archives with the repository installers, then upgrades,
+# rolls back and uninstalls on every supported platform.
+on:
+  pull_request:
+    paths: [install.sh, install.ps1, .github/workflows/install-tests.yml]
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, upgrade, roll back and uninstall
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" \
+            --jq '[.[] | select((.prerelease or .draft) | not) | .tag_name | select(startswith("v") and (startswith("vscode") | not))] | .[0:2] | .[]' | tr -d '\r')
+          latest=$(echo "$tags" | sed -n 1p)
+          previous=$(echo "$tags" | sed -n 2p)
+          if [ "$RUNNER_OS" = Windows ]; then
+            export CRUMB_INSTALL_DIR="$RUNNER_TEMP\\crumb-bin"
+            binary="$(cygpath -u "$CRUMB_INSTALL_DIR")/crumb.exe"
+            install() { CRUMB_VERSION="$1" pwsh -NoProfile -File ./install.ps1; }
+          else
+            export CRUMB_INSTALL_DIR="$RUNNER_TEMP/crumb-bin"
+            binary="$CRUMB_INSTALL_DIR/crumb"
+            install() { CRUMB_VERSION="$1" sh ./install.sh; }
+          fi
+          check() {
+            install "$1"
+            "$binary" --version | grep -F "${1#v}"
+          }
+          check "$previous"
+          check "$latest"
+          check "$previous"
+          rm "$binary"
+          test ! -e "$binary"
