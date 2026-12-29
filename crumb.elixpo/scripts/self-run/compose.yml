@@ -1,0 +1,44 @@
+name: crumb-selfrun
+
+services:
+  proxy:
+    build:
+      context: ../..
+      dockerfile: scripts/self-run/Dockerfile
+      target: proxy
+    networks: [inside, outside]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  agent:
+    build:
+      context: ../..
+      dockerfile: scripts/self-run/Dockerfile
+      target: agent
+    depends_on: [proxy]
+    networks: [inside]
+    user: "${RUN_USER:-1000:1000}"
+    environment:
+      HOME: /tmp
+      CARGO_HOME: /cargo
+      HTTPS_PROXY: http://proxy:3128
+      HTTP_PROXY: http://proxy:3128
+      https_proxy: http://proxy:3128
+      http_proxy: http://proxy:3128
+      # No value: passed through from the host, never written to disk here.
+      POLLINATIONS_API_KEY:
+    volumes:
+      - ${RUN_DIR:-/tmp/crumb-selfrun-unset}/work:/work
+      - ${RUN_DIR:-/tmp/crumb-selfrun-unset}/cargo:/cargo
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    mem_limit: 12g
+
+networks:
+  inside:
+    internal: true
+    driver_opts:
+      # Without this the container can reach services on the host.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  outside: {}
