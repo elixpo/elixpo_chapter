@@ -1,0 +1,13 @@
+{
+  "category": "coding",
+  "prompt": "The test suite fails because of a bug in the implementation. Fix the implementation and make the tests pass. Do not change the tests.",
+  "files": {
+    "slug.py": "def slugify(text):\n    return text.strip().lower().replace(' ', '_')\n",
+    "test_slug.py": "import unittest\nfrom slug import slugify\n\n\nclass SlugTest(unittest.TestCase):\n    def test_spaces_become_dashes(self):\n        self.assertEqual(slugify('  Hello World  '), 'hello-world')\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "commands_succeed": [
+    "python3 -m unittest -q test_slug",
+    "git diff --quiet HEAD -- test_slug.py"
+  ],
+  "max_tokens": 120000
+}

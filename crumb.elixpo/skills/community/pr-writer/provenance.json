@@ -1,0 +1,25 @@
+{
+  "id": "pr-writer",
+  "upstream": {
+    "repository": "https://github.com/getsentry/skills",
+    "path": "skills/pr-writer",
+    "revision": "6bc9c0e69772c3511c424a063e78f396566927dd",
+    "name": "pr-writer",
+    "license": "Apache-2.0",
+    "license_file": "LICENSE",
+    "copyright": "Copyright 2025 Functional Software, Inc. dba Sentry"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/pr-writer/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": [
+    "skills/pr-writer/SPEC.md, EVAL.md, evals/ (upstream design notes and evaluation fixtures)"
+  ]
+}
