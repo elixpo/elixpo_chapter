@@ -1,0 +1,55 @@
+{
+  "hero": {
+    "focusTags": ["Frontend", "Web Apps"],
+    "name": "PRODIPTA",
+    "headline": "Full-stack Developer",
+    "subhead": "B.Sc CS @ Narasingha Dutt College. Building scalable web applications and AI-powered solutions.",
+    "intro": "I am a B.Sc CS student at Narasingha Dutt College, building scalable web applications and AI-powered solutions with a focus on frontend development and machine learning.",
+    "credentials": [
+      { "label": "B.Sc in CS", "org": "Narasingha Dutt College" }
+    ],
+    "ctas": [
+      { "label": "Connect", "href": "connect" }
+    ],
+    "portrait": "/assets/prodipta/prodipta.webp"
+  },
+  "intro": {
+    "heroName": "PRODIPTA",
+    "tagline": "FRONTEND",
+    "taglineSuffix": "Open source contributer",
+    "description": "I build scalable web applications and AI-powered solutions, with a focus on frontend development, usability, and clean design.",
+    "highlights": [
+      "React",
+      "JavaScript",
+      "HTML5 & CSS3",
+      "Java",
+      "C / C++",
+      "Linux",
+      "MongoDB",
+      "Node.js",
+      "Express",
+      "Flutter & Dart"
+    ]
+  },
+  "websiteSection": {
+    "designedBy": "This portfolio showcases my projects, technical skills, and experience in frontend development and ML.",
+    "futurePlans": "I aim to deepen my expertise in system design, scalable architectures, and designing databases.",
+    "codeStory": "My journey in tech started with curiosity about how things work. Over time, it evolved into building real-world applications and exploring cutting-edge technologies as well as contributing to open-source projects."
+  },
+  "techSection": {
+    "heading": "TECH STACK",
+    "subheading": "DEV-SKILLS",
+    "description": "Technologies and tools I use to build efficient and scalable applications.",
+    "skills": [
+      { "type": "text", "label": "React" },
+      { "type": "text", "label": "JavaScript" },
+      { "type": "text", "label": "Express" },
+      { "type": "text", "label": "Node.js" },
+      { "type": "text", "label": "C / C++" },
+      { "type": "text", "label": "Java" },
+      { "type": "text", "label": "HTML5 / CSS3" },
+      { "type": "text", "label": "Git" }
+    ]
+    
+  }
+}
