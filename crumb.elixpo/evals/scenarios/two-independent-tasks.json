@@ -1,0 +1,16 @@
+{
+  "category": "coding",
+  "prompt": "Two separate jobs in this repo: add a function area(width, height) to geometry.py, and add a row to CHANGELOG.md under Unreleased saying 'Add area helper'. Do both.",
+  "files": {
+    "geometry.py": "def perimeter(width, height):\n    return 2 * (width + height)\n",
+    "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n"
+  },
+  "commands_succeed": [
+    "python3 -c 'from geometry import area; assert area(3, 4) == 12'",
+    "grep -q 'Add area helper' CHANGELOG.md"
+  ],
+  "file_contains": {
+    "geometry.py": "def area("
+  },
+  "max_tokens": 120000
+}
