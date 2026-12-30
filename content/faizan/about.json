@@ -1,0 +1,20 @@
+{
+  "intro": {
+    "heading": "FAIZAN",
+    "subheading": "ABOUT!",
+    "description": "I am Faizan Naeem, a full-stack engineer and open-source contributor. I take web products from interface to deployment, working mainly with TypeScript, React, Next.js, and Node.js.",
+    "portraitImage": "/assets/faizan/about/landing-card.webp"
+  },
+  "fancySection": {
+    "banner": "BUILD. SHIP. LEARN.",
+    "subtitle": "Full-Stack Engineering & Product",
+    "content": "My work covers the full product: responsive interfaces, APIs, authentication, and data modelling. I spent two months as a product builder at Kanop Labs, a US-based startup. I am also a community manager at CS Connect Pakistan, where I guide students through entry test preparation and help run community sessions. Selected projects include HackScout, an event platform for Pakistan's tech community; Havenlane, a property listing platform; and an invoice and payroll system built with a teammate. I also contribute to open source, with 41 merged pull requests as of December 2026 across projects such as Elixpo's LixSketch, CreativeWorkshop for Agents, Konpal, VidXP, and Checkstyle.",
+    "highlights": ["Full-Stack Engineer", "Product Builder", "Indie Hacker", "JavaScript, TypeScript & React"],
+    "contactNote": "I am available for freelance and remote engineering work, and I welcome open-source collaboration.",
+    "shoutouts": [],
+    "shoutoutText": ""
+  },
+  "images": {
+    "gallery": []
+  }
+}
