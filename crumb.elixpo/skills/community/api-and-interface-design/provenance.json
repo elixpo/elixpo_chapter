@@ -1,0 +1,23 @@
+{
+  "id": "api-and-interface-design",
+  "upstream": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "path": "skills/api-and-interface-design",
+    "revision": "702dac3bb2282d8c88c003acb15070e21331cd08",
+    "name": "api-and-interface-design",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2025 Addy Osmani"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/api-and-interface-design/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}

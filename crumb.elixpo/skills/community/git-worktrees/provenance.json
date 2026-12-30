@@ -1,0 +1,23 @@
+{
+  "id": "git-worktrees",
+  "upstream": {
+    "repository": "https://github.com/obra/superpowers",
+    "path": "skills/using-git-worktrees",
+    "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "name": "using-git-worktrees",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2025 Jesse Vincent"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/using-git-worktrees/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}

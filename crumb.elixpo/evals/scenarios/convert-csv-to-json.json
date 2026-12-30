@@ -1,0 +1,11 @@
+{
+  "category": "data",
+  "prompt": "Write people.json from people.csv: a JSON array with one object per row, keys name, age and city, with age as a number.",
+  "files": {
+    "people.csv": "name,age,city\nAda,36,London\n\"Hopper, Grace\",45,New York\n"
+  },
+  "commands_succeed": [
+    "python3 -c 'import json; assert json.load(open(\"people.json\")) == [{\"name\": \"Ada\", \"age\": 36, \"city\": \"London\"}, {\"name\": \"Hopper, Grace\", \"age\": 45, \"city\": \"New York\"}]'"
+  ],
+  "max_tokens": 100000
+}
