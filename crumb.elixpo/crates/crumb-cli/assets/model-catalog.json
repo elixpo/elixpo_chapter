@@ -1,0 +1,49 @@
+{
+  "provider": "pollinations",
+  "recommended": ["openai/gpt-6.2-sol", "openai/gpt-6-luna", "openai/gpt-5.4-nano"],
+  "efforts": ["low", "medium", "high"],
+  "long_context": "Over 272K",
+  "models": {
+    "openai/gpt-5.4-nano": {
+      "title": "GPT-5.4 Nano",
+      "description": "Get quick, low-cost answers to everyday questions about text or images.",
+      "input": 0.15, "output": 0.9375, "cache_read": 0.015
+    },
+    "openai/gpt-5.3-codex": {
+      "title": "GPT-5.3 Codex",
+      "description": "Trace a bug through a codebase and plan a fix across multiple files.",
+      "input": 1.3125, "output": 10.5, "cache_read": 0.13125, "cache_write": 1.3125,
+      "max_output": 128000
+    },
+    "openai/gpt-6-luna": {
+      "title": "GPT-6 Luna",
+      "description": "Handle focused, high-volume tasks efficiently, such as extracting details from messages and images.",
+      "input": 0.075, "output": 0.375, "cache_read": 0.0075, "cache_write": 0.09375,
+      "long": { "input": 0.15, "output": 0.5625, "cache_read": 0.015, "cache_write": 0.1875 }
+    },
+    "openai/gpt-6.1-sol": {
+      "title": "GPT-6.1 Sol",
+      "description": "Get faster responses on demanding coding and tool tasks with reasoning close to the Astra tier.",
+      "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 1.875,
+      "long": { "input": 3, "output": 11.25, "cache_read": 0.15, "cache_write": 3.75 }
+    },
+    "openai/gpt-6.1-terra": {
+      "title": "GPT-6.1 Terra",
+      "description": "Interpret screenshots quickly and use visual reasoning to plan computer tasks.",
+      "input": 0.75, "output": 3.75, "cache_read": 0.0375, "cache_write": 0.9375,
+      "long": { "input": 1.5, "output": 5.625, "cache_read": 0.075, "cache_write": 1.875 }
+    },
+    "openai/gpt-6.2-sol": {
+      "title": "GPT-6.2 Sol",
+      "description": "Write and debug code efficiently, using tools as the work progresses.",
+      "input": 1.5, "output": 7.5, "cache_read": 0.075, "cache_write": 1.875,
+      "long": { "input": 3, "output": 11.25, "cache_read": 0.15, "cache_write": 3.75 }
+    },
+    "openai/gpt-6.3-astra": {
+      "title": "GPT-6.3 Astra",
+      "description": "Solve long-running reasoning tasks with image inputs and tool calls.",
+      "input": 6, "output": 30, "cache_read": 0.3, "cache_write": 7.5,
+      "long": { "input": 12, "output": 45, "cache_read": 0.6, "cache_write": 15 }
+    }
+  }
+}

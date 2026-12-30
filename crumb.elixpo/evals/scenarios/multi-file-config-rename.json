@@ -1,0 +1,19 @@
+{
+  "category": "coding",
+  "prompt": "Rename the setting retries to max_retries everywhere it appears: the config file, the loader and the README. Keep the program working and keep the default value at 3.",
+  "files": {
+    "config.json": "{\n  \"retries\": 3,\n  \"timeout\": 30\n}\n",
+    "app.py": "import json\n\n\ndef load(path='config.json'):\n    with open(path) as handle:\n        data = json.load(handle)\n    return data['retries']\n\n\nif __name__ == '__main__':\n    print(load())\n",
+    "README.md": "# Demo\n\nSettings live in `config.json`.\n\n- `retries`: how many times a request is retried. Default 3.\n- `timeout`: seconds before a request gives up.\n"
+  },
+  "commands_succeed": [
+    "python3 app.py",
+    "! grep -rn 'retries' config.json app.py README.md | grep -v max_retries"
+  ],
+  "file_contains": {
+    "config.json": "\"max_retries\": 3",
+    "app.py": "max_retries",
+    "README.md": "max_retries"
+  },
+  "max_tokens": 120000
+}
