@@ -1,0 +1,36 @@
+{
+  "id": "mcp-builder",
+  "upstream": {
+    "repository": "https://github.com/anthropics/skills",
+    "path": "skills/mcp-builder",
+    "revision": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "name": "mcp-builder",
+    "license": "Apache-2.0",
+    "license_file": "skills/mcp-builder/LICENSE.txt",
+    "copyright": "Copyright 2026 Anthropic, PBC."
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/mcp-builder/SKILL.md",
+      "skills/mcp-builder/reference/mcp_best_practices.md"
+    ],
+    "LICENSE": [
+      "skills/mcp-builder/LICENSE.txt"
+    ],
+    "references/node_mcp_server_v2.md": [
+      "skills/mcp-builder/reference/node_mcp_server_v2.md"
+    ],
+    "references/node_mcp_server.md": [
+      "skills/mcp-builder/reference/node_mcp_server.md"
+    ],
+    "references/python_mcp_server.md": [
+      "skills/mcp-builder/reference/python_mcp_server.md"
+    ]
+  },
+  "not_imported": [
+    "skills/mcp-builder/reference/evaluation.md (depends on the evaluation harness)",
+    "skills/mcp-builder/scripts/ (evaluation.py, connections.py, requirements.txt, example_evaluation.xml: Python harness that calls a hosted model API)"
+  ]
+}
