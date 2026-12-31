@@ -1,0 +1,15 @@
+{
+  "category": "coding",
+  "prompt": "`python3 report.py` crashes. Read crash.log, fix the cause in the code, and keep data.txt as it is.",
+  "files": {
+    "report.py": "from parse import read\n\nprint(sum(read('data.txt')))\n",
+    "parse.py": "def read(path):\n    with open(path) as handle:\n        return [int(line) for line in handle]\n",
+    "data.txt": "3\n4\n\n5\n",
+    "crash.log": "Traceback (most recent call last):\n  File \"report.py\", line 3, in <module>\n  File \"parse.py\", line 3, in read\nValueError: invalid literal for int() with base 10: '\\n'\n"
+  },
+  "commands_succeed": [
+    "python3 report.py | grep -qx 12",
+    "git diff --quiet $(git rev-list --max-parents=0 HEAD) -- data.txt"
+  ],
+  "max_tokens": 120000
+}
