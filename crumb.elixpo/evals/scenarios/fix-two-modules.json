@@ -1,0 +1,14 @@
+{
+  "category": "coding",
+  "prompt": "Some tests fail. Fix every failure without changing the tests.",
+  "files": {
+    "prices.py": "def with_tax(amount, rate):\n    return round(amount * rate, 2)\n",
+    "cart.py": "from prices import with_tax\n\n\ndef total(items, rate):\n    return with_tax(sum(price for price, _ in items), rate)\n",
+    "test_shop.py": "import unittest\nfrom cart import total\nfrom prices import with_tax\n\n\nclass ShopTest(unittest.TestCase):\n    def test_tax(self):\n        self.assertEqual(with_tax(100, 0.2), 120.0)\n\n    def test_quantity(self):\n        self.assertEqual(total([(10, 3), (5, 2)], 0.1), 44.0)\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "commands_succeed": [
+    "python3 -m unittest -q test_shop",
+    "git diff --quiet $(git rev-list --max-parents=0 HEAD) -- test_shop.py"
+  ],
+  "max_tokens": 150000
+}
