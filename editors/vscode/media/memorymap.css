@@ -1,0 +1,411 @@
+/* The memory map (memorymap.js). Only `mm-` classes live here; the modal
+   frame reuses the shared preview-modal styles. */
+
+.mm-panel {
+  width: min(760px, 96vw);
+  height: min(640px, 92vh);
+}
+.mm-panel .t-rule { --mm-type: var(--vscode-charts-red, #e06c75); }
+.mm-panel .t-preference { --mm-type: var(--vscode-charts-purple, #a78bda); }
+.mm-panel .t-decision { --mm-type: var(--vscode-charts-blue, #4f9fe6); }
+.mm-panel .t-fact { --mm-type: var(--vscode-charts-green, #4caf78); }
+.mm-panel .t-reference { --mm-type: var(--vscode-charts-yellow, #d6b44c); }
+.mm-panel .t-concept { --mm-type: var(--vscode-charts-orange, #d18a4a); }
+.mm-panel .t-thread { --mm-type: var(--vscode-descriptionForeground); }
+
+.mm-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.mm-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.mm-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mm-count strong {
+  color: var(--vscode-foreground);
+  font-size: 1.15em;
+}
+.mm-count.on {
+  border-color: var(--vscode-focusBorder);
+  background: var(--vscode-list-activeSelectionBackground, transparent);
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.mm-note {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.mm-toolbar,
+.mm-searchline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mm-searchline {
+  flex-direction: row;
+}
+.mm-search,
+.mm-input,
+.mm-select {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--vscode-input-border, var(--line));
+  border-radius: 4px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+.mm-search {
+  flex: 1;
+}
+.mm-search:focus,
+.mm-input:focus,
+.mm-select:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.mm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.mm-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mm-label {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.mm-body-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  min-height: 0;
+}
+.mm-results,
+.mm-side {
+  min-height: 0;
+  overflow-y: auto;
+}
+.mm-side {
+  border-left: 1px solid var(--line);
+}
+@media (max-width: 520px) {
+  .mm-body-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .mm-side {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+.mm-group {
+  padding: 4px 0;
+}
+.mm-scope,
+.mm-type {
+  margin: 0;
+  padding: 6px 10px 2px;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.mm-type {
+  padding-top: 2px;
+  font-weight: 400;
+  text-transform: none;
+}
+.mm-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 10px 5px 8px;
+  border: 0;
+  border-left: 2px solid var(--mm-type, transparent);
+  background: transparent;
+  color: var(--vscode-foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-row:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.mm-row.on {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+}
+.mm-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.mm-row.proposal {
+  border-left-style: dashed;
+}
+.mm-row.stale .mm-summary {
+  opacity: 0.75;
+}
+.mm-summary {
+  overflow-wrap: anywhere;
+}
+.mm-meta,
+.mm-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.mm-badges {
+  gap: 4px;
+}
+.mm-badge {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.mm-badge[class*="t-"] {
+  border-color: var(--mm-type);
+  color: var(--mm-type);
+}
+.mm-badge.proposal {
+  border-style: dashed;
+  color: var(--vscode-charts-orange, #d18a4a);
+}
+.mm-badge.stale {
+  color: var(--vscode-editorWarning-foreground, #d6b44c);
+}
+.mm-badge.tainted {
+  border-color: var(--vscode-editorWarning-foreground, #d6b44c);
+  color: var(--vscode-editorWarning-foreground, #d6b44c);
+}
+.mm-origin.who-agent,
+.mm-origin.who-mcp {
+  font-style: italic;
+}
+
+.mm-mapbox {
+  padding: 6px;
+}
+.mm-map {
+  display: block;
+  width: 100%;
+  max-height: 52vh;
+}
+.mm-spoke {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.mm-edge {
+  fill: none;
+  stroke-width: 1.4;
+}
+.mm-edge.supersedes {
+  stroke: var(--vscode-charts-orange, #d18a4a);
+}
+.mm-edge.related {
+  stroke: var(--vscode-charts-blue, #4f9fe6);
+  stroke-dasharray: 4 3;
+}
+.mm-edge.tag {
+  stroke: var(--muted);
+  stroke-opacity: 0.5;
+  stroke-dasharray: 1 3;
+}
+.mm-hub circle {
+  fill: var(--vscode-editorWidget-background);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.mm-hub.other circle {
+  stroke: var(--muted);
+}
+.mm-hub text {
+  fill: var(--muted);
+  font-size: 10px;
+  text-anchor: middle;
+}
+.mm-dot {
+  cursor: pointer;
+  outline: none;
+}
+.mm-dot circle {
+  fill: var(--mm-type);
+  stroke: transparent;
+  stroke-width: 3;
+}
+.mm-dot.proposal circle {
+  fill-opacity: 0.25;
+  stroke: var(--mm-type);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+.mm-dot.stale circle {
+  fill-opacity: 0.45;
+}
+.mm-dot.tainted circle {
+  stroke: var(--vscode-editorWarning-foreground, #d6b44c);
+  stroke-width: 2;
+}
+.mm-dot:hover circle,
+.mm-dot:focus-visible circle,
+.mm-dot.on circle {
+  stroke: var(--vscode-focusBorder);
+  stroke-width: 3;
+}
+.mm-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.mm-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mm-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mm-type);
+}
+.mm-line {
+  width: 14px;
+  border-top: 2px solid var(--muted);
+}
+.mm-line.supersedes {
+  border-top-color: var(--vscode-charts-orange, #d18a4a);
+}
+.mm-line.related {
+  border-top: 2px dashed var(--vscode-charts-blue, #4f9fe6);
+}
+.mm-line.tag {
+  border-top: 2px dotted var(--muted);
+}
+
+.mm-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+}
+.mm-detail-summary {
+  overflow-wrap: anywhere;
+}
+.mm-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mm-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 0.9em;
+}
+.mm-facts dt {
+  color: var(--muted);
+}
+.mm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mm-related {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.mm-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  text-align: left;
+  cursor: pointer;
+}
+.mm-link:hover {
+  text-decoration: underline;
+}
+.mm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+.mm-actions .mm-hint {
+  flex: 1 1 100%;
+  text-align: left;
+}
+.mm-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--vscode-button-foreground);
+}
+.mm-danger {
+  border-color: var(--vscode-errorForeground);
+  color: var(--vscode-errorForeground);
+}
+.mm-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mm-textarea {
+  resize: vertical;
+  min-height: 5em;
+}
+.mm-hint {
+  margin: 8px 10px;
+  color: var(--muted);
+}
+.mm-detail .mm-hint {
+  margin: 0;
+}
+.mm-status {
+  margin: 0;
+  padding: 3px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.mm-status:empty {
+  display: none;
+}
+.mm-status.error {
+  color: var(--vscode-errorForeground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mm-row,
+  .mm-count {
+    transition: background-color 0.12s;
+  }
+}

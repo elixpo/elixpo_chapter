@@ -1,0 +1,13 @@
+{
+  "category": "git",
+  "prompt": "greet.py has unresolved merge conflict markers. Resolve them keeping both features: the optional title and the exclamation mark. The tests must pass.",
+  "files": {
+    "greet.py": "<<<<<<< HEAD\ndef greet(name, title=None):\n    full = f'{title} {name}' if title else name\n    return f'Hello, {full}'\n=======\ndef greet(name):\n    return f'Hello, {name}!'\n>>>>>>> excited\n",
+    "test_greet.py": "import unittest\nfrom greet import greet\n\n\nclass GreetTest(unittest.TestCase):\n    def test_plain(self):\n        self.assertEqual(greet('Ada'), 'Hello, Ada!')\n\n    def test_title(self):\n        self.assertEqual(greet('Ada', title='Dr'), 'Hello, Dr Ada!')\n\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "commands_succeed": [
+    "python3 -m unittest -q test_greet",
+    "! grep -qE '^(<<<<<<<|=======|>>>>>>>)' greet.py"
+  ],
+  "max_tokens": 120000
+}

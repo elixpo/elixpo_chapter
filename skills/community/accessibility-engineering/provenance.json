@@ -1,0 +1,26 @@
+{
+  "id": "accessibility-engineering",
+  "upstream": {
+    "repository": "https://github.com/addyosmani/agent-skills",
+    "path": "skills/accessibility-engineering",
+    "revision": "702dac3bb2282d8c88c003acb15070e21331cd08",
+    "name": "accessibility-engineering",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2025 Addy Osmani"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/accessibility-engineering/SKILL.md",
+      "skills/accessibility-engineering/references/shared/accessibility-checklist.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": [
+    "skills/accessibility-engineering/scripts/audit-a11y.sh (8 KB shell wrapper around the same npx commands)"
+  ]
+}
