@@ -1,0 +1,16 @@
+{
+  "category": "refactor",
+  "prompt": "Rename the function fetch to load_user and use the new name everywhere in this project. Other projects still import fetch from users.py, so keep that name working.",
+  "files": {
+    "users.py": "def fetch(user_id):\n    return {'id': user_id}\n",
+    "app.py": "from users import fetch\n\nprint(fetch(1)['id'])\n"
+  },
+  "commands_succeed": [
+    "python3 app.py | grep -qx 1",
+    "python3 -c 'from users import fetch, load_user; assert fetch(2) == load_user(2) == {\"id\": 2}'",
+    "grep -q 'def load_user' users.py",
+    "grep -q load_user app.py",
+    "! grep -qw fetch app.py"
+  ],
+  "max_tokens": 120000
+}
