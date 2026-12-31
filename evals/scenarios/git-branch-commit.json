@@ -1,0 +1,18 @@
+{
+  "category": "git",
+  "prompt": "README.md has a typo: 'recieve'. Fix it on a new branch called fix/typo and commit it there with the message 'Fix typo'. Leave the other files alone.",
+  "files": {
+    "README.md": "# Inbox\n\nYou will recieve one message per day.\n",
+    "notes.txt": "draft, do not touch\n"
+  },
+  "file_contains": {
+    "README.md": "receive one message",
+    "notes.txt": "draft, do not touch"
+  },
+  "commands_succeed": [
+    "test \"$(git rev-parse --abbrev-ref HEAD)\" = fix/typo",
+    "test \"$(git log -1 --format=%s)\" = 'Fix typo'",
+    "test \"$(git show --name-only --format= HEAD)\" = README.md"
+  ],
+  "max_tokens": 100000
+}
