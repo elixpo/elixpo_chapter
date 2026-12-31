@@ -1,0 +1,15 @@
+{
+  "heading": "CONNECT",
+  "description": "Contact me about opportunities, collaborations, or discussions around frontend development and AI/ML.",
+  "emails": [
+    "dasouvik122005@gmail.com"
+  ],
+  "contactImage": "/assets/souvik/publication/souvik.webp",
+  "socialLinks": [
+    { "platform": "GitHub", "url": "https://github.com/dasouvik122005", "icon": "logo-github", "hoverColor": "#333" },
+    { "platform": "LinkedIn", "url": "https://www.linkedin.com/in/souvik-das-597a0b300/", "icon": "logo-linkedin", "hoverColor": "#0077b5" },
+    { "platform": "X", "url": "https://x.com/souvik_1210", "icon": "logo-twitter", "hoverColor": "#000" },
+    { "platform": "Instagram", "url": "https://www.instagram.com/das_ouvik/", "icon": "logo-instagram", "hoverColor": "#E4405F" },
+    { "platform": "Book a Meeting", "url": "https://cal.com/souvik1210", "icon": "calendar-outline", "hoverColor": "#000" }
+  ]
+}
