@@ -1,0 +1,40 @@
+name: Elixpoo triage recent
+
+# GitHub gives a pull_request run from a fork no secrets, so a contributor's PR can't triage
+# itself. Every 15 minutes this triages issues and PRs created in the last three hours, reading
+# them through the API (fork code is never checked out). Items that already have a board,
+# priority and type cost no model call; older items are never touched.
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: elixpoo-triage-recent
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Triage new items
+        env:
+          ELIXPOO_GITHUB_AGENTIC_TOKEN: ${{ secrets.ELIXPOO_GITHUB_AGENTIC_TOKEN }}
+          ELIXPOO_GITHUB_PROJECT_TOKEN: ${{ secrets.ELIXPOO_GITHUB_PROJECT_TOKEN }}
+          ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
+          DRY_RUN: "false"
+          SWEEP_SINCE_HOURS: "3"
+          SWEEP_LIMIT: "40"
+        run: python -m agents.elixpoo_v2 triage-sweep
