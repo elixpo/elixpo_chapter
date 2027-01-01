@@ -1,0 +1,15 @@
+DROP TRIGGER messages_search_delete;
+DROP TRIGGER messages_search_update;
+DROP TRIGGER messages_search_insert;
+DROP TABLE message_search;
+DROP TABLE memories;
+DROP TABLE artifact_versions;
+DROP TABLE artifacts;
+DROP TABLE assets;
+DROP TABLE runs;
+ALTER TABLE messages DROP COLUMN status;
+ALTER TABLE messages DROP COLUMN parts;
+DROP INDEX idx_conv_project;
+ALTER TABLE conversations DROP COLUMN is_pinned;
+ALTER TABLE conversations DROP COLUMN project_id;
+DROP TABLE projects;
