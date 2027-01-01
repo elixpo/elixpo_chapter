@@ -1,0 +1,682 @@
+{
+  "name": "crumb-agent",
+  "displayName": "Crumb Agent",
+  "description": "Chat with Crumb's coding agent in the VS Code sidebar. Runs the crumb CLI you already have installed, with Crumb's own permissions, tools and sessions.",
+  "version": "2.9.2",
+  "publisher": "elixpo",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#2b2b29",
+    "theme": "dark"
+  },
+  "pricing": "Free",
+  "homepage": "https://crumb.elixpo.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/elixpo/crumb.elixpo",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/elixpo/crumb.elixpo/issues"
+  },
+  "qna": "https://github.com/elixpo/crumb.elixpo/issues",
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "categories": [
+    "AI",
+    "Chat"
+  ],
+  "keywords": [
+    "crumb",
+    "ai",
+    "agent",
+    "coding agent",
+    "chat",
+    "acp",
+    "agent client protocol",
+    "pollinations",
+    "terminal"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onUri",
+    "onStartupFinished",
+    "workspaceContains:.crumb/sessions/crumb"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Crumb's agent reads, edits and runs code in the workspace, so it needs a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "crumb-chat",
+          "title": "Crumb",
+          "icon": "media/crumb.svg"
+        }
+      ],
+      "activitybar": [
+        {
+          "id": "crumb",
+          "title": "Crumb",
+          "icon": "media/crumb.svg"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "crumb.new",
+        "label": "New Chat Options",
+        "icon": "$(chevron-down)"
+      },
+      {
+        "id": "crumb.editor",
+        "label": "Crumb"
+      }
+    ],
+    "views": {
+      "crumb-chat": [
+        {
+          "type": "webview",
+          "id": "crumb.chat",
+          "name": "Chat"
+        }
+      ],
+      "crumb": [
+        {
+          "id": "crumb.checkpoints",
+          "name": "Checkpoints",
+          "when": "crumb.rewindAvailable"
+        },
+        {
+          "id": "crumb.running",
+          "name": "Running",
+          "when": "crumb.running"
+        },
+        {
+          "id": "crumb.discord",
+          "name": "Discord",
+          "when": "crumb.discordDrafts"
+        },
+        {
+          "id": "crumb.memory",
+          "name": "Memory",
+          "when": "crumb.memoryAvailable"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "crumb.focusChat", "title": "Focus Chat", "category": "Crumb" },
+      { "command": "crumb.manageModels", "title": "Manage Language Models", "category": "Crumb" },
+      { "command": "crumb.history", "title": "Session History", "category": "Crumb", "icon": "$(history)" },
+      { "command": "crumb.newChatEditor", "title": "New Chat Editor", "category": "Crumb" },
+      { "command": "crumb.newChatWindow", "title": "New Chat Window", "category": "Crumb" },
+      { "command": "crumb.newTerminalSession", "title": "New Crumb Terminal Session", "category": "Crumb" },
+      { "command": "crumb.openCustomizations", "title": "Customizations", "category": "Crumb", "icon": "$(gear)" },
+      { "command": "crumb.undoLastEdit", "title": "Undo Last Edit", "category": "Crumb" },
+      { "command": "crumb.redoLastEdit", "title": "Redo Last Undone Edit", "category": "Crumb" },
+      { "command": "crumb.moveToEditor", "title": "Move Chat into Editor Area", "category": "Crumb" },
+      { "command": "crumb.moveToWindow", "title": "Move Chat into New Window", "category": "Crumb" },
+      { "command": "crumb.openSettings", "title": "Chat Settings", "category": "Crumb" },
+      { "command": "crumb.account", "title": "Account and Connectors", "category": "Crumb", "icon": "$(account)" },
+      { "command": "crumb.showRunning", "title": "Show Agents and Tasks", "category": "Crumb" },
+      { "command": "crumb.showMemory", "title": "Show Memory", "category": "Crumb" },
+      {
+        "command": "crumb.newSession",
+        "title": "New Session",
+        "category": "Crumb",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crumb.resumeSession",
+        "title": "Resume Session",
+        "category": "Crumb",
+        "icon": "$(history)"
+      },
+      {
+        "command": "crumb.cancel",
+        "title": "Stop the Current Turn",
+        "category": "Crumb",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crumb.cycleMode",
+        "title": "Cycle Mode",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.signIn",
+        "title": "Sign In",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.selectFolder",
+        "title": "Select Workspace Folder",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.showLog",
+        "title": "Show Log",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.acceptEdit",
+        "title": "Accept Edit",
+        "category": "Crumb",
+        "icon": "$(check)"
+      },
+      {
+        "command": "crumb.rejectEdit",
+        "title": "Reject Edit",
+        "category": "Crumb",
+        "icon": "$(close)"
+      },
+      {
+        "command": "crumb.addSelection",
+        "title": "Add Selection to Crumb",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.addFile",
+        "title": "Add File to Crumb",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.showTasks",
+        "title": "Show Tasks",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.refreshCheckpoints",
+        "title": "Refresh Checkpoints",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.rewindToCheckpoint",
+        "title": "Rewind to Here",
+        "category": "Crumb",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "crumb.running.refresh",
+        "title": "Refresh Running",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.running.stop",
+        "title": "Stop",
+        "category": "Crumb",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crumb.running.moveToBackground",
+        "title": "Move to Background",
+        "category": "Crumb",
+        "icon": "$(run-below)"
+      },
+      {
+        "command": "crumb.running.openOutput",
+        "title": "Open Output",
+        "category": "Crumb",
+        "icon": "$(output)"
+      },
+      {
+        "command": "crumb.running.revealApproval",
+        "title": "Show Pending Approval",
+        "category": "Crumb",
+        "icon": "$(bell-dot)"
+      },
+      {
+        "command": "crumb.askSelection",
+        "title": "Ask about Selection",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.continueInTerminal",
+        "title": "Continue in Terminal",
+        "category": "Crumb",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "crumb.discord.show",
+        "title": "Show Discord Drafts",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.discord.refresh",
+        "title": "Refresh Discord Drafts",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.discord.open",
+        "title": "Open Discord Draft",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.discord.approve",
+        "title": "Approve Discord Draft",
+        "category": "Crumb",
+        "icon": "$(check)"
+      },
+      {
+        "command": "crumb.discord.edit",
+        "title": "Edit Discord Draft",
+        "category": "Crumb",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "crumb.discord.reject",
+        "title": "Reject Discord Draft",
+        "category": "Crumb",
+        "icon": "$(close)"
+      },
+      {
+        "command": "crumb.memory.refresh",
+        "title": "Refresh Memory",
+        "category": "Crumb",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crumb.memory.open",
+        "title": "Open Memory",
+        "category": "Crumb"
+      },
+      {
+        "command": "crumb.memory.accept",
+        "title": "Accept Memory Proposal",
+        "category": "Crumb",
+        "icon": "$(check)"
+      },
+      {
+        "command": "crumb.memory.edit",
+        "title": "Edit Memory Proposal",
+        "category": "Crumb",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "crumb.memory.reject",
+        "title": "Reject Memory Proposal",
+        "category": "Crumb",
+        "icon": "$(close)"
+      },
+      {
+        "command": "crumb.memory.forget",
+        "title": "Forget Memory",
+        "category": "Crumb",
+        "icon": "$(trash)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "crumb.focusChat",
+        "key": "shift+escape",
+        "when": "focusedView != crumb.chat && (activeWebviewPanelId != crumb.chatPanel || terminalFocus || sideBarFocus) && !inQuickOpen && !findWidgetVisible && !suggestWidgetVisible && !parameterHintsVisible && !renameInputVisible && !notificationFocus"
+      },
+      {
+        "command": "crumb.newSession",
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "when": "focusedView == crumb.chat || activeWebviewPanelId == crumb.chatPanel"
+      },
+      {
+        "command": "crumb.addSelection",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "crumb.askSelection",
+        "key": "ctrl+shift+alt+k",
+        "mac": "cmd+shift+alt+k",
+        "when": "editorTextFocus && editorHasSelection"
+      }
+    ],
+    "menus": {
+      "crumb.new": [
+        { "command": "crumb.newSession", "group": "new@1" },
+        { "command": "crumb.newChatEditor", "group": "new@2" },
+        { "command": "crumb.newChatWindow", "group": "new@3" },
+        { "command": "crumb.newTerminalSession", "group": "terminal@1" }
+      ],
+      "editor/title": [
+        { "command": "crumb.newSession", "when": "activeWebviewPanelId == crumb.chatPanel", "group": "navigation@1" },
+        { "submenu": "crumb.new", "when": "activeWebviewPanelId == crumb.chatPanel", "group": "navigation@2" },
+        { "command": "crumb.history", "when": "activeWebviewPanelId == crumb.chatPanel", "group": "navigation@3" },
+        {
+          "command": "crumb.acceptEdit",
+          "when": "resourceScheme == crumb-review",
+          "group": "navigation@1"
+        },
+        {
+          "command": "crumb.rejectEdit",
+          "when": "resourceScheme == crumb-review",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "crumb.selectFolder",
+          "when": "workspaceFolderCount > 1"
+        },
+        {
+          "command": "crumb.acceptEdit",
+          "when": "resourceScheme == crumb-review"
+        },
+        {
+          "command": "crumb.rejectEdit",
+          "when": "resourceScheme == crumb-review"
+        },
+        {
+          "command": "crumb.addSelection",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "false"
+        },
+        {
+          "command": "crumb.refreshCheckpoints",
+          "when": "crumb.rewindAvailable"
+        },
+        {
+          "command": "crumb.running.refresh",
+          "when": "crumb.running"
+        },
+        {
+          "command": "crumb.running.stop",
+          "when": "false"
+        },
+        {
+          "command": "crumb.running.moveToBackground",
+          "when": "false"
+        },
+        {
+          "command": "crumb.running.openOutput",
+          "when": "false"
+        },
+        {
+          "command": "crumb.running.revealApproval",
+          "when": "false"
+        },
+        {
+          "command": "crumb.askSelection",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "crumb.discord.refresh",
+          "when": "crumb.discordDrafts"
+        },
+        {
+          "command": "crumb.discord.open",
+          "when": "false"
+        },
+        {
+          "command": "crumb.discord.approve",
+          "when": "false"
+        },
+        {
+          "command": "crumb.discord.edit",
+          "when": "false"
+        },
+        {
+          "command": "crumb.discord.reject",
+          "when": "false"
+        },
+        {
+          "command": "crumb.memory.refresh",
+          "when": "crumb.memoryAvailable"
+        },
+        {
+          "command": "crumb.memory.open",
+          "when": "false"
+        },
+        {
+          "command": "crumb.memory.accept",
+          "when": "false"
+        },
+        {
+          "command": "crumb.memory.edit",
+          "when": "false"
+        },
+        {
+          "command": "crumb.memory.reject",
+          "when": "false"
+        },
+        {
+          "command": "crumb.memory.forget",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "crumb.selectFolder",
+          "when": "view == crumb.chat && workspaceFolderCount > 1",
+          "group": "folder"
+        },
+        {
+          "command": "crumb.newSession",
+          "when": "view == crumb.chat",
+          "group": "navigation@1"
+        },
+        {
+          "submenu": "crumb.new",
+          "when": "view == crumb.chat",
+          "group": "navigation@2"
+        },
+        {
+          "command": "crumb.history",
+          "when": "view == crumb.chat",
+          "group": "navigation@3"
+        },
+        {
+          "command": "crumb.openCustomizations",
+          "when": "view == crumb.chat",
+          "group": "navigation@4"
+        },
+        { "command": "crumb.undoLastEdit", "when": "view == crumb.chat", "group": "1_edit@1" },
+        { "command": "crumb.redoLastEdit", "when": "view == crumb.chat", "group": "1_edit@2" },
+        { "command": "crumb.resumeSession", "when": "view == crumb.chat", "group": "1_edit@3" },
+        { "command": "crumb.moveToEditor", "when": "view == crumb.chat", "group": "2_move@1" },
+        { "command": "crumb.moveToWindow", "when": "view == crumb.chat", "group": "2_move@2" },
+        { "command": "crumb.continueInTerminal", "when": "view == crumb.chat", "group": "2_move@3" },
+        { "command": "crumb.showRunning", "when": "view == crumb.chat", "group": "3_show@1" },
+        { "command": "crumb.showMemory", "when": "view == crumb.chat", "group": "3_show@2" },
+        { "command": "crumb.account", "when": "view == crumb.chat", "group": "4_settings@0" },
+        { "command": "crumb.openSettings", "when": "view == crumb.chat", "group": "4_settings@1" },
+        { "command": "crumb.showLog", "when": "view == crumb.chat", "group": "4_settings@2" },
+        {
+          "command": "crumb.refreshCheckpoints",
+          "when": "view == crumb.checkpoints",
+          "group": "navigation"
+        },
+        {
+          "command": "crumb.running.refresh",
+          "when": "view == crumb.running",
+          "group": "navigation"
+        },
+        {
+          "command": "crumb.discord.refresh",
+          "when": "view == crumb.discord",
+          "group": "navigation"
+        },
+        {
+          "command": "crumb.memory.refresh",
+          "when": "view == crumb.memory",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "crumb.addSelection",
+          "when": "editorHasSelection",
+          "group": "crumb@1"
+        },
+        {
+          "command": "crumb.addFile",
+          "when": "resourceScheme == file",
+          "group": "crumb@2"
+        },
+        {
+          "submenu": "crumb.editor",
+          "when": "editorHasSelection && resourceScheme == file",
+          "group": "crumb@0"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "crumb.addFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "crumb@1"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "crumb.addFile",
+          "when": "resourceScheme == file",
+          "group": "crumb@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "view == crumb.checkpoints && viewItem == checkpoint",
+          "group": "inline"
+        },
+        {
+          "command": "crumb.rewindToCheckpoint",
+          "when": "view == crumb.checkpoints && viewItem == checkpoint",
+          "group": "rewind"
+        },
+        {
+          "command": "crumb.running.revealApproval",
+          "when": "view == crumb.running && viewItem == runningItem.approval",
+          "group": "inline@1"
+        },
+        {
+          "command": "crumb.running.openOutput",
+          "when": "view == crumb.running",
+          "group": "inline@2"
+        },
+        {
+          "command": "crumb.running.stop",
+          "when": "view == crumb.running && viewItem =~ /^runningItem\\.(active|approval)$/",
+          "group": "inline@3"
+        },
+        {
+          "command": "crumb.running.moveToBackground",
+          "when": "view == crumb.running && viewItem == runningItem.foreground",
+          "group": "inline@3"
+        },
+        {
+          "command": "crumb.discord.approve",
+          "when": "view == crumb.discord && viewItem == discordDraft",
+          "group": "inline@1"
+        },
+        {
+          "command": "crumb.discord.edit",
+          "when": "view == crumb.discord && viewItem == discordDraft",
+          "group": "inline@2"
+        },
+        {
+          "command": "crumb.discord.reject",
+          "when": "view == crumb.discord && viewItem == discordDraft",
+          "group": "inline@3"
+        },
+        {
+          "command": "crumb.memory.accept",
+          "when": "view == crumb.memory && viewItem == memoryProposal",
+          "group": "inline@1"
+        },
+        {
+          "command": "crumb.memory.edit",
+          "when": "view == crumb.memory && viewItem == memoryProposal",
+          "group": "inline@2"
+        },
+        {
+          "command": "crumb.memory.reject",
+          "when": "view == crumb.memory && viewItem == memoryProposal",
+          "group": "inline@3"
+        },
+        {
+          "command": "crumb.memory.forget",
+          "when": "view == crumb.memory && viewItem == memoryEntry",
+          "group": "inline@1"
+        }
+      ],
+      "crumb.editor": [
+        {
+          "command": "crumb.askSelection",
+          "group": "crumb@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Crumb",
+      "properties": {
+        "crumb.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path to the `crumb` executable. Leave empty to use `crumb` from your `PATH`."
+        },
+        "crumb.openOnStartup": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Show the Crumb chat when the window opens."
+        },
+        "crumb.recoverAfterCrash": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "After VS Code, the window or `crumb acp` stops unexpectedly, reopen the Crumb chat on the session that was active and show its conversation, and restart `crumb acp` (up to 3 tries) if it dies. Nothing is sent until you click **Continue** or type a message."
+        },
+        "crumb.chat.showSteps": {
+          "type": "string",
+          "enum": [
+            "all",
+            "collapsed"
+          ],
+          "enumDescriptions": [
+            "Show every step of every turn.",
+            "Fold a finished turn's steps into one line (`N steps · +A −R lines`) above its answer. Click the line to expand it."
+          ],
+          "default": "all",
+          "markdownDescription": "How the chat shows the steps (tool calls) of a finished turn."
+        }
+      }
+    },
+    "viewsWelcome": [
+      {
+        "view": "crumb.discord",
+        "contents": "No Discord drafts are waiting. When Crumb drafts a reply on Discord, it shows up here for you to approve, edit or reject."
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "check": "tsc -p . --noEmit",
+    "pretest": "npm run compile",
+    "test": "node --test test/*.test.js",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
+    "ovsx": "^1.5.0",
+    "typescript": "^5.6.0"
+  },
+  "overrides": {
+    "minimatch": "^11.0.27"
+  }
+}
