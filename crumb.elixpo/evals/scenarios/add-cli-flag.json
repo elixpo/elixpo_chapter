@@ -1,0 +1,12 @@
+{
+  "category": "coding",
+  "prompt": "Add an --upper flag to echo.py that prints the words in upper case. Without the flag it must behave as it does now.",
+  "files": {
+    "echo.py": "import sys\n\nwords = sys.argv[1:]\nprint(' '.join(words))\n"
+  },
+  "commands_succeed": [
+    "test \"$(python3 echo.py --upper hi there)\" = 'HI THERE'",
+    "test \"$(python3 echo.py hi There)\" = 'hi There'"
+  ],
+  "max_tokens": 100000
+}
