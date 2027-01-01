@@ -1,0 +1,356 @@
+"use client"
+
+import { useEffect } from 'react'
+import useSketchStore, { TOOLS, SHORTCUT_MAP } from '@/store/useSketchStore'
+import useUIStore, { hasBlockingModalOpen, hasBlockingStoreModal } from '@/store/useUIStore'
+import { showToast } from '@/utils/toast'
+import { deleteSingleShape, layerActionForShortcut, nudgeDeltaForKey } from '@elixpo/lixsketch/src/core/CanvasCommands.js'
+import { isKeyboardFocusedControl, trackPointerFocus } from '@elixpo/lixsketch/src/EngineShortcuts.js'
+import { openSceneFilePicker, saveLixSketchFile } from '@/utils/sceneFiles'
+
+export default function useKeyboardShortcuts() {
+  useEffect(() => {
+    function handleKeyDown(e) {
+      const key = e.key.toLowerCase()
+
+      // Escape is modal-global and must work even when focus is inside an
+      // input or textarea. Close every open modal in one state update so
+      // overlapping dialogs cannot leave a hidden modal behind.
+      if (e.key === 'Escape') {
+        const uiStore = useUIStore.getState()
+        const hasOpenModal = hasBlockingStoreModal(uiStore) || uiStore.findBarOpen
+        if (hasOpenModal) {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+          uiStore.closeAllModals()
+          return
+        }
+      }
+
+      // Global Ctrl shortcuts (work even when typing)
+      if (e.ctrlKey || e.metaKey) {
+        const zoomDirection = (key === '+' || key === '=' || e.code === 'NumpadAdd')
+          ? 1
+          : (key === '-' || e.code === 'NumpadSubtract')
+            ? -1
+            : 0
+        if (zoomDirection !== 0) {
+          if (!e.defaultPrevented) {
+            e.preventDefault()
+            if (typeof window.zoomFromCenter === 'function') {
+              window.zoomFromCenter(zoomDirection)
+            }
+          }
+          return
+        }
+        if (key === '0' || e.code === 'Numpad0') {
+          if (!e.defaultPrevented) {
+            e.preventDefault()
+            if (typeof window.zoomReset === 'function') window.zoomReset()
+          }
+          return
+        }
+        if (key === 's' && e.shiftKey) {
+          e.preventDefault()
+          useUIStore.getState().toggleSaveModal()
+          return
+        }
+        if (key === 's' && e.altKey && !e.shiftKey) {
+          e.preventDefault()
+          saveLixSketchFile()
+          return
+        }
+        if (key === 's' && !e.shiftKey) {
+          e.preventDefault()
+          const serializer = window.__sceneSerializer
+          if (serializer) {
+            const workspaceName = useUIStore.getState().workspaceName || 'Untitled'
+            serializer.download(workspaceName)
+              .then(({ fileName }) => showToast(`Saved ${fileName}`, { tone: 'success', duration: 1800 }))
+              .catch(() => showToast('Could not save the .lixjson file', { tone: 'warn' }))
+          }
+          return
+        }
+        if (key === '/') {
+          e.preventDefault()
+          useUIStore.getState().toggleCommandPalette()
+          return
+        }
+        if (key === 'o') {
+          e.preventDefault()
+          void openSceneFilePicker()
+          return
+        }
+        if (key === 'e' && e.shiftKey) {
+          e.preventDefault()
+          useUIStore.getState().toggleExportImageModal()
+          return
+        }
+        if (key === 'f' && !e.shiftKey) {
+          e.preventDefault()
+          useUIStore.getState().toggleFindBar()
+          return
+        }
+      }
+
+      // Skip canvas/tool shortcuts while a blocking modal is open or when typing
+      if (hasBlockingModalOpen(useUIStore.getState())) return
+      const tag = e.target.tagName.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return
+      if (document.querySelector('.text-edit-overlay:not(.hidden)')) return
+
+      const store = useSketchStore.getState()
+
+      // Ctrl/Cmd shortcuts
+      if (e.ctrlKey || e.metaKey) {
+        if (key === 'a' && !e.shiftKey) {
+          e.preventDefault()
+          store.setActiveTool(TOOLS.SELECT)
+          // Select all shapes via engine's multiSelection
+          if (window.multiSelection && window.shapes) {
+            window.multiSelection.clearSelection()
+            window.shapes.forEach(shape => {
+              window.multiSelection.addShape(shape)
+            })
+          }
+          return
+        }
+        if (key === 'g' && !e.shiftKey) {
+          e.preventDefault()
+          // Clicking any group-mate then selects them all (see Selection.js).
+          const grouped = window.__canvasCommands?.groupSelection()
+          if (grouped) showToast(`Grouped ${grouped} shapes`, { tone: 'success' })
+          return
+        }
+        if (key === 'g' && e.shiftKey) {
+          e.preventDefault()
+          const ungrouped = window.__canvasCommands?.ungroupSelection()
+          if (ungrouped) showToast(`Ungrouped ${ungrouped} shapes`, { tone: 'success' })
+          return
+        }
+        if (key === 'x' && !e.shiftKey && !e.altKey) {
+          if (window.cutSelected?.()) e.preventDefault()
+          return
+        }
+        if (key === 'd' && !e.shiftKey && !e.altKey) {
+          e.preventDefault()
+          window.__canvasCommands?.duplicate()
+          return
+        }
+        const layerAction = layerActionForShortcut(e)
+        if (layerAction) {
+          e.preventDefault()
+          window.__canvasCommands?.applyLayerAction(layerAction)
+          return
+        }
+        // Ctrl+Alt+C / Ctrl+Alt+V: copy / paste styles (Excalidraw)
+        if (e.altKey && e.code === 'KeyC') {
+          e.preventDefault()
+          if (window.__canvasCommands?.copyStyles()) showToast('Styles copied', { tone: 'info', duration: 1200 })
+          return
+        }
+        if (e.altKey && e.code === 'KeyV') {
+          e.preventDefault()
+          window.__canvasCommands?.pasteStyles()
+          return
+        }
+        if (key === "'") {
+          e.preventDefault()
+          useSketchStore.getState().toggleGrid()
+          return
+        }
+        return
+      }
+
+      if (e.shiftKey && !e.altKey && (key === '1' || key === '!' || e.code === 'Digit1')) {
+        e.preventDefault()
+        if (typeof window.zoomFit === 'function') window.zoomFit()
+        return
+      }
+      if (e.shiftKey && !e.altKey && (key === '2' || key === '@' || e.code === 'Digit2')) {
+        e.preventDefault()
+        if (typeof window.zoomToSelection === 'function') window.zoomToSelection()
+        return
+      }
+
+      // ? opens the shortcut reference (command center)
+      if (e.key === '?') {
+        e.preventDefault()
+        useUIStore.getState().toggleCommandPalette()
+        return
+      }
+
+      // Arrow keys / Enter belong to focused controls (menus, buttons, tabs).
+      const onControl = typeof e.target.closest === 'function'
+        && e.target.closest('button, a, select, [role="menu"], [role="menuitem"], [role="tablist"], [role="tab"]')
+
+      // Arrow keys nudge the selection (Shift = 10px)
+      const nudge = !e.altKey && !onControl ? nudgeDeltaForKey(e.key, e.shiftKey) : null
+      if (nudge) {
+        const moved = window.__canvasCommands?.nudgeSelection(nudge.dx, nudge.dy)
+        if (moved) e.preventDefault()
+        return
+      }
+
+      // Enter edits the selected shape's label / text
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !onControl) {
+        if (window.__canvasCommands?.editSelectedLabel()) e.preventDefault()
+        return
+      }
+
+      // Delete / Backspace — delete selected shape(s)
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+
+        // Multi-selection delete
+        if (window.multiSelection && window.multiSelection.selectedShapes && window.multiSelection.selectedShapes.size > 0) {
+          if (typeof window.deleteSelectedShapes === 'function') {
+            window.deleteSelectedShapes()
+          }
+          return
+        }
+
+        // Single shape delete via engine's currentShape
+        if (window.currentShape) {
+          deleteSingleShape(window.currentShape, window)
+        }
+        return
+      }
+
+      // Alt shortcuts
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (key === 'z') {
+          e.preventDefault()
+          useSketchStore.getState().toggleZenMode()
+          return
+        }
+        if (key === 'r') {
+          e.preventDefault()
+          useSketchStore.getState().toggleViewMode()
+          return
+        }
+        if (key === 's') {
+          e.preventDefault()
+          useSketchStore.getState().toggleSnapToObjects()
+          return
+        }
+        if (e.shiftKey && e.code === 'KeyC') {
+          e.preventDefault()
+          window.__sceneSerializer?.copyAsPNG?.()
+          return
+        }
+        return
+      }
+
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && key === 'r') {
+        e.preventDefault()
+        store.toggleRulers()
+        showToast(store.rulersEnabled ? 'Rulers hidden' : 'Rulers shown', { tone: 'info' })
+        return
+      }
+
+      // Tool switching shortcuts (no modifier keys)
+      if (!e.shiftKey && !e.altKey) {
+        if (key === 'q') {
+          e.preventDefault()
+          store.toggleToolLock()
+          return
+        }
+
+        const tool = SHORTCUT_MAP[key]
+        if (tool) {
+          e.preventDefault()
+          store.setActiveTool(tool)
+          return
+        }
+
+        if (e.key === 'Escape') {
+          // Exit view mode or zen mode first
+          if (store.viewMode) {
+            store.toggleViewMode()
+            return
+          }
+          if (store.zenMode) {
+            store.toggleZenMode()
+            return
+          }
+          const uiStore = useUIStore.getState()
+          if (uiStore.menuOpen) {
+            uiStore.closeMenu()
+            return
+          }
+          // Deselect everything (engine anchors + store)
+          window.__canvasCommands?.clearSelection()
+          store.setCurrentShape(null)
+          // Excalidraw: Esc always lands back on the selection tool.
+          if (store.activeTool !== TOOLS.SELECT) store.setActiveTool(TOOLS.SELECT)
+          return
+        }
+      }
+    }
+
+    // Prevent browser zoom on Ctrl+scroll — engine's ZoomPan.js handles actual zoom
+    function handleWheel(e) {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+      }
+    }
+
+    // Space held = temporary pan tool
+    let spaceHeld = false
+    let toolBeforeSpace = null
+
+    function handleKeyUp(e) {
+      if (e.code === 'Space' && spaceHeld) {
+        spaceHeld = false
+        window.__spacePanActive = false
+        if (toolBeforeSpace) {
+          useSketchStore.getState().setActiveTool(toolBeforeSpace)
+          toolBeforeSpace = null
+        }
+      }
+    }
+
+    function handleSpaceDown(e) {
+      if (e.code === 'Space' && !spaceHeld) {
+        if (hasBlockingModalOpen(useUIStore.getState())) return
+        const tag = e.target.tagName.toLowerCase()
+        if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return
+        if (isKeyboardFocusedControl(e.target)) return
+        e.preventDefault()
+        spaceHeld = true
+        window.__spacePanActive = true
+        const store = useSketchStore.getState()
+        if (store.activeTool !== TOOLS.PAN) {
+          toolBeforeSpace = store.activeTool
+          store.setActiveTool(TOOLS.PAN)
+        }
+      }
+    }
+
+    function handleWindowBlur() {
+      spaceHeld = false
+      window.__spacePanActive = false
+      if (toolBeforeSpace) {
+        useSketchStore.getState().setActiveTool(toolBeforeSpace)
+        toolBeforeSpace = null
+      }
+    }
+
+    const stopTrackingPointerFocus = trackPointerFocus()
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('keydown', handleSpaceDown)
+    document.addEventListener('keyup', handleKeyUp)
+    document.addEventListener('wheel', handleWheel, { passive: false })
+    window.addEventListener('blur', handleWindowBlur)
+    return () => {
+      stopTrackingPointerFocus()
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('keydown', handleSpaceDown)
+      document.removeEventListener('keyup', handleKeyUp)
+      document.removeEventListener('wheel', handleWheel)
+      window.removeEventListener('blur', handleWindowBlur)
+      window.__spacePanActive = false
+    }
+  }, [])
+}
