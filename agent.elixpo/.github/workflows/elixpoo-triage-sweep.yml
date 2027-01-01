@@ -1,0 +1,65 @@
+name: Elixpoo triage sweep
+
+# Puts every open issue and pull request in the organisation on its board, with priority, status,
+# type and area (the same rules as triage on new items). Items that already have them are skipped
+# without a model call, and old items get no "needs information" comment.
+# Start with dry_run (the default): it only lists what is missing.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what is missing; change nothing
+        type: boolean
+        default: true
+      repos:
+        description: Comma-separated repository names; empty = every repository in the org
+        required: false
+        type: string
+      limit:
+        description: Most items to triage in this run
+        required: false
+        type: string
+        default: "100"
+
+concurrency:
+  group: elixpoo-triage-sweep
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - name: Sweep
+        env:
+          ELIXPOO_GITHUB_AGENTIC_TOKEN: ${{ secrets.ELIXPOO_GITHUB_AGENTIC_TOKEN }}
+          ELIXPOO_GITHUB_PROJECT_TOKEN: ${{ secrets.ELIXPOO_GITHUB_PROJECT_TOKEN }}
+          ELIXPO_POLLINATIONS_API_KEY: ${{ secrets.ELIXPO_POLLINATIONS_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SWEEP_REPOS: ${{ inputs.repos }}
+          SWEEP_LIMIT: ${{ inputs.limit }}
+          ELIXPOO_RESULT_FILE: sweep.json
+        run: |
+          if [[ ! "$SWEEP_LIMIT" =~ ^[0-9]{1,4}$ ]]; then echo "limit must be a number"; exit 1; fi
+          if [[ -n "$SWEEP_REPOS" && ! "$SWEEP_REPOS" =~ ^[A-Za-z0-9._,\ -]+$ ]]; then echo "repos: names only"; exit 1; fi
+          python -m agents.elixpoo_v2 triage-sweep
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          data = json.load(open("sweep.json"))
+          rows = data.get("missing") or data.get("triaged") or []
+          print(f"### {'Missing' if data.get('missing') else 'Triaged'}: {data.get('count', 0)}\n")
+          print("\n".join(f"- {row}" for row in rows) or "Nothing to do.")
+          if data.get("errors"):
+              print("\n### Errors\n" + "\n".join(f"- {e}" for e in data["errors"]))
+          EOF

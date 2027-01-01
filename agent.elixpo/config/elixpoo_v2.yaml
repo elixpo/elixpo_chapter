@@ -1,0 +1,40 @@
+schema_version: 2
+disclosure: "_Posted by elixpoo, Elixpo's automated project-management agent._"
+# Elixpo organisation members other than elixpoo. Org members (author_association
+# OWNER or MEMBER) may ask @elixpoo for metadata changes and reviews; these are the
+# people it may request as reviewers or assign. Keep in step with the org.
+maintainers: [Circuit-Overtime, anwe-ch, dasouvik122005, ez-vivek, IgYaHiko, karanray06, nihal-gazi, Yush404]
+# Labels Elixpoo manages besides the board, priority and type labels below. A mention may also
+# apply any label that already exists in the repository.
+labels:
+  area: [area/frontend, area/backend, area/infrastructure, area/documentation, area/security]
+  lifecycle: [needs-triage, needs-information, ready-for-review, blocked]
+# The org Project boards. Triage puts every issue and pull request on exactly one, with its board
+# label, a priority (label + the board's Priority field), a Status, a type label and, for issues,
+# the org issue type. It only fills what is empty: a value a person set is never changed.
+boards:
+  owner: elixpo
+  projects:
+    Bugs: {number: 3, label: BUGS, about: "something is broken: an error, crash, regression, wrong behaviour or an accessibility fault"}
+    Feature: {number: 2, label: FEATURE, about: "new functionality, an enhancement to what exists, or an idea"}
+    Support: {number: 4, label: SUPPORT, about: "questions, help requests, and small contributor tasks: tests, docs fixes, warm-ups, good first issues"}
+    Dev: {number: 5, label: DEV, about: "core development that is neither a bug nor a feature: maintenance, refactors, infrastructure, CI, releases, dependencies"}
+  priorities:
+    urgent: {label: URGENT, option: Urgent, color: b60205}
+    high: {label: HIGH, option: High, color: d93f0b}
+    medium: {label: MEDIUM, option: Medium, color: fbca04}
+    low: {label: LOW, option: Low, color: 0e8a16}
+  types:
+    bug: {label: "TYPE: BUG", issue_type: Bug}
+    feature: {label: "TYPE: FEATURE", issue_type: Feature}
+    documentation: {label: "TYPE: DOCUMENTATION", issue_type: Task}
+    maintenance: {label: "TYPE: MAINTENANCE", issue_type: Task}
+    question: {label: question, issue_type: Task}
+  # Status for a new item on its board. Closing an item moves it to Done through the board's own workflow.
+  status:
+    issue: Todo
+    pull-request: In Progress
+limits:
+  public_body_chars: 4000
+  evidence_chars: 24000
+  comments: 12
