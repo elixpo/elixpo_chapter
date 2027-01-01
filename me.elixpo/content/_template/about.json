@@ -1,0 +1,23 @@
+{
+  "intro": {
+    "heading": "YOUR NAME",
+    "subheading": "ABOUT",
+    "description": "Write a short bio covering your background, current role or studies, and what you build.",
+    "portraitImage": "/assets/shared/about.webp"
+  },
+  "fancySection": {
+    "banner": "Build. Document. Share.",
+    "subtitle": "Background & Interests",
+    "content": "Share more context about your work, open-source contributions, or areas you are exploring.",
+    "highlights": [
+      "Primary Skill or Area",
+      "Secondary Skill or Area"
+    ],
+    "contactNote": "Open to collaboration, feedback, and technical conversations.",
+    "shoutouts": [],
+    "shoutoutText": ""
+  },
+  "images": {
+    "gallery": []
+  }
+}
