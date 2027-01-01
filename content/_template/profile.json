@@ -1,0 +1,24 @@
+{
+  "name": "Your Name",
+  "siteName": "Yourname",
+  "siteDescription": "What you build (one-line bio)",
+  "elixpoSince": "2026",
+  "location": "Your City, Country",
+  "birthday": null,
+  "email": "you@example.com",
+  "socials": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/your-username",
+      "icon": "logo-github",
+      "hoverColor": "#333333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/your-username/",
+      "icon": "logo-linkedin",
+      "hoverColor": "#0077b5"
+    }
+  ],
+  "menuItems": ["Home", "About", "Projects", "Connect"]
+}

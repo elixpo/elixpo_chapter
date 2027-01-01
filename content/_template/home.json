@@ -1,0 +1,46 @@
+{
+  "hero": {
+    "focusTags": ["Your Focus", "Open Source", "Web Apps"],
+    "name": "YOUR NAME",
+    "headline": "Your Role or Headline",
+    "subhead": "A short summary of your background and what you work on.",
+    "intro": "Write two sentences introducing what you build, study, or contribute to.",
+    "credentials": [
+      { "label": "Your Role or Degree", "org": "Your Organization or School" }
+    ],
+    "ctas": [
+      { "label": "View Work", "href": "projects" },
+      { "label": "Connect", "href": "connect" }
+    ],
+    "portrait": "/assets/shared/landing-card.webp"
+  },
+  "intro": {
+    "heroName": "YOUR NAME",
+    "tagline": "YOUR FOCUS",
+    "taglineSuffix": "BUILDER",
+    "description": "A short summary of your main focus and engineering interests.",
+    "highlights": [
+      "JavaScript",
+      "TypeScript",
+      "React",
+      "Node.js"
+    ]
+  },
+  "websiteSection": {
+    "designedBy": "This portfolio showcases your projects, skills, and public work.",
+    "futurePlans": "Share what you plan to learn or build next.",
+    "codeStory": "A short note on how you started building software or contributing."
+  },
+  "techSection": {
+    "heading": "TECH STACK",
+    "subheading": "TOOLS",
+    "description": "Languages, frameworks, and tools you work with regularly.",
+    "showSkills": true,
+    "skills": [
+      { "type": "text", "label": "JavaScript" },
+      { "type": "text", "label": "React" },
+      { "type": "text", "label": "Node.js" },
+      { "type": "text", "label": "Git" }
+    ]
+  }
+}
