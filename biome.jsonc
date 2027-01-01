@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["src/**", "tests/**", "worker/**", "scripts/**", "*.ts", "!src/lib/models/snapshot.json"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 120 },
+  "javascript": { "formatter": { "quoteStyle": "double" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noExplicitAny": "off", "noArrayIndexKey": "off" },
+      "style": { "noNonNullAssertion": "off", "noDescendingSpecificity": "off" },
+      "complexity": { "noImportantStyles": "off" },
+      "performance": { "noImgElement": "off" },
+      "security": { "noDangerouslySetInnerHtml": "off" },
+      "a11y": { "noAutofocus": "off", "useSemanticElements": "off" }
+    }
+  }
+}
