@@ -1,0 +1,27 @@
+{
+    "version": "2.9.2",
+    "description": "Terminal with a built-in AI agent that asks before it acts",
+    "homepage": "https://crumb.elixpo.com",
+    "license": "MIT",
+    "depends": "poppler",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/elixpo/crumb.elixpo/releases/download/v2.9.2/crumb-windows-x86_64.zip",
+            "hash": "46ca18019a136d9fb1c6a6535bc402052c324dd54082f1aff88892804fab7f41"
+        }
+    },
+    "bin": "crumb.exe",
+    "checkver": {
+        "github": "https://github.com/elixpo/crumb.elixpo"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/elixpo/crumb.elixpo/releases/download/v$version/crumb-windows-x86_64.zip"
+            }
+        },
+        "hash": {
+            "url": "$url.sha256"
+        }
+    }
+}

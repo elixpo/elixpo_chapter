@@ -1,0 +1,23 @@
+{
+  "id": "receiving-code-review",
+  "upstream": {
+    "repository": "https://github.com/obra/superpowers",
+    "path": "skills/receiving-code-review",
+    "revision": "522986dabe61efd8bee711a6ffe30df679cf6195",
+    "name": "receiving-code-review",
+    "license": "MIT",
+    "license_file": "LICENSE",
+    "copyright": "Copyright (c) 2025 Jesse Vincent"
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/receiving-code-review/SKILL.md"
+    ],
+    "LICENSE": [
+      "LICENSE"
+    ]
+  },
+  "not_imported": []
+}
