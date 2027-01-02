@@ -1,0 +1,142 @@
+{
+  "title": "Elixpo 2025 vs 2026",
+  "subtitle": "A year-round comparison of Elixpo's public work and community growth",
+  "periods": ["2025", "2026"],
+  "parameters": [
+    {
+      "id": "commits_generated",
+      "label": "Commits generated",
+      "unit": "GitHub commit search results",
+      "2025": 6375,
+      "2026": 1018782,
+      "source": "GitHub Search API: commits in org:elixpo filtered by committer date",
+      "source_url": "https://api.github.com/search/commits?q=org%3Aelixpo%20committer-date%3A2025-01-01..2025-12-31",
+      "note": "Raw values returned by the GitHub Search API. The 2026 result is unusually large; display as the returned API figure and retain this caveat in the data record."
+    },
+    {
+      "id": "projects_in_participation",
+      "label": "Projects in participation",
+      "unit": "repositories created in the Elixpo organization during the year",
+      "2025": 1,
+      "2026": 39,
+      "source": "GitHub organization repositories API, filtered by repository created_at",
+      "source_url": "https://api.github.com/orgs/elixpo/repos?per_page=100",
+      "note": "This is the count of organization repositories created in each calendar year, used as the available API proxy for projects in participation. It includes infrastructure and archived repositories."
+    },
+    {
+      "id": "new_projects_created",
+      "label": "New projects created",
+      "unit": "repositories created in the Elixpo organization during the year",
+      "2025": 1,
+      "2026": 39,
+      "source": "GitHub organization repositories API, filtered by repository created_at",
+      "source_url": "https://api.github.com/orgs/elixpo/repos?per_page=100",
+      "note": "Same raw repository-creation counts as above; these are not manually curated product-only counts."
+    },
+    {
+      "id": "members_count",
+      "label": "Public organization members",
+      "unit": "public GitHub organization memberships at query time",
+      "2025": null,
+      "2026": 1,
+      "source": "GitHub public organization members API",
+      "source_url": "https://api.github.com/orgs/elixpo/public_members?per_page=100",
+      "note": "The API currently returns one public member. GitHub does not provide a historical public-member count for 2025, so that value is unavailable."
+    },
+    {
+      "id": "community_impact",
+      "label": "Community impact",
+      "unit": "publicly recorded milestone",
+      "2025": "47 Hacktoberfest pull requests merged by 24 GitHub accounts",
+      "2026": "1,000+ stickers distributed (organization-reported highlight)",
+      "source": "Elixpo public history and partnerships records",
+      "source_url": "https://elixpo.com/history",
+      "note": "These are different impact measures in each year. Keep their labels explicit in the artwork rather than presenting them as a like-for-like numeric comparison."
+    },
+    {
+      "id": "merged_pull_requests_org",
+      "label": "Pull requests merged across Elixpo organization",
+      "unit": "GitHub Search API merged pull request results",
+      "2025": 108,
+      "2026": 2750,
+      "source": "GitHub Search API: org:elixpo is:pr is:merged filtered by merged date",
+      "source_url": "https://api.github.com/search/issues?q=org%3Aelixpo%20is%3Apr%20is%3Amerged%20merged%3A2025-01-01..2025-12-31",
+      "note": "Useful organization-wide collaboration measure. Includes merged PRs from bot accounts and repository maintenance unless filtered separately."
+    },
+    {
+      "id": "chapter_merged_pull_requests",
+      "label": "Pull requests merged in Elixpo Chapter",
+      "unit": "GitHub Search API merged pull request results",
+      "2025": 107,
+      "2026": 691,
+      "source": "GitHub Search API: repo:elixpo/elixpo_chapter is:pr is:merged filtered by merged date",
+      "source_url": "https://api.github.com/search/issues?q=repo%3Aelixpo%2Felixpo_chapter%20is%3Apr%20is%3Amerged%20merged%3A2025-01-01..2025-12-31",
+      "note": "The Chapter is the main shared contribution repository, so this is a good focused participation measure alongside the organization-wide total."
+    },
+    {
+      "id": "issues_opened_org",
+      "label": "Issues opened across Elixpo organization",
+      "unit": "GitHub Search API issue results by creation date",
+      "2025": 97,
+      "2026": 1170,
+      "source": "GitHub Search API: org:elixpo is:issue filtered by creation date",
+      "source_url": "https://api.github.com/search/issues?q=org%3Aelixpo%20is%3Aissue%20created%3A2025-01-01..2025-12-31",
+      "note": "Includes issues across organization repositories and may include bot-created issues. This measures recorded project activity, not unique community members."
+    },
+    {
+      "id": "releases_published_org",
+      "label": "GitHub releases published across Elixpo",
+      "unit": "GitHub Releases by published_at calendar year",
+      "2025": 1,
+      "2026": 169,
+      "source": "GitHub Releases API across all repositories in the elixpo organization",
+      "source_url": "https://api.github.com/orgs/elixpo/repos?per_page=100",
+      "note": "Includes releases from all organization repositories, including package and component repositories."
+    }
+  ],
+  "highlights": [
+    {
+      "id": "stickers",
+      "label": "Stickers given away",
+      "value": "1,000+",
+      "year": 2026,
+      "status": "organization-reported"
+    },
+    {
+      "id": "copyright",
+      "label": "Copyright record",
+      "value": "Recorded",
+      "year": 2026,
+      "status": "organization-reported"
+    },
+    {
+      "id": "udyam_msme",
+      "label": "Udyam MSME registration",
+      "value": "Registered",
+      "year": 2026,
+      "status": "organization-reported"
+    },
+    {
+      "id": "gsoc",
+      "label": "GSoC mentoring application",
+      "value": "Picked up for consideration",
+      "year": 2026,
+      "status": "organization-reported",
+      "note": "Wording reflects the supplied update and does not claim Elixpo was accepted as a mentoring organization."
+    },
+    {
+      "id": "lumi",
+      "label": "Lumi",
+      "value": "Introduced as Elixpo's mascot",
+      "year": 2026,
+      "status": "organization-reported"
+    }
+  ],
+  "methodology": {
+    "github_query_date": "2026-12-29",
+    "commit_count_method": "GitHub Search API query org:elixpo with committer-date calendar-year ranges.",
+    "repository_count_method": "GitHub organization repositories API; count repositories by created_at calendar-year range.",
+    "member_count_method": "Current public organization membership endpoint; historical 2025 value is unavailable.",
+    "artwork_guidance": "Use commits, projects in participation, new projects created, members, and community impact as the five main parameter labels. Merged pull requests, issues opened, and releases published are optional supporting measures. Use precise captions for mismatched community-impact measures and add the milestone highlights as a separate strip."
+  }
+}
