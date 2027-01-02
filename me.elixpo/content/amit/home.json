@@ -1,0 +1,36 @@
+{
+  "hero": {
+    "focusTags": ["Backend", "Open Source"],
+    "name": "AMIT DEY",
+    "headline": "Backend Developer & Open Source Contributor",
+    "subhead": "Backend Developer & Open Source Contributor",
+    "intro": "Full-stack developer and Computer Science student at JIS College of Engineering crafting modern web architectures and AI-driven solutions. Active hackathon builder passionate about open-source ecosystems and shipping reliable, user-focused software.",
+    "credentials": [
+      { "label": "Computer Science Student", "org": "JIS College of Engineering" }
+    ],
+    "ctas": [
+      { "label": "View Work", "href": "projects" },
+      { "label": "Connect", "href": "connect" }
+    ],
+    "portrait": "/assets/amit/about/landing-card.webp"
+  },
+  "intro": {
+    "heroName": "AMIT DEY",
+    "tagline": "BACKEND DEVELOPER",
+    "taglineSuffix": "BUILDER",
+    "description": "Full-stack developer and Computer Science student at JIS College of Engineering crafting modern web architectures and AI-driven solutions. Active hackathon builder passionate about open-source ecosystems and shipping reliable, user-focused software.",
+    "highlights": []
+  },
+  "websiteSection": {
+    "designedBy": "This portfolio showcases your projects, skills, and public work.",
+    "futurePlans": "",
+    "codeStory": ""
+  },
+  "techSection": {
+    "heading": "TECH STACK",
+    "subheading": "TOOLS",
+    "description": "Languages, frameworks, and tools you work with regularly.",
+    "showSkills": false,
+    "skills": []
+  }
+}

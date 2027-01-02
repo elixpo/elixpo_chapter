@@ -1,0 +1,34 @@
+{
+  "name": "Utkarsh Pandey",
+  "siteName": "Utkarsh",
+  "siteDescription": "Building reliable backend systems, developer tools and AI-powered applications with Python and TypeScript.",
+  "location": "Delhi, India",
+  "email": "pandeyutkarsh060@gmail.com",
+  "socials": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/utkarshizm",
+      "icon": "logo-github",
+      "hoverColor": "#333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/pandeyutkarrsh",
+      "icon": "logo-linkedin",
+      "hoverColor": "#0077b5"
+    },
+    {
+      "platform": "Portfolio",
+      "url": "https://utkarshizm.github.io/Portfolio/",
+      "icon": "globe-outline",
+      "hoverColor": "#007766"
+    }
+  ],
+  "menuItems": [
+    "Home",
+    "About",
+    "Projects",
+    "Connect"
+  ],
+  "elixpoSince": "2026"
+}

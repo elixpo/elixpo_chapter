@@ -1,0 +1,12 @@
+{
+  "name": "Prodipta Nayeb",
+  "siteName": "prodipta",
+  "siteDescription": "Full-stack developer",
+  "location": "West Bengal, India",
+  "email": "nayebprodipta@gmail.com",
+  "socials": [
+    { "platform": "GitHub", "url": "https://github.com/Alone-Prodipta", "icon": "logo-github", "hoverColor": "#333" },
+    { "platform": "LinkedIn", "url": "https://www.linkedin.com/in/prodipta-nayeb/", "icon": "logo-linkedin", "hoverColor": "#0077b5" }
+  ],
+  "menuItems": ["Home", "About", "Connect"]
+}

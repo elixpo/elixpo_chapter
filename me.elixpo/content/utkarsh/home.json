@@ -1,0 +1,112 @@
+{
+  "hero": {
+    "focusTags": [
+      "Python",
+      "Backend Engineering",
+      "Open Source"
+    ],
+    "name": "UTKARSH",
+    "headline": "Python Developer & Open Source Contributor",
+    "subhead": "I build backend tools and test how software handles interrupted downloads, device resets and missing data.",
+    "intro": "I build backend applications, developer tools and AI-powered products. My open-source work spans embedded systems, Python SDKs and forecasting libraries through contributions to Falera, Open Food Facts and sktime.",
+    "credentials": [
+      {
+        "label": "B.Tech in ECE · Class of 2027",
+        "org": "JSS Academy of Technical Education"
+      }
+    ],
+    "ctas": [
+      {
+        "label": "View projects",
+        "href": "projects"
+      },
+      {
+        "label": "Get in touch",
+        "href": "connect"
+      }
+    ],
+    "portrait": "/assets/utkarsh/portrait.webp"
+  },
+  "intro": {
+    "heroName": "UTKARSH",
+    "tagline": "PYTHON",
+    "taglineSuffix": "DEVELOPER",
+    "description": "I enjoy investigating complex bugs, building practical software and turning reproducible failures into regression tests.",
+    "highlights": [
+      "Python",
+      "TypeScript",
+      "JavaScript",
+      "MicroPython",
+      "Git",
+      "pytest",
+      "unittest",
+      "pandas",
+      "pyserial"
+    ]
+  },
+  "websiteSection": {
+    "designedBy": "I’ve collected my projects, pull requests and reproducible experiments here.",
+    "futurePlans": "I want to make it easier to test embedded software before a developer has the hardware in hand.",
+    "codeStory": "One question led me into Falera’s serial transport code. If a MicroPython process exits, can a command-line tool keep using the same connection? I tested that on two Unix builds and published the scripts."
+  },
+  "techSection": {
+    "heading": "TECH STACK",
+    "subheading": "TOOLS",
+    "description": "I work with Python for backend development and testing, TypeScript for web applications, and MicroPython for embedded systems experiments.",
+    "skills": [
+      {
+        "type": "text",
+        "label": "Python"
+      },
+      {
+        "type": "text",
+        "label": "TypeScript"
+      },
+      {
+        "type": "text",
+        "label": "JavaScript"
+      },
+      {
+        "type": "text",
+        "label": "MicroPython"
+      },
+      {
+        "type": "text",
+        "label": "Git"
+      },
+      {
+        "type": "text",
+        "label": "pytest"
+      },
+      {
+        "type": "text",
+        "label": "unittest"
+      },
+      {
+        "type": "text",
+        "label": "pandas"
+      },
+      {
+        "type": "text",
+        "label": "pyserial"
+      }
+    ],
+    "explore": [
+      {
+        "label": "Projects",
+        "caption": "Code and experiments",
+        "href": "projects"
+      },
+      {
+        "label": "About",
+        "caption": "My background",
+        "href": "about"
+      },
+      {
+        "label": "Connect",
+        "caption": "Contact and links",
+        "href": "connect"
+      }
+    ]
+  }
+}
