@@ -1,0 +1,20 @@
+{
+  "intro": {
+    "heading": "AMIT DEY",
+    "subheading": "ABOUT",
+    "description": "Full-stack developer and Computer Science student at JIS College of Engineering crafting modern web architectures and AI-driven solutions. Active hackathon builder passionate about open-source ecosystems and shipping reliable, user-focused software.",
+    "portraitImage": "/assets/amit/about/landing-card.webp"
+  },
+  "fancySection": {
+    "banner": "Build. Document. Share.",
+    "subtitle": "Background & Interests",
+    "content": "Full-stack developer and Computer Science student at JIS College of Engineering crafting modern web architectures and AI-driven solutions. Active hackathon builder passionate about open-source ecosystems and shipping reliable, user-focused software.",
+    "highlights": [],
+    "contactNote": "Open to collaboration, feedback, and technical conversations.",
+    "shoutouts": [],
+    "shoutoutText": ""
+  },
+  "images": {
+    "gallery": []
+  }
+}

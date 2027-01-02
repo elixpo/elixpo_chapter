@@ -1,0 +1,48 @@
+{
+  "heading": "PROJECTS",
+  "description": "Selected projects and public repositories with links to source code.",
+  "heroImage": "/assets/shared/projects.webp",
+  "allProjectsUrl": "https://github.com/amit-dev01?tab=repositories",
+  "projects": [
+    {
+      "name": "Chain-Sleuth-Backend",
+      "displayName": "ChainSleuth",
+      "description": "A FastAPI backend for blockchain forensics that traces transactions, maps them in Neo4j, applies ML models and drafts legal documents.",
+      "url": "https://github.com/amit-dev01/Chain-Sleuth-Backend",
+      "topics": [],
+      "language": null
+    },
+    {
+      "name": "SIH-SPRING",
+      "displayName": "POLARIS (SIH-SPRING)",
+      "description": "A Spring Boot backend for a polar science outreach portal, built for Smart India Hackathon problem SIH26063 (NCPOR, Ministry of Earth Sciences).",
+      "url": "https://github.com/amit-dev01/SIH-SPRING",
+      "topics": [],
+      "language": null
+    },
+    {
+      "name": "Atheris",
+      "displayName": "Atheris",
+      "description": "A competitive intelligence platform (FastAPI, React) that monitors competitor signals and generates go-to-market insights and sales battlecards.",
+      "url": "https://github.com/amit-dev01/Atheris",
+      "topics": [],
+      "language": null
+    },
+    {
+      "name": "BIO-HACK",
+      "displayName": "CanopyAI (BIO-HACK)",
+      "description": "A tool that estimates forest biomass and carbon storage from NASA GEDI, Sentinel-2 and Dynamic World satellite data.",
+      "url": "https://github.com/amit-dev01/BIO-HACK",
+      "topics": [],
+      "language": null
+    },
+    {
+      "name": "VeriVault",
+      "displayName": "VeriVault",
+      "description": "An academic credential system on the Polygon Amoy testnet, using soulbound tokens and zero-knowledge selective disclosure.",
+      "url": "https://github.com/amit-dev01/VeriVault",
+      "topics": [],
+      "language": null
+    }
+  ]
+}

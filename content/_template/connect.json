@@ -1,0 +1,21 @@
+{
+  "heading": "CONNECT",
+  "description": "Verified channels for open-source collaboration, questions, and technical conversations.",
+  "heroImage": "/assets/shared/connect.webp",
+  "contactImage": "/assets/shared/connect.webp",
+  "emails": [
+    "you@example.com"
+  ],
+  "socialLinks": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/your-username",
+      "hoverColor": "#333333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/your-username/",
+      "hoverColor": "#0077b5"
+    }
+  ]
+}

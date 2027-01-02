@@ -1,0 +1,29 @@
+{
+  "intro": {
+    "heading": "UTKARSH",
+    "subheading": "ABOUT",
+    "description": "I'm Utkarsh Pandey, a final-year Electronics and Communication Engineering student at JSS Academy of Technical Education, graduating in 2027. Based in Delhi, I work on backend development, developer tools and open-source software.",
+    "portraitImage": "/assets/utkarsh/portrait.webp"
+  },
+  "fancySection": {
+    "banner": "PROFILE",
+    "subtitle": "From electronics to Python",
+    "content": "I’m drawn to problems where software meets hardware. For Falera, I used a virtual serial connection to study what a command-line tool sees when the interpreter restarts. I also work on Python APIs and forecasting tests.",
+    "highlights": [
+      "Backend development",
+      "Embedded systems",
+      "Regression testing",
+      "Open-source collaboration"
+    ],
+    "contactNote": "I’m interested in Python backend roles and open-source collaborations.",
+    "shoutouts": [
+      "JSS Academy of Technical Education"
+    ],
+    "shoutoutText": "is where I study electronics and communication engineering."
+  },
+  "images": {
+    "gallery": [
+      "/assets/utkarsh/portrait.webp"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "heading": "CONNECT",
+  "description": "Have a Python role, a project idea or a bug you’d like to investigate together? Send me a note.",
+  "emails": [
+    "pandeyutkarsh060@gmail.com"
+  ],
+  "contactImage": "/assets/utkarsh/portrait.webp",
+  "socialLinks": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/utkarshizm",
+      "icon": "logo-github",
+      "hoverColor": "#333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/pandeyutkarrsh",
+      "icon": "logo-linkedin",
+      "hoverColor": "#0077b5"
+    },
+    {
+      "platform": "Portfolio",
+      "url": "https://utkarshizm.github.io/Portfolio/",
+      "icon": "globe-outline",
+      "hoverColor": "#007766"
+    }
+  ]
+}

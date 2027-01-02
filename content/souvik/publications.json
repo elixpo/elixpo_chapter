@@ -1,0 +1,21 @@
+{
+  "heading": "PUBLICATIONS",
+  "description": "Conference work on AI-driven air quality monitoring and decision support systems.",
+  "images": [
+    "/assets/souvik/publication/souvik.webp",
+    "/assets/souvik/publication/souvik.webp"
+  ],
+  "papers": [
+    {
+      "title": "AI-Driven Air Quality Monitoring Decision Support Systems",
+      "status": "Conference Publication - RAISR",
+      "year": "2026",
+      "links": [
+        {
+          "label": "Publication announcement",
+          "url": "https://www.linkedin.com/posts/souvikdas12102005_conference-publication-raisr-2026-ugcPost-7475192023742853121-JWfb/"
+        }
+      ]
+    }
+  ]
+}

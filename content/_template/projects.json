@@ -1,0 +1,16 @@
+{
+  "heading": "PROJECTS",
+  "description": "Selected projects and public repositories with links to source code.",
+  "heroImage": "/assets/shared/projects.webp",
+  "allProjectsUrl": "https://github.com/your-username?tab=repositories",
+  "projects": [
+    {
+      "name": "your-project-name",
+      "displayName": "Your Project Name",
+      "description": "One-sentence summary of what this project does and why you built it.",
+      "url": "https://github.com/your-username/your-project-name",
+      "topics": ["javascript", "web"],
+      "language": "JavaScript"
+    }
+  ]
+}

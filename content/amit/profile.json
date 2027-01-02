@@ -1,0 +1,24 @@
+{
+  "name": "AMIT DEY",
+  "siteName": "Amit",
+  "siteDescription": "Backend Developer & Open Source Contributor",
+  "elixpoSince": "2026",
+  "location": "KALYANI, INDIA",
+  "birthday": null,
+  "email": null,
+  "socials": [
+    {
+      "platform": "GitHub",
+      "url": "https://github.com/amit-dev01",
+      "icon": "logo-github",
+      "hoverColor": "#333333"
+    },
+    {
+      "platform": "LinkedIn",
+      "url": "https://www.linkedin.com/in/amit-dey-261927328/",
+      "icon": "logo-linkedin",
+      "hoverColor": "#0077b5"
+    }
+  ],
+  "menuItems": ["Home", "About", "Projects", "Connect"]
+}
