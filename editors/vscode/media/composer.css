@@ -1,0 +1,1302 @@
+/* The composer's two rows of controls, loaded last.
+   Row 1 (context): + attach, commands, open file, attached chips · agents, memory, tools, cache timer, context ring.
+   Row 2 (run settings): permission, mode, model, effort · send.
+   A thin rule separates the rows; a row wraps rather than cutting a label. */
+
+#composer .composer-context,
+#composer .composer-run {
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  font-size: 0.82em;
+}
+
+/* Each picker and chip is its own item in the row, so the row wraps between them. */
+#composer #contextChips,
+#composer #permission,
+#composer #tuning,
+#composer #pickers:not([hidden]) {
+  display: contents;
+}
+#composer .composer-run > *,
+#composer .composer-run .drop,
+#composer .composer-context > :not(.spacer),
+#composer #contextChips > * {
+  flex: none;
+  min-width: 0;
+}
+
+/* Plain text and a small icon; the hover shows what can be clicked. */
+#composer .composer-context .icon,
+#composer .composer-context .labelled,
+#composer .composer-run .drop > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: none;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#composer .composer-context .icon {
+  justify-content: center;
+  min-width: 24px;
+  padding: 0;
+}
+#composer .composer-context .icon:hover,
+#composer .composer-context .labelled:hover,
+#composer .composer-run .drop > button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-foreground);
+}
+#composer .composer-run #permission .drop > button {
+  color: color-mix(in srgb, var(--level) 55%, var(--vscode-foreground));
+}
+#composer .composer-run .drop > button > span {
+  overflow: visible;
+  text-overflow: clip;
+}
+#composer .composer-context .icon svg,
+#composer .composer-context .labelled svg,
+#composer .composer-run .drop > button > .ico:first-child {
+  width: 1.2em;
+  height: 1.2em;
+  color: inherit;
+}
+#composer .composer-run .drop > button > .ico:last-child:not(:first-child) {
+  width: 0.9em;
+  height: 0.9em;
+  opacity: 0.7;
+}
+
+/* The open editor's file: outlined until attached, filled once it is, with a × to take it off. */
+#composer .file-chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#composer .file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#composer .file-chip[hidden] {
+  display: none;
+}
+#composer .file-chip:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-foreground);
+}
+#composer .file-chip.included {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--vscode-foreground);
+}
+#composer .file-chip .ico {
+  width: 1.1em;
+  height: 1.1em;
+  color: inherit;
+}
+
+/* Attached chips, the cache timer and the ring read at the row's size. */
+#composer .composer-context .chips .chip,
+#composer .composer-context #usage,
+#composer .composer-context .cache-chip {
+  font-size: 1em;
+}
+#composer .composer-context .chips .chip {
+  height: 20px;
+  box-sizing: border-box;
+}
+#composer .composer-context #usage {
+  height: 24px;
+  border-radius: var(--radius-small);
+  cursor: default;
+}
+
+/* Send: round, in the accent colour, with its options beside it. */
+#composer .composer-run .send-split {
+  margin-left: auto;
+  border-radius: 999px;
+}
+#composer .composer-run #send {
+  width: 28px;
+  min-width: 28px;
+  height: 26px;
+  font-size: 13px;
+}
+#composer .composer-run #sendMore {
+  min-width: 18px;
+  height: 26px;
+  padding-right: 2px;
+  font-size: 13px;
+}
+#composer .composer-run #stop {
+  min-width: 26px;
+  height: 26px;
+  font-size: 13px;
+}
+
+/* Keyboard focus is always visible. */
+#composer .composer-context button:focus-visible,
+#composer .composer-context #usage:focus-visible,
+#composer .composer-context .labelled:focus-visible,
+#composer .composer-run .drop > button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* theme.css hides the mode's word in a narrow sidebar; it stays. */
+@media (max-width: 440px) {
+  #composer #pickers .drop[data-view="mode"] > button > span {
+    display: inline;
+  }
+}
+
+/* Very narrow: the words stay, the icons and arrows go (Agents, Memory and Tools are icons only, so they keep theirs). */
+@media (max-width: 359px) {
+  #composer .composer-run .drop > button > .ico,
+  #composer .file-chip-toggle .ico {
+    display: none;
+  }
+  #composer .composer-run .drop > button {
+    padding: 0 3px;
+  }
+}
+
+/* ---- Layout pass: one quiet settings line; tools as icons on row 1 ---- */
+
+/* A thin rule between the rows, inside the box's padding. */
+#composer .actions + .actions {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+#composer .composer-context,
+#composer .composer-run {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+#composer .composer-run {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+/* Settings read as muted words; the chosen value is the only emphasis. */
+#composer .composer-run .drop > button {
+  height: 22px;
+  padding: 0 6px;
+  color: var(--vscode-descriptionForeground);
+  font-weight: 500;
+}
+#composer .composer-run .drop > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 11em;
+}
+
+/* Agents, Memory and Tools: icons with tooltips, on the right of row 1. */
+#composer .composer-context .labelled {
+  width: 24px;
+  min-width: 24px;
+  height: 22px;
+  padding: 0;
+  justify-content: center;
+}
+#composer .composer-context .labelled > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+#composer .composer-run .spacer {
+  display: none;
+}
+#composer .composer-run #stop,
+#composer .composer-run .send-split {
+  margin-left: auto;
+}
+#composer .composer-run #stop:not([hidden]) + .send-split {
+  margin-left: 4px;
+}
+
+/* Row 1: lighter + and commands so the file chip leads. */
+#composer .composer-context .icon {
+  min-width: 22px;
+  height: 22px;
+  color: var(--vscode-descriptionForeground);
+}
+#composer .file-chip {
+  height: 20px;
+  margin-left: 2px;
+  font-weight: 500;
+}
+
+/* A narrow sidebar lets the settings wrap under each other before anything is cut. */
+@media (max-width: 380px) {
+  #composer .composer-run {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- Polish: removable chips, focus and working borders, suggestions ---- */
+
+/* The × on attached chips and the attached open file. */
+#composer .chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  min-width: 14px;
+  height: 14px;
+  margin-right: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  cursor: pointer;
+}
+#composer .chip-remove[hidden] {
+  display: none;
+}
+#composer .chip-remove:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+  color: var(--vscode-foreground);
+  opacity: 1;
+}
+#composer .chip-remove svg {
+  width: 10px;
+  height: 10px;
+}
+#composer .chip-remove:focus-visible,
+#composer .file-chip-toggle:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* Focused: a 1px accent border. Working keeps its moving border; with focus
+   too, a soft accent ring outside it shows both. */
+#composer.focused {
+  border-color: var(--vscode-focusBorder);
+}
+#composer.focused.working {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-focusBorder) 55%, transparent);
+}
+
+/* The commands icon sits at the size of the other row icons. */
+#composer #slash svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+
+/* The `/` and `@` suggestion popup, just above the message box. */
+#composer .suggest-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 10;
+  /* About 12 rows, plus the heading and the key hint. */
+  max-height: min(60vh, calc(12 * 26px + 64px));
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 4px;
+  list-style: none;
+  font-size: 0.92em;
+  color: var(--vscode-editorSuggestWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorSuggestWidget-background, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-editorSuggestWidget-border, var(--vscode-widget-border, var(--line)));
+  border-radius: 10px;
+  box-shadow: 0 4px 14px var(--vscode-widget-shadow, transparent);
+}
+#composer .suggest-menu[hidden] {
+  display: none;
+}
+#composer .suggest-menu::before,
+#composer .suggest-menu::after {
+  display: block;
+  position: sticky;
+  z-index: 1;
+  padding: 6px 8px;
+  background: inherit;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+#composer .suggest-menu::before {
+  content: attr(data-heading);
+  top: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#composer .suggest-menu::after {
+  content: "↑ ↓ move · Enter pick · Esc close";
+  bottom: 0;
+  border-top: 1px solid var(--line);
+}
+#composer .suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  white-space: nowrap;
+}
+#composer .suggest-item .ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--vscode-descriptionForeground);
+}
+#composer .suggest-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+#composer #slash-menu .suggest-name {
+  font-family: var(--vscode-editor-font-family);
+  font-weight: 600;
+}
+#composer .suggest-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.88em;
+}
+#composer .suggest-item.selected {
+  color: var(--vscode-editorSuggestWidget-selectedForeground, var(--vscode-list-activeSelectionForeground));
+  background: var(--vscode-editorSuggestWidget-selectedBackground, var(--vscode-list-activeSelectionBackground));
+  outline: 1px solid var(--vscode-list-focusOutline, transparent);
+  outline-offset: -1px;
+}
+#composer .suggest-item.selected .ico,
+#composer .suggest-item.selected .suggest-detail {
+  color: inherit;
+}
+#composer .suggest-item.selected .suggest-detail {
+  opacity: 0.8;
+}
+#composer .suggest-browse {
+  color: var(--vscode-textLink-foreground);
+}
+
+/* The context ring: green-ish, amber from half, red from where compaction starts. */
+#composer #usage {
+  --usage-color: var(--vscode-charts-green, var(--accent));
+}
+#composer #usage[data-level="mid"] {
+  --usage-color: var(--vscode-charts-yellow, var(--vscode-editorWarning-foreground));
+}
+#composer #usage[data-level="high"] {
+  --usage-color: var(--vscode-charts-red, var(--vscode-errorForeground));
+}
+#composer #usage .ring-fill {
+  stroke: var(--usage-color);
+}
+#composer #usage > span {
+  color: color-mix(in srgb, var(--usage-color) 60%, var(--vscode-foreground));
+}
+#composer #usage[data-empty] > span {
+  color: var(--muted);
+}
+
+/* The welcome screen's "Resume last session": the session's title, muted. */
+.starter-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground);
+}
+.starter[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #composer.focused.working {
+    box-shadow: none;
+  }
+}
+
+/* Nothing to send: Send reads as disabled until there is text (or, when idle, an attachment). */
+#composer #send.blank {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Agents, Memory and Tools stand alone as icons, so they get a fixed,
+   readable size instead of following the small control font. */
+#composer .composer-context .labelled {
+  width: 26px;
+  min-width: 26px;
+  height: 24px;
+}
+#composer .composer-context .labelled svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The agent map button takes the accent colour, with a soft pulse, while sub-agents work. */
+#composer #agentMap.agents-working {
+  color: var(--vscode-charts-blue, var(--accent));
+}
+#composer #agentMap.agents-working svg {
+  animation: agents-working-pulse 1.6s ease-in-out infinite;
+}
+@keyframes agents-working-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #composer #agentMap.agents-working svg {
+    animation: none;
+  }
+}
+
+/* Row 1: every control on one 24px line, every icon 15px, left and right alike. */
+#composer .composer-context {
+  align-items: center;
+  min-height: 24px;
+}
+#composer .composer-context .icon,
+#composer .composer-context .labelled {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+}
+#composer .composer-context .icon svg,
+#composer .composer-context .labelled svg,
+#composer .composer-context #usage svg {
+  width: 15px;
+  height: 15px;
+}
+#composer .composer-context #usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+}
+#composer .composer-context .file-chip {
+  height: 22px;
+}
+
+/* Typing: the box takes the accent colour, which reads on every theme
+   (the focus border colour is faint on many dark themes). */
+#composer.focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ---- Replies ---- */
+
+/* Replies read a touch larger than the compact chrome around them. */
+#log .message.assistant {
+  font-size: calc(var(--vscode-font-size, 13px) + 0.5px);
+  line-height: 1.55;
+}
+
+/* Copy, votes and retry: small, grey, brighter on hover; the time and cost sit on the right. */
+#log .turn-actions {
+  gap: 0;
+}
+#log .turn-actions .icon {
+  min-width: 22px;
+  height: 22px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.75;
+}
+#log .turn-actions .icon .ico,
+#log .turn-actions .icon svg {
+  width: 13px;
+  height: 13px;
+}
+#log .turn-actions .icon:hover,
+#log .turn-actions .icon:focus-visible {
+  color: var(--vscode-foreground);
+  opacity: 1;
+}
+#log .turn-actions .icon[aria-pressed="true"] {
+  color: var(--vscode-textLink-foreground);
+  opacity: 1;
+}
+#log .turn-actions .stamp {
+  margin-left: auto;
+  padding-right: 2px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The message box starts one line tall and grows as the user types. */
+#composer #input {
+  min-height: calc(1.45em + 12px);
+  max-height: 40vh;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+/* While Crumb works: "Esc Stop" beside Send, so the shortcut is in view. */
+#composer .composer-run #stop:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 24px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  color: var(--vscode-descriptionForeground);
+}
+#composer .composer-run #stop:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+#composer #stop .stop-key {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: var(--vscode-font-family);
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+#composer #stop .stop-word {
+  font-size: 0.9em;
+}
+#composer #stop svg {
+  width: 11px;
+  height: 11px;
+}
+@media (max-width: 359px) {
+  #composer #stop .stop-word {
+    display: none;
+  }
+}
+
+/* The copy button under a reply: a soft grey that brightens on hover. */
+#log .turn-actions .icon {
+  color: color-mix(in srgb, var(--vscode-descriptionForeground) 80%, transparent);
+  opacity: 1;
+}
+#log .turn-actions .icon .ico,
+#log .turn-actions .icon svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.2;
+}
+
+/* Copy under a reply: a plain grey, the theme's description colour faded. */
+#log .turn-actions .icon {
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.6;
+}
+#log .turn-actions .icon:hover,
+#log .turn-actions .icon:focus-visible {
+  opacity: 1;
+}
+
+/* `@file` mentions: tinted in sent messages, and in the message box through
+   a copy of its text behind the transparent textarea (inlineMentions.js). */
+.mention {
+  color: var(--vscode-textLink-foreground);
+  background: color-mix(in srgb, var(--vscode-textLink-foreground) 14%, transparent);
+  border-radius: 3px;
+}
+#composer .input-mirror {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: transparent;
+  pointer-events: none;
+}
+#composer .input-mirror {
+  color: var(--vscode-input-foreground);
+}
+/* With a mention in the box, the copy behind shows the text in colour and
+   the textarea keeps only the caret and the selection. */
+#composer #input.has-mentions {
+  color: transparent;
+  caret-color: var(--vscode-input-foreground);
+}
+#composer:not(:has(#input.has-mentions)) .input-mirror {
+  visibility: hidden;
+}
+#composer #input {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* A thin line joins the dots of steps that follow one another, running
+   behind each dot and down past an opened step to the next one. */
+#log details.tool {
+  position: relative;
+  --dot-middle: calc(4px + 0.85em);
+}
+#log details.tool + details.tool::before,
+#log details.tool:has(+ details.tool)::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+#log details.tool + details.tool::before {
+  top: 0;
+  height: var(--dot-middle);
+}
+#log details.tool:has(+ details.tool)::after {
+  top: var(--dot-middle);
+  bottom: -8px;
+}
+#log details.tool .step-dot {
+  position: relative;
+  z-index: 1;
+}
+#log details.tool .step-dot.stopped {
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+/* Rewind and fork: a grey curved arrow left of a sent message, shown on hover. */
+#log .message.user {
+  position: relative;
+}
+#log .message.user .branch {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 4px);
+  min-width: 22px;
+  height: 22px;
+  transform: translateY(-50%);
+  color: var(--vscode-descriptionForeground);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+#log .message.user .branch .ico,
+#log .message.user .branch svg {
+  width: 13px;
+  height: 13px;
+}
+#log .message.user:hover .branch,
+#log .message.user .branch:focus-visible,
+#log .message.user .branch[aria-expanded="true"] {
+  opacity: 0.75;
+}
+#log .message.user .branch:hover,
+#log .message.user .branch:focus-visible {
+  color: var(--vscode-foreground);
+  opacity: 1;
+}
+#log.busy .message.user .branch,
+#log.no-branching .message.user .branch,
+#log .message.user.steered .branch {
+  display: none;
+}
+#log .message.user .branch-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  bottom: auto;
+  left: auto;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, 90vw);
+  white-space: normal;
+  cursor: default;
+}
+#log .message.user .branch-menu.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+#log .message.user .branch-menu .ico {
+  width: 14px;
+  height: 14px;
+  color: var(--vscode-descriptionForeground);
+}
+
+/* A command step: one card with "$ command", an icon to copy it, and the
+   output below a line. */
+#log .command-block .command {
+  padding: 6px 34px 6px 10px;
+  max-height: 160px;
+}
+#log .command-block .command code::before {
+  content: "$ ";
+  color: var(--muted);
+  user-select: none;
+}
+#log .command-block > details.tool-output {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+#log .command-block > details.tool-output > summary {
+  display: none;
+}
+#log .command-block > details.tool-output .output {
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 200px;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.95em;
+}
+
+/* Copy on commands and code blocks: the reply's grey copy icon. */
+#log .copy-button,
+#log pre .copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.6;
+}
+#log .copy-button:hover,
+#log .copy-button:focus-visible,
+#log pre .copy:hover,
+#log pre .copy:focus-visible {
+  opacity: 1;
+  background: var(--vscode-toolbar-hoverBackground);
+}
+#log pre:hover .copy {
+  opacity: 0.6;
+}
+#log .copy-button .ico,
+#log pre .copy .ico {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.2;
+}
+#log .copy-button.copied,
+#log pre .copy.copied {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #4caf78));
+  opacity: 1;
+}
+
+/* The cache timer: a clock and the minutes left, as plain muted words. */
+#composer .composer-context .cache-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  color: var(--vscode-descriptionForeground);
+  line-height: 1;
+}
+#composer .composer-context .cache-chip .ico {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+#composer .composer-context .cache-chip > span {
+  display: block;
+  line-height: 13px;
+}
+#composer .composer-context .cache-chip.expired {
+  opacity: 0.7;
+}
+
+/* Inline code reads at the size of the words around it. */
+.markdown :not(pre) > code,
+.markdown a > code {
+  font-size: 0.88em;
+}
+
+/* Rewind and fork: just left of the bubble, level with its first row. */
+#log .message.user .branch {
+  position: absolute;
+  top: 6px;
+  right: calc(100% + 6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  transform: none;
+  opacity: 0.55;
+}
+#log .message.user:hover .branch,
+#log .message.user .branch:focus-visible,
+#log .message.user .branch[aria-expanded="true"] {
+  opacity: 0.95;
+}
+
+/* While Crumb works the row keeps its place: the settings give up width
+   (their labels trim) so Esc Stop and Send always fit. */
+#composer .composer-run .drop {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+#composer .composer-run .drop > button {
+  max-width: 100%;
+}
+#composer .composer-run .drop > button > span {
+  min-width: 0;
+}
+#composer .composer-run #stop,
+#composer .composer-run .send-split {
+  flex: none;
+}
+@media (max-width: 420px) {
+  #composer #stop .stop-word {
+    display: none;
+  }
+}
+
+/* Steps, one row each: dot, a muted tool name, what it did in the
+   foreground, then line count and a chevron on the right. A failed command
+   says its exit code in red. Opened, a command shows one card. */
+#log details.tool > summary {
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 0;
+  cursor: pointer;
+}
+#log details.tool > summary .verb {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  font-weight: 400;
+}
+#log details.tool > summary .title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-descriptionForeground);
+}
+#log details.tool.described > summary .title,
+#log details.tool[data-kind="execute"][open].described > summary .title {
+  display: inline;
+  color: var(--vscode-foreground);
+  font-family: inherit;
+  font-weight: 600;
+}
+#log details.tool > summary .stat {
+  flex: none;
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+#log details.tool > summary .status:empty {
+  display: none;
+}
+#log details.tool[data-status="failed"] > summary .status {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vscode-errorForeground) 22%, transparent);
+  color: var(--vscode-errorForeground);
+  font-size: 0.88em;
+  line-height: 1.6;
+}
+#log details.tool > summary::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 0 2px;
+  border-right: 1.3px solid var(--vscode-descriptionForeground);
+  border-bottom: 1.3px solid var(--vscode-descriptionForeground);
+  transform: rotate(-45deg);
+  transition: transform 0.12s;
+  opacity: 0.8;
+}
+#log details.tool[open] > summary::after {
+  transform: rotate(45deg);
+}
+#log details.tool > summary:hover .title,
+#log details.tool > summary:hover .verb {
+  color: var(--vscode-foreground);
+}
+/* With nothing on the right, the chevron still sits at the far end. */
+#log details.tool > summary .stat:empty + .status:empty {
+  margin-left: auto;
+}
+
+/* The opened command: one dark card, the command on top, output below. */
+#log details.tool[data-kind="execute"] .command-block {
+  margin: 4px 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--vscode-textCodeBlock-background);
+  overflow: hidden;
+}
+#log details.tool[data-kind="execute"] .command-block .command {
+  padding: 8px 34px 8px 12px;
+  color: var(--vscode-foreground);
+  font-size: 0.92em;
+  line-height: 1.55;
+}
+#log details.tool[data-kind="execute"] .command-block > details.tool-output .output {
+  padding: 8px 12px;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.9em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Folded command output: the middle lines behind "N more lines". */
+#log .command-block .output .output-part {
+  display: block;
+}
+#log .command-block .output .more-lines {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-font-family);
+  font-size: 0.92em;
+  cursor: pointer;
+}
+#log .command-block .output .more-lines::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin: -3px 0 0 2px;
+  border-right: 1.3px solid currentColor;
+  border-bottom: 1.3px solid currentColor;
+  transform: rotate(45deg);
+}
+#log .command-block .output .more-lines:hover {
+  color: var(--vscode-foreground);
+}
+/* The output sits below a line, a shade darker than the command. */
+#log details.tool[data-kind="execute"] .command-block > details.tool-output {
+  border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+  background: color-mix(in srgb, var(--vscode-editor-background) 45%, transparent);
+}
+
+/* A clearer edge while typing in the message box. */
+#composer.focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* Attached chips: the × shows on hover or keyboard focus and removes it. */
+#composer .chips .chip .chip-remove,
+#composer .file-chip .chip-remove {
+  width: 0;
+  margin-left: -2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.1s, width 0.1s;
+}
+#composer .chips .chip:hover .chip-remove,
+#composer .chips .chip:focus-within .chip-remove,
+#composer .file-chip:hover .chip-remove,
+#composer .file-chip:focus-within .chip-remove {
+  width: 16px;
+  margin-left: 0;
+  opacity: 1;
+}
+
+/* ---- Step rows and command cards: sizes, spacing and alignment ---- */
+
+/* One size for the whole row; the description is the only weight. */
+#log details.tool {
+  margin: 6px 0;
+}
+#log details.tool > summary {
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 0;
+  font-size: 1em;
+  line-height: 1.5;
+}
+#log details.tool > summary .verb,
+#log details.tool > summary .title,
+#log details.tool > summary .stat {
+  font-size: 1em;
+  line-height: 1.5;
+}
+#log details.tool > summary .title {
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--crumb-mono-size);
+}
+#log details.tool.described > summary .title {
+  font-family: inherit;
+  font-size: 1em;
+  font-weight: 600;
+}
+#log details.tool > summary .stat {
+  font-size: 0.92em;
+}
+#log details.tool > summary .step-dot {
+  margin: 0 1px;
+}
+/* The dot sits in the middle of a 24px row. */
+#log details.tool {
+  --dot-middle: 14px;
+}
+#log details.tool + details.tool::before,
+#log details.tool:has(+ details.tool)::after {
+  left: 4px;
+}
+
+/* The card starts under the tool name, clear of the line that joins the
+   step dots, and leaves room on the right like the reply text does. The
+   card rule above sets every margin, so this one sets them all again. */
+#log details.tool[data-kind="execute"] > :not(summary) {
+  margin-left: 17px;
+  margin-right: 4px;
+}
+#log details.tool[data-kind="execute"] .command-block {
+  margin: 4px 4px 8px 17px;
+}
+
+/* The command and its output at the same size; no inline-code colours. */
+#log .command-block .command,
+#log .command-block .command code,
+#log details.tool[data-kind="execute"] .command-block > details.tool-output .output {
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--crumb-mono-size);
+  line-height: 1.55;
+}
+#log .command-block .command code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--vscode-foreground);
+  font-size: 1em;
+}
+#log .command-block .command {
+  padding: 8px 36px 8px 12px;
+}
+#log details.tool[data-kind="execute"] .command-block > details.tool-output .output {
+  padding: 8px 12px 9px;
+}
+#log .command-block .copy-button {
+  top: 6px;
+  right: 6px;
+}
+
+/* An answer being reworked stays in place, faded, until the new one starts. */
+#log .message.assistant.revising {
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+
+/* While Crumb works with an empty box there is nothing to send: Esc Stop
+   takes Send's place, so the row never runs past the edge. With text typed,
+   Send (steer) comes back and Stop keeps only its Esc key. */
+#composer.working:has(#input:placeholder-shown) .composer-run .send-split {
+  display: none;
+}
+#composer.working:not(:has(#input:placeholder-shown)) #stop .stop-word {
+  display: none;
+}
+#composer .composer-run {
+  overflow: hidden;
+}
+
+/* "Show more" on a long message: a small pill on the right, with a chevron. */
+#log .message.user .show-more {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 0 auto;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font: inherit;
+  font-size: 0.88em;
+  cursor: pointer;
+}
+#log .message.user .show-more::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-top: -3px;
+  border-right: 1.3px solid currentColor;
+  border-bottom: 1.3px solid currentColor;
+  transform: rotate(45deg);
+}
+#log .message.user .show-more.less::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+#log .message.user .show-more:hover,
+#log .message.user .show-more:focus-visible {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* Crumb's own colour (crumb.elixpo.com's accent) for the focused message box. */
+#composer {
+  --crumb-brand: #e5402e;
+}
+#composer.focused {
+  border-color: var(--crumb-brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--crumb-brand) 55%, transparent),
+    0 0 14px -4px color-mix(in srgb, var(--crumb-brand) 50%, transparent);
+}
+
+/* ---- Markdown in replies: tables, quotes, tasks, links that don't open ---- */
+.markdown .md-table {
+  margin: 8px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+  font-variant-numeric: tabular-nums;
+}
+.markdown th,
+.markdown td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th {
+  background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+  color: var(--vscode-foreground);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.markdown tbody tr:last-child td {
+  border-bottom: 0;
+}
+.markdown tbody tr:hover td {
+  background: color-mix(in srgb, var(--vscode-foreground) 3%, transparent);
+}
+.markdown blockquote {
+  margin: 8px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid color-mix(in srgb, var(--vscode-foreground) 22%, transparent);
+  color: var(--vscode-descriptionForeground);
+}
+.markdown blockquote p {
+  margin: 4px 0;
+}
+.markdown li.task {
+  list-style: none;
+  margin-left: -1.2em;
+}
+.markdown li.task input {
+  margin: 0 4px 0 0;
+  vertical-align: -1px;
+}
+.markdown li > ul,
+.markdown li > ol {
+  margin: 2px 0;
+}
+.markdown del {
+  opacity: 0.7;
+}
+.markdown .md-link {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
+/* One type scale: every monospace block (diffs, command output, code, the
+   Open diff button) sits 1px under the chat text instead of following the
+   editor's own, usually larger, font size. */
+:root {
+  --crumb-mono-size: calc(var(--vscode-font-size, 13px) - 1px);
+}
+.markdown pre,
+.markdown pre code,
+.diff-links,
+.diff-links button.diff-button,
+.diff-file {
+  font-size: var(--crumb-mono-size);
+}
+
+/* Scroll to the newest message: a round arrow centred just above the box. */
+#composer .to-bottom {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  color: var(--vscode-foreground);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+#composer .to-bottom[hidden] {
+  display: none;
+}
+#composer .to-bottom:hover {
+  border-color: var(--crumb-brand, #e5402e);
+  color: var(--crumb-brand, #e5402e);
+}
+#composer .to-bottom svg {
+  width: 14px;
+  height: 14px;
+}

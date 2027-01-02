@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "provider": "pollinations",
+  "default_pack": "balanced",
+  "packs": [
+    {
+      "id": "quick",
+      "label": "Quick Crumb",
+      "router": "openai/gpt-6-luna",
+      "coder": "openai/gpt-6.1-terra",
+      "vision": "openai/gpt-6-luna",
+      "image_generation": "flux"
+    },
+    {
+      "id": "balanced",
+      "label": "Balanced Crumb",
+      "router": "openai/gpt-6-luna",
+      "coder": "openai/gpt-6.2-sol",
+      "vision": "openai/gpt-6.1-terra",
+      "image_generation": "klein"
+    },
+    {
+      "id": "deep",
+      "label": "Deep Crumb",
+      "router": "openai/gpt-6.2-sol",
+      "coder": "openai/gpt-6.3-astra",
+      "vision": "openai/gpt-6.2-sol",
+      "image_generation": "klein"
+    }
+  ],
+  "routes": {
+    "text": ["openai/gpt-6-luna", "openai/gpt-6.2-sol"],
+    "image": ["flux", "klein"],
+    "video": ["wan-fast"],
+    "audio": ["elevenflash"],
+    "three_d": ["trellis-2"],
+    "transcription": ["whisper"],
+    "embeddings": ["openai-3-small"]
+  },
+  "text_to_speech": "openai/tts-1",
+  "retired": {
+    "text_routes": [["nova-fast", "qwen-coder"]],
+    "models": ["nova-fast", "nova", "qwen-coder", "Circuit-Overtime/OreoLook"]
+  },
+  "step_limits": {
+    "max_steps": 60,
+    "max_tool_calls": 120,
+    "max_subagent_steps": 24,
+    "max_subagent_tool_calls": 48
+  }
+}

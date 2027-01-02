@@ -1,0 +1,240 @@
+/* Status pieces drawn by media/status.js: the idle-cache and retry cards,
+   the compaction divider and the finished sub-agent row. Loaded last. */
+
+/* Cards: an icon, a bold title over one muted line, buttons on the right */
+.status-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small, 6px);
+  background: var(--vscode-editorWidget-background, transparent);
+}
+.status-card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  color: var(--vscode-textLink-foreground);
+}
+.status-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.status-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.status-card-title {
+  font-weight: 600;
+}
+.status-card-idle,
+.status-card-line {
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.92em;
+}
+.status-card-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.status-card-close {
+  flex: none;
+  align-self: flex-start;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.status-card-close:hover,
+.status-card-close:focus-visible {
+  color: var(--vscode-foreground);
+}
+
+/* The idle card sits on the message box */
+.idle-card {
+  margin: 0 0 6px;
+}
+
+/* The retry card: three pulsing dots in Crumb's colour; red once it gave up */
+.retry-card .status-card-icon {
+  color: #e5402e;
+}
+.retry-card.failed {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+.retry-card.failed .status-card-title {
+  color: var(--vscode-errorForeground);
+}
+.status-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.status-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+.status-dots > span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.status-dots > span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+.retry-card.failed .status-dots > span {
+  background: var(--vscode-errorForeground);
+  animation: none;
+  opacity: 0.8;
+}
+@keyframes status-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* Compaction: a thin line across the chat with a pill in the middle */
+.compact-divider {
+  margin: 14px 0;
+}
+.compact-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.compact-line::before,
+.compact-line::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.compact-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 70%;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.compact-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compact-dot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e5402e;
+}
+.compact-divider.pending .compact-dot {
+  display: inline-block;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+.compact-toggle {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  font-size: 0.9em;
+  cursor: pointer;
+}
+.compact-toggle:hover,
+.compact-toggle:focus-visible {
+  text-decoration: underline;
+}
+.compact-summary {
+  margin: 8px 12px 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+/* A finished sub-agent: ⓘ Agent "title" … Finished */
+.agent-done-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.agent-done-row:hover,
+.agent-done-row:focus-visible {
+  background: var(--vscode-toolbar-hoverBackground, transparent);
+}
+.agent-done-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.agent-done-kind {
+  flex: none;
+  color: var(--muted);
+}
+.agent-done-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agent-done-end {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.agent-done.failed .agent-done-end,
+.agent-done.failed .agent-done-icon {
+  color: var(--vscode-errorForeground);
+}
+.agent-done.stopped .agent-done-end {
+  color: var(--vscode-disabledForeground, var(--muted));
+}
+.agent-done-body {
+  margin: 4px 0 2px 12px;
+  padding: 2px 0 2px 10px;
+  border-left: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dots > span,
+  .compact-divider.pending .compact-dot {
+    animation: none;
+    opacity: 0.8;
+  }
+}
