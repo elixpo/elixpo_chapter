@@ -1,0 +1,78 @@
+/* The task list in the memory map's Tasks tab, and the slash-command hint. */
+
+.plan {
+  padding: 4px 2px;
+}
+
+.plan-count {
+  margin: 0 0 6px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.plan-entries {
+  list-style: none;
+  margin: 2px 0 4px;
+  padding: 0;
+}
+
+.plan-entry {
+  display: flex;
+  gap: 6px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.plan-marker {
+  flex: none;
+  width: 1em;
+  text-align: center;
+}
+
+.plan-entry.completed {
+  color: var(--vscode-descriptionForeground);
+}
+
+.plan-entry.completed .plan-text {
+  text-decoration: line-through;
+}
+
+.plan-entry.completed .plan-marker {
+  color: var(--vscode-testing-iconPassed, var(--vscode-descriptionForeground));
+}
+
+.plan-entry.in_progress {
+  font-weight: 600;
+  background: var(--vscode-list-inactiveSelectionBackground);
+}
+
+.plan-entry.in_progress .plan-marker {
+  color: var(--vscode-progressBar-background, var(--vscode-focusBorder));
+}
+
+#composer {
+  position: relative;
+}
+
+/* Sits over the message box, matching its font, padding and border. */
+.slash-hint {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.slash-typed {
+  color: transparent;
+}
+
+.slash-hint-text {
+  color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+}
