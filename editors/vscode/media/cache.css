@@ -1,0 +1,21 @@
+/* The prompt-cache countdown chip next to the context ring (cache.js). */
+.cache-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--line, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  color: var(--vscode-foreground);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: default;
+}
+.cache-chip.low,
+.cache-chip.expired {
+  color: var(--muted, var(--vscode-descriptionForeground));
+}
+.cache-chip.expired {
+  border-style: dashed;
+}

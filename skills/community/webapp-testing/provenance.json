@@ -1,0 +1,26 @@
+{
+  "id": "webapp-testing",
+  "upstream": {
+    "repository": "https://github.com/anthropics/skills",
+    "path": "skills/webapp-testing",
+    "revision": "719bc4d770751e89b8937629f83a2f87bcdef070",
+    "name": "webapp-testing",
+    "license": "Apache-2.0",
+    "license_file": "skills/webapp-testing/LICENSE.txt",
+    "copyright": "Copyright 2026 Anthropic, PBC."
+  },
+  "imported_at": "2026-12-23",
+  "modified": true,
+  "files": {
+    "SKILL.md": [
+      "skills/webapp-testing/SKILL.md"
+    ],
+    "LICENSE": [
+      "skills/webapp-testing/LICENSE.txt"
+    ]
+  },
+  "not_imported": [
+    "skills/webapp-testing/scripts/with_server.py (server lifecycle helper; replaced by start_background/stop_background)",
+    "skills/webapp-testing/examples/ (three short Python Playwright examples)"
+  ]
+}
