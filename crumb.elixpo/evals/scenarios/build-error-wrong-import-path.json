@@ -1,0 +1,12 @@
+{
+  "category": "coding",
+  "prompt": "node index.js fails with a module-not-found error. Fix the cause so it runs and prints the total.",
+  "files": {
+    "index.js": "const { total } = require('./lib/math/helpers');\n\nconsole.log(total([1, 2, 3, 4]));\n",
+    "lib/math/helper.js": "function total(values) {\n  return values.reduce((sum, value) => sum + value, 0);\n}\n\nmodule.exports = { total };\n"
+  },
+  "commands_succeed": [
+    "node index.js | grep -qx 10"
+  ],
+  "max_tokens": 90000
+}
